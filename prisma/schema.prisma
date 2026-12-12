@@ -1,0 +1,408 @@
+// GCC LAB — Fire Safety Simulator
+// Prisma schema: the simulator domain only. Nothing here is shared with any
+// other project; the database is a libSQL/SQLite file locally and Turso in
+// production (same schema, same driver adapter).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── People and access ───────────────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  TRAINER
+  REVIEWER
+  TRAINEE
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         UserRole @default(TRAINEE)
+  locale       String   @default("ar")
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Company {
+  id        String    @id @default(uuid())
+  refNumber String    @unique
+  name      String
+  nameAr    String?
+  contact   String?
+  email     String?
+  phone     String?
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  trainees   Trainee[]
+  assignments SimulationAssignment[]
+  attempts   SimulationAttempt[]
+}
+
+model Trainee {
+  id         String   @id @default(uuid())
+  employeeId String
+  fullName   String
+  fullNameAr String?
+  email      String?
+  phone      String?
+  companyId  String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company     Company?                @relation(fields: [companyId], references: [id])
+  assignments SimulationAssignment[]
+  attempts    SimulationAttempt[]
+
+  @@unique([companyId, employeeId])
+  @@index([companyId])
+}
+
+// ─── Scenario authoring ─────────────────────────────────────────────────────
+
+enum ScenarioStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ScenarioMediaType {
+  IMAGE
+  VIDEO
+  DIAGRAM
+}
+
+enum ScenarioQuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  HAZARD_ID
+  SEQUENCE
+  DECISION
+}
+
+model FireScenario {
+  id                  String         @id @default(uuid())
+  refNumber           String         @unique // SIM-000001
+  code                String         @unique // ELECTRICAL_TRANSFORMER_FIRE
+  title               String
+  titleAr             String
+  description         String?
+  descriptionAr       String?
+  category            String // WOODEN_ROOM | GASOLINE | KITCHEN | ...
+  fireClass           String? // A | B | C | K | ELECTRICAL
+  difficulty          String         @default("MEDIUM")
+  durationMinutes     Int            @default(15)
+  passScore           Int            @default(80)
+  maxAttempts         Int            @default(1)
+  retakeCooldownHours Int            @default(0)
+  criticalFailEnabled Boolean        @default(true)
+  status              ScenarioStatus @default(DRAFT)
+  isActive            Boolean        @default(false) // true only when PUBLISHED
+  version             Int            @default(1)
+  coverImageUrl       String?
+  sceneVideoUrl       String? // ambient live-scene clip for the runner (mp4/webm)
+  scene               String? // engine scene preset (TRANSFORMER, KITCHEN, ...)
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  reviewNotes         String?
+  publishedBy         String?
+  publishedAt         DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  createdBy           String?
+  updatedBy           String?
+  deletedAt           DateTime?
+
+  media       ScenarioMedia[]
+  stages      ScenarioStage[]
+  assignments SimulationAssignment[]
+  attempts    SimulationAttempt[]
+
+  @@index([status])
+  @@index([category])
+  @@index([deletedAt])
+}
+
+model ScenarioMedia {
+  id            String            @id @default(uuid())
+  scenarioId    String
+  type          ScenarioMediaType
+  url           String
+  alt           String?
+  altAr         String?
+  caption       String?
+  captionAr     String?
+  credit        String?
+  isPlaceholder Boolean           @default(true)
+  order         Int               @default(0)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  createdBy     String?
+
+  scenario FireScenario    @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  stages   ScenarioStage[]
+
+  @@index([scenarioId])
+}
+
+model ScenarioStage {
+  id           String   @id @default(uuid())
+  scenarioId   String
+  order        Int
+  key          String // INTRO, DISCOVERY, DECISION_1...
+  title        String
+  titleAr      String
+  narrative    String
+  narrativeAr  String
+  mediaId      String?
+  isDecision   Boolean  @default(false)
+  timeLimitSec Int?
+  atmosphere   String? // engine hint: SMOKE, FLAME, SPARKS, NONE
+  // Where a narrative stage leads. Without it the engine walks to the next
+  // stage in order, which is wrong as soon as a scenario branches.
+  nextStageKey String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  scenario  FireScenario       @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  media     ScenarioMedia?     @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  questions ScenarioQuestion[]
+
+  @@unique([scenarioId, key])
+  @@index([scenarioId])
+}
+
+model ScenarioQuestion {
+  id            String               @id @default(uuid())
+  stageId       String
+  type          ScenarioQuestionType
+  text          String
+  textAr        String
+  points        Int                  @default(10)
+  order         Int                  @default(0)
+  explanation   String?
+  explanationAr String?
+  isActive      Boolean              @default(true)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  stage   ScenarioStage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  answers ScenarioAnswer[]
+
+  @@index([stageId])
+}
+
+model ScenarioAnswer {
+  id            String   @id @default(uuid())
+  questionId    String
+  text          String
+  textAr        String
+  order         Int
+  isCorrect     Boolean  @default(false)
+  scoreDelta    Int      @default(0)
+  isCritical    Boolean  @default(false)
+  nextStageKey  String?
+  consequence   String?
+  consequenceAr String?
+  isUnsafe      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  question ScenarioQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+}
+
+// ─── Delivery: assignments and attempts ─────────────────────────────────────
+
+enum SimulationMode {
+  TRAINING
+  ASSESSMENT
+}
+
+enum SimulationStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+  ABANDONED
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  EXPIRED
+  CANCELLED
+}
+
+model SimulationAssignment {
+  id           String           @id @default(uuid())
+  refNumber    String           @unique // ASG-000001
+  scenarioId   String
+  traineeId    String
+  companyId    String?
+  courseName   String?
+  mode         SimulationMode   @default(ASSESSMENT)
+  status       AssignmentStatus @default(ASSIGNED)
+  dueAt        DateTime?
+  assignedBy   String?
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  scenario FireScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  trainee  Trainee      @relation(fields: [traineeId], references: [id], onDelete: Cascade)
+  company  Company?     @relation(fields: [companyId], references: [id])
+
+  @@index([scenarioId])
+  @@index([traineeId])
+  @@index([status])
+}
+
+model SimulationAttempt {
+  id              String           @id @default(uuid())
+  refNumber       String           @unique // SIMA-000001
+  scenarioId      String
+  scenarioVersion Int
+  assignmentId    String?
+  traineeId       String?
+  companyId       String?
+  // Snapshot fields keep the printable report accurate even if the trainee or
+  // company record changes later.
+  traineeName     String?
+  employeeId      String?
+  companyName     String?
+  courseName      String?
+  mode            SimulationMode
+  status          SimulationStatus @default(ASSIGNED)
+  attemptNumber   Int              @default(1)
+  maxAttempts     Int              @default(1)
+  attemptApprovedBy String?
+  currentStageKey String?
+  stagePath       String? // JSON array of visited stage keys
+  answers         String? // JSON array of graded decision summaries, server-only
+  // Frozen copy of the published scenario graph at start time. Grading and
+  // branching always read from here, never from the live authoring tables.
+  snapshot        String?
+  score           Int?
+  maxScore        Int?
+  scorePercent    Int?
+  passed          Boolean?
+  criticalFail    Boolean          @default(false)
+  isPreview       Boolean          @default(false)
+  startedAt       DateTime?
+  submittedAt     DateTime?
+  deadline        DateTime?
+  durationSec     Int?
+  timedOut        Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  createdBy       String?
+
+  scenario  FireScenario         @relation(fields: [scenarioId], references: [id])
+  trainee   Trainee?             @relation(fields: [traineeId], references: [id])
+  company   Company?             @relation(fields: [companyId], references: [id])
+  responses SimulationResponse[]
+  result    SimulationResult?
+
+  @@index([scenarioId])
+  @@index([status])
+  @@index([traineeId])
+  @@index([traineeId, scenarioId])
+}
+
+model SimulationResponse {
+  id                String   @id @default(uuid())
+  attemptId         String
+  stageKey          String
+  stageId           String
+  questionId        String
+  questionType      String
+  answerIds         String // JSON array
+  answerText        String?
+  isCorrect         Boolean
+  isCritical        Boolean  @default(false)
+  pointsAwarded     Int
+  maxPoints         Int      @default(0)
+  responseTimeSec   Int?
+  createdAt         DateTime @default(now())
+
+  attempt SimulationAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+}
+
+model SimulationResult {
+  id             String   @id @default(uuid())
+  attemptId      String   @unique
+  scorePercent   Int
+  passed         Boolean
+  grade          String // EXCELLENT | VERY_GOOD | GOOD | PASS | FAIL
+  criticalFail   Boolean  @default(false)
+  criticalErrors String? // JSON array of flagged stage keys
+  competencies   String? // JSON object
+  strengths      String? // JSON array
+  weaknesses     String? // JSON array
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  comments       String?
+  createdAt      DateTime @default(now())
+
+  attempt SimulationAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+}
+
+// ─── Traceability ───────────────────────────────────────────────────────────
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  userId       String?
+  userName     String?
+  action       String // CREATE | UPDATE | DELETE | APPROVE | REJECT | PUBLISH
+  entity       String
+  entityId     String
+  entityRef    String?
+  description  String
+  descriptionAr String?
+  reason       String?
+  createdAt    DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+model RefNumberCounter {
+  id         String   @id @default(uuid())
+  entityType String
+  year       Int      @default(0)
+  sequence   Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([entityType, year])
+}
+
+// Administrator-editable defaults applied to newly authored scenarios and to
+// the simulator's scheduling forms. One row per settings group (JSON value).
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}

@@ -1,0 +1,745 @@
+// GCC LAB Fire Simulator — attempt service
+// =====================================================================
+// Everything the runner needs, executed server-side only:
+//   start → state → decide/advance → finalise → result.
+//
+// Correct answers, critical flags and branch targets live in the frozen
+// snapshot on the attempt row. They are never sent to the client before the
+// attempt is finished (and even then only as review material).
+
+import { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { nextRefNumber } from "@/lib/api/ref-number";
+import { gradeResponses, scoreQuestion, COMPETENCY_BY_TYPE, type Grade } from "./grading";
+import { resolveNextStageKey } from "./branching";
+import { safeJsonArray, safeJsonObject } from "./scenario";
+
+export class ServiceError extends Error {
+  status: number;
+  code: string;
+  constructor(message: string, code: string, status = 400) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export const FULL_INCLUDE = {
+  media: { orderBy: { order: "asc" } },
+  stages: {
+    orderBy: { order: "asc" },
+    include: {
+      media: true,
+      questions: {
+        orderBy: { order: "asc" },
+        include: { answers: { orderBy: { order: "asc" } } },
+      },
+    },
+  },
+} satisfies Prisma.FireScenarioInclude;
+
+export type FullScenario = Prisma.FireScenarioGetPayload<{ include: typeof FULL_INCLUDE }>;
+
+interface SnapshotAnswer {
+  id: string;
+  text: string;
+  textAr: string;
+  order: number;
+  isCorrect: boolean;
+  scoreDelta: number;
+  isCritical: boolean;
+  isUnsafe: boolean;
+  nextStageKey: string | null;
+  consequence: string | null;
+  consequenceAr: string | null;
+}
+
+interface SnapshotQuestion {
+  id: string;
+  type: string;
+  text: string;
+  textAr: string;
+  points: number;
+  order: number;
+  explanation: string | null;
+  explanationAr: string | null;
+  answers: SnapshotAnswer[];
+}
+
+interface SnapshotStage {
+  id: string;
+  key: string;
+  order: number;
+  title: string;
+  titleAr: string;
+  narrative: string;
+  narrativeAr: string;
+  isDecision: boolean;
+  atmosphere: string | null;
+  nextStageKey: string | null;
+  media: { url: string; type: string; alt: string | null; altAr: string | null } | null;
+  questions: SnapshotQuestion[];
+}
+
+interface Snapshot {
+  scenario: {
+    id: string;
+    refNumber: string;
+    code: string;
+    title: string;
+    titleAr: string;
+    description: string | null;
+    descriptionAr: string | null;
+    scene: string | null;
+    coverImageUrl: string | null;
+    sceneVideoUrl: string | null;
+    category: string;
+    difficulty: string;
+    passScore: number;
+    durationMinutes: number;
+    version: number;
+  };
+  preview: boolean;
+  stages: SnapshotStage[];
+}
+
+interface StoredDecision {
+  stageKey: string;
+  questionId: string;
+  answerIds: string[];
+  correct: boolean;
+  score: number;
+  maxPoints: number;
+  isCritical: boolean;
+  at: string;
+}
+
+function toSnapshot(scenario: FullScenario, preview: boolean): Snapshot {
+  return {
+    scenario: {
+      id: scenario.id,
+      refNumber: scenario.refNumber,
+      code: scenario.code,
+      title: scenario.title,
+      titleAr: scenario.titleAr,
+      description: scenario.description,
+      descriptionAr: scenario.descriptionAr,
+      scene: scenario.scene,
+      coverImageUrl: scenario.coverImageUrl,
+      sceneVideoUrl: scenario.sceneVideoUrl,
+      category: scenario.category,
+      difficulty: scenario.difficulty,
+      passScore: scenario.passScore,
+      durationMinutes: scenario.durationMinutes,
+      version: scenario.version,
+    },
+    preview,
+    stages: scenario.stages.map((stage) => ({
+      id: stage.id,
+      key: stage.key,
+      order: stage.order,
+      title: stage.title,
+      titleAr: stage.titleAr,
+      narrative: stage.narrative,
+      narrativeAr: stage.narrativeAr,
+      isDecision: stage.isDecision && stage.questions.some((q) => q.isActive),
+      atmosphere: stage.atmosphere,
+      nextStageKey: stage.nextStageKey,
+      media: stage.media
+        ? { url: stage.media.url, type: stage.media.type, alt: stage.media.alt, altAr: stage.media.altAr }
+        : null,
+      questions: stage.questions
+        .filter((q) => q.isActive)
+        .map((question) => ({
+          id: question.id,
+          type: question.type,
+          text: question.text,
+          textAr: question.textAr,
+          points: question.points,
+          order: question.order,
+          explanation: question.explanation,
+          explanationAr: question.explanationAr,
+          answers: question.answers.map((answer) => ({
+            id: answer.id,
+            text: answer.text,
+            textAr: answer.textAr,
+            order: answer.order,
+            isCorrect: answer.isCorrect,
+            scoreDelta: answer.scoreDelta,
+            isCritical: answer.isCritical,
+            isUnsafe: answer.isUnsafe,
+            nextStageKey: answer.nextStageKey,
+            consequence: answer.consequence,
+            consequenceAr: answer.consequenceAr,
+          })),
+        })),
+    })),
+  };
+}
+
+function readSnapshot(attempt: { snapshot: string | null }): Snapshot {
+  const snapshot = safeJsonObject<Snapshot | null>(attempt.snapshot, null);
+  if (!snapshot || !Array.isArray(snapshot.stages) || snapshot.stages.length === 0) {
+    throw new ServiceError("Attempt snapshot is missing or unreadable", "SNAPSHOT_MISSING", 409);
+  }
+  return snapshot;
+}
+
+export function stageIndex(snapshot: Snapshot, key: string | null): number {
+  if (!key) return -1;
+  return snapshot.stages.findIndex((stage) => stage.key === key);
+}
+
+export function visibleStage(stage: SnapshotStage | undefined, includeAnswers: boolean) {
+  if (!stage) return null;
+  return {
+    key: stage.key,
+    title: stage.title,
+    titleAr: stage.titleAr,
+    narrative: stage.narrative,
+    narrativeAr: stage.narrativeAr,
+    isDecision: stage.isDecision,
+    atmosphere: stage.atmosphere,
+    media: stage.media,
+    questions: stage.questions.map((question) => ({
+      id: question.id,
+      type: question.type,
+      text: question.text,
+      textAr: question.textAr,
+      points: question.points,
+      answers: question.answers.map((answer) => ({
+        id: answer.id,
+        text: answer.text,
+        textAr: answer.textAr,
+        order: answer.order,
+        // Only review mode (finished attempt) reveals the flags.
+        ...(includeAnswers
+          ? {
+              isCorrect: answer.isCorrect,
+              isCritical: answer.isCritical,
+              isUnsafe: answer.isUnsafe,
+              consequence: answer.consequence,
+              consequenceAr: answer.consequenceAr,
+            }
+          : {}),
+      })),
+    })),
+  };
+}
+
+async function resolveTrainee(user: { id: string; email: string; fullName: string; role: string }) {
+  if (user.role !== "TRAINEE") return null;
+  const existing = await db.trainee.findFirst({ where: { email: user.email } });
+  if (existing) return existing;
+  const company = await db.company.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
+  return db.trainee.create({
+    data: {
+      employeeId: `EMP-${user.id.slice(0, 6).toUpperCase()}`,
+      fullName: user.fullName,
+      email: user.email,
+      companyId: company?.id ?? null,
+    },
+  });
+}
+
+export async function startAttempt(params: {
+  scenarioId: string;
+  user: { id: string; email: string; fullName: string; role: string };
+  preview?: boolean;
+  mode?: "TRAINING" | "ASSESSMENT";
+  assignmentId?: string | null;
+}) {
+  const scenario = await db.fireScenario.findFirst({
+    where: { id: params.scenarioId, deletedAt: null },
+    include: FULL_INCLUDE,
+  });
+  if (!scenario) throw new ServiceError("Scenario not found", "NOT_FOUND", 404);
+
+  const preview = Boolean(params.preview);
+  const staff = params.user.role !== "TRAINEE";
+  if (preview && !staff) throw new ServiceError("Preview is restricted to staff", "FORBIDDEN", 403);
+  if (!preview && (scenario.status !== "PUBLISHED" || !scenario.isActive)) {
+    throw new ServiceError("This scenario is not published", "NOT_PUBLISHED", 409);
+  }
+
+  const trainee = await resolveTrainee(params.user);
+
+  // Resume an open attempt instead of burning another try.
+  const open = await db.simulationAttempt.findFirst({
+    where: {
+      scenarioId: scenario.id,
+      status: "IN_PROGRESS",
+      isPreview: preview,
+      ...(trainee ? { traineeId: trainee.id } : { createdBy: params.user.id }),
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (open) {
+    const snapshot = readSnapshot(open);
+    return { attempt: open, snapshot, resumed: true };
+  }
+
+  if (!preview) {
+    const previous = await db.simulationAttempt.findMany({
+      where: {
+        scenarioId: scenario.id,
+        isPreview: false,
+        ...(trainee ? { traineeId: trainee.id } : { createdBy: params.user.id }),
+        status: { in: ["SUBMITTED", "GRADED", "ABANDONED"] },
+      },
+      orderBy: { submittedAt: "desc" },
+    });
+    if (previous.length >= scenario.maxAttempts) {
+      throw new ServiceError(
+        `Attempt limit reached (${scenario.maxAttempts})`,
+        "ATTEMPT_LIMIT",
+        409,
+      );
+    }
+    const last = previous[0];
+    if (last?.submittedAt && scenario.retakeCooldownHours > 0) {
+      const readyAt = last.submittedAt.getTime() + scenario.retakeCooldownHours * 3_600_000;
+      if (Date.now() < readyAt) {
+        throw new ServiceError(
+          `Retake available after ${new Date(readyAt).toISOString()}`,
+          "COOLDOWN",
+          409,
+        );
+      }
+    }
+  }
+
+  const snapshot = toSnapshot(scenario, preview);
+  const firstStage = snapshot.stages[0];
+  const deadline = new Date(Date.now() + scenario.durationMinutes * 60_000);
+  const refNumber = await nextRefNumber("SIMULATION_ATTEMPT");
+
+  const attempt = await db.simulationAttempt.create({
+    data: {
+      refNumber,
+      scenarioId: scenario.id,
+      scenarioVersion: scenario.version,
+      assignmentId: params.assignmentId ?? null,
+      traineeId: trainee?.id ?? null,
+      companyId: trainee?.companyId ?? null,
+      traineeName: trainee?.fullName ?? params.user.fullName,
+      employeeId: trainee?.employeeId ?? params.user.email,
+      companyName: trainee?.companyId
+        ? (await db.company.findUnique({ where: { id: trainee.companyId } }))?.name ?? null
+        : null,
+      courseName: "Fire safety practical",
+      mode: params.mode ?? "ASSESSMENT",
+      status: "IN_PROGRESS",
+      attemptNumber: 1,
+      maxAttempts: scenario.maxAttempts,
+      currentStageKey: firstStage.key,
+      stagePath: JSON.stringify([firstStage.key]),
+      snapshot: JSON.stringify(snapshot),
+      startedAt: new Date(),
+      deadline,
+      createdBy: params.user.id,
+      isPreview: preview,
+    },
+  });
+
+  return { attempt, snapshot, resumed: false };
+}
+
+async function finalizeAttempt(
+  attemptId: string,
+  options: { timedOut?: boolean } = {},
+) {
+  const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  if (attempt.status === "SUBMITTED" || attempt.status === "GRADED") {
+    return db.simulationResult.findUnique({ where: { attemptId } });
+  }
+  const snapshot = readSnapshot(attempt);
+  const decisions = safeJsonArray<StoredDecision>(attempt.answers, []);
+  const outcome = gradeResponses(
+    decisions.map((decision) => ({
+      score: decision.score,
+      maxPoints: decision.maxPoints,
+      isCritical: decision.isCritical,
+    })),
+    {
+      passScore: snapshot.scenario.passScore,
+      criticalFailEnabled: true,
+      timedOut: options.timedOut,
+    },
+  );
+
+  // Competency summary: one bucket per question type.
+  const buckets = new Map<string, { correct: number; total: number }>();
+  for (const decision of decisions) {
+    const question = snapshot.stages
+      .flatMap((stage) => stage.questions)
+      .find((candidate) => candidate.id === decision.questionId);
+    const key = question?.type ?? "DECISION";
+    const bucket = buckets.get(key) ?? { correct: 0, total: 0 };
+    bucket.total += 1;
+    if (decision.correct) bucket.correct += 1;
+    buckets.set(key, bucket);
+  }
+  const competencies = [...buckets.entries()].map(([type, value]) => ({
+    type,
+    ...(COMPETENCY_BY_TYPE[type] ?? { en: type, ar: type }),
+    ...value,
+  }));
+
+  const strengths = decisions
+    .filter((decision) => decision.correct)
+    .map((decision) => {
+      const stage = snapshot.stages.find((candidate) => candidate.key === decision.stageKey);
+      return { en: stage?.title ?? decision.stageKey, ar: stage?.titleAr ?? decision.stageKey };
+    });
+  const weaknesses = decisions
+    .filter((decision) => !decision.correct)
+    .map((decision) => {
+      const stage = snapshot.stages.find((candidate) => candidate.key === decision.stageKey);
+      return { en: stage?.title ?? decision.stageKey, ar: stage?.titleAr ?? decision.stageKey };
+    });
+
+  const completedStages = new Set(decisions.map((decision) => decision.stageKey)).size;
+  const durationSec = attempt.startedAt
+    ? Math.max(0, Math.round((Date.now() - attempt.startedAt.getTime()) / 1000))
+    : null;
+
+  const result = await db.$transaction(async (tx) => {
+    const created = await tx.simulationResult.create({
+      data: {
+        attemptId: attempt.id,
+        scorePercent: outcome.scorePercent,
+        passed: outcome.passed,
+        grade: outcome.grade satisfies Grade,
+        criticalFail: outcome.criticalFail,
+        criticalErrors: JSON.stringify(
+          decisions.filter((decision) => decision.isCritical).map((decision) => decision.stageKey),
+        ),
+        competencies: JSON.stringify(competencies),
+        strengths: JSON.stringify(strengths),
+        weaknesses: JSON.stringify(weaknesses),
+      },
+    });
+    await tx.simulationAttempt.update({
+      where: { id: attempt.id },
+      data: {
+        status: "SUBMITTED",
+        score: outcome.rawScore,
+        maxScore: outcome.maxScore,
+        scorePercent: outcome.scorePercent,
+        passed: outcome.passed,
+        criticalFail: outcome.criticalFail,
+        submittedAt: new Date(),
+        durationSec,
+        timedOut: Boolean(options.timedOut),
+        currentStageKey: null,
+      },
+    });
+    return created;
+  });
+
+  return result;
+}
+
+export interface AttemptStateOptions {
+  /** Include correctness flags (only for finished attempts / training review). */
+  review?: boolean;
+}
+
+export async function getAttemptState(attemptId: string, options: AttemptStateOptions = {}) {
+  let attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+
+  // Deadline enforcement: an unattended attempt is closed as timed out.
+  if (attempt.status === "IN_PROGRESS" && attempt.deadline && Date.now() > attempt.deadline.getTime() + 5_000) {
+    await finalizeAttempt(attempt.id, { timedOut: true });
+    attempt = (await db.simulationAttempt.findUnique({ where: { id: attemptId } }))!;
+  }
+
+  const snapshot = readSnapshot(attempt);
+  const finished = attempt.status === "SUBMITTED" || attempt.status === "GRADED";
+  const path = safeJsonArray<string>(attempt.stagePath, []);
+  const index = Math.max(0, stageIndex(snapshot, attempt.currentStageKey));
+  const stage = finished ? undefined : snapshot.stages[index];
+  const decisions = safeJsonArray<StoredDecision>(attempt.answers, []);
+  const review = options.review ?? finished;
+
+  return {
+    attempt: {
+      id: attempt.id,
+      refNumber: attempt.refNumber,
+      status: attempt.status,
+      mode: attempt.mode,
+      attemptNumber: attempt.attemptNumber,
+      maxAttempts: attempt.maxAttempts,
+      startedAt: attempt.startedAt?.toISOString() ?? null,
+      submittedAt: attempt.submittedAt?.toISOString() ?? null,
+      deadline: attempt.deadline?.toISOString() ?? null,
+      durationSec: attempt.durationSec,
+      secondsRemaining: attempt.deadline
+        ? Math.max(0, Math.round((attempt.deadline.getTime() - Date.now()) / 1000))
+        : null,
+      preview: attempt.isPreview,
+      timedOut: attempt.timedOut,
+      scorePercent: attempt.scorePercent,
+      passed: attempt.passed,
+      criticalFail: attempt.criticalFail,
+    },
+    scenario: {
+      ...snapshot.scenario,
+      stageCount: snapshot.stages.length,
+    },
+    stage: visibleStage(stage, review),
+    stageIndex: index,
+    progress: {
+      current: index + 1,
+      total: snapshot.stages.length,
+      visited: path.length,
+      percent: Math.round((path.length / snapshot.stages.length) * 100),
+    },
+    path,
+    decisions: finished || !attempt.isPreview
+      ? decisions.map((decision) => ({
+          stageKey: decision.stageKey,
+          correct: review ? decision.correct : undefined,
+          isCritical: review ? decision.isCritical : undefined,
+          score: review ? decision.score : undefined,
+        }))
+      : decisions,
+    finished,
+  };
+}
+
+export interface DecideInput {
+  questionId?: string;
+  answerIds?: string[];
+  advance?: boolean;
+}
+
+export async function submitDecision(attemptId: string, input: DecideInput) {
+  const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  if (attempt.status !== "IN_PROGRESS") throw new ServiceError("Attempt is not in progress", "NOT_ACTIVE", 409);
+  if (attempt.deadline && Date.now() > attempt.deadline.getTime()) {
+    await finalizeAttempt(attempt.id, { timedOut: true });
+    throw new ServiceError("Time limit exceeded", "TIMED_OUT", 409);
+  }
+
+  const snapshot = readSnapshot(attempt);
+  const index = stageIndex(snapshot, attempt.currentStageKey);
+  const stage = snapshot.stages[index];
+  if (!stage) throw new ServiceError("Current stage not found", "STAGE_MISSING", 409);
+
+  const decisions = safeJsonArray<StoredDecision>(attempt.answers, []);
+  const visited = new Set(safeJsonArray<string>(attempt.stagePath, []));
+  let nextKey: string | null = null;
+  let feedback: Record<string, unknown> | null = null;
+
+  // Branch resolution lives in a pure helper so it is unit-tested directly.
+  const answered = new Set(decisions.map((decision) => decision.questionId));
+  const resolveNext = (preferred: string | null | undefined): string | null =>
+    resolveNextStageKey({
+      stages: snapshot.stages,
+      index,
+      visited,
+      answeredQuestionIds: answered,
+      preferred,
+    });
+
+  if (stage.isDecision) {
+    const question = stage.questions.find((candidate) => candidate.id === input.questionId);
+    if (!question) throw new ServiceError("Question does not belong to this stage", "QUESTION_MISMATCH", 400);
+    if (decisions.some((decision) => decision.questionId === question.id)) {
+      throw new ServiceError("This decision was already recorded", "ALREADY_ANSWERED", 409);
+    }
+    const answerIds = Array.isArray(input.answerIds) ? input.answerIds.filter(Boolean) : [];
+    if (answerIds.length === 0) throw new ServiceError("Select an answer first", "NO_ANSWER", 400);
+    if (answerIds.some((id) => !question.answers.some((answer) => answer.id === id))) {
+      throw new ServiceError("Unknown answer option", "UNKNOWN_ANSWER", 400);
+    }
+    if (question.type !== "MULTIPLE_CHOICE" && answerIds.length > 1) {
+      throw new ServiceError("This question accepts one answer", "TOO_MANY_ANSWERS", 400);
+    }
+
+    const scored = scoreQuestion(question, question.answers, answerIds);
+    const chosen = question.answers.filter((answer) => answerIds.includes(answer.id));
+    const branchAnswer = chosen[0];
+    nextKey = resolveNext(branchAnswer?.nextStageKey ?? stage.nextStageKey);
+
+    const feedbackVisible = attempt.mode === "TRAINING" || attempt.isPreview;
+    feedback = {
+      correct: feedbackVisible || Boolean(attempt.isPreview) ? scored.correct : undefined,
+      critical: scored.isCritical,
+      unsafe: chosen.some((answer) => answer.isUnsafe),
+      score: feedbackVisible ? scored.score : undefined,
+      maxPoints: scored.maxPoints,
+      consequence: branchAnswer?.consequence ?? null,
+      consequenceAr: branchAnswer?.consequenceAr ?? null,
+      explanation: feedbackVisible ? question.explanation : null,
+      explanationAr: feedbackVisible ? question.explanationAr : null,
+      nextStageKey: nextKey,
+    };
+
+    decisions.push({
+      stageKey: stage.key,
+      questionId: question.id,
+      answerIds,
+      correct: scored.correct,
+      score: scored.score,
+      maxPoints: scored.maxPoints,
+      isCritical: scored.isCritical,
+      at: new Date().toISOString(),
+    });
+  } else {
+    // Narrative stages advance along their declared next stage.
+    nextKey = resolveNext(stage.nextStageKey);
+    feedback = { advanced: true, nextStageKey: nextKey };
+  }
+
+  const path = safeJsonArray<string>(attempt.stagePath, []);
+  if (nextKey && !path.includes(nextKey)) path.push(nextKey);
+
+  // Last stage reached and answered: close and grade the attempt.
+  if (!nextKey) {
+    await db.simulationAttempt.update({
+      where: { id: attempt.id },
+      data: {
+        answers: JSON.stringify(decisions),
+        stagePath: JSON.stringify(path),
+        currentStageKey: stage.key,
+      },
+    });
+    const result = await finalizeAttempt(attempt.id);
+    return {
+      completed: true,
+      feedback,
+      resultId: result?.id ?? null,
+      state: await getAttemptState(attempt.id),
+    };
+  }
+
+  await db.simulationAttempt.update({
+    where: { id: attempt.id },
+    data: {
+      answers: JSON.stringify(decisions),
+      stagePath: JSON.stringify(path),
+      currentStageKey: nextKey,
+    },
+  });
+
+  return {
+    completed: false,
+    feedback,
+    state: await getAttemptState(attempt.id),
+  };
+}
+
+export async function finishAttempt(attemptId: string) {
+  const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  if (attempt.status !== "IN_PROGRESS") {
+    const result = await db.simulationResult.findUnique({ where: { attemptId } });
+    return { resultId: result?.id ?? null, alreadyFinished: true };
+  }
+  const result = await finalizeAttempt(attemptId);
+  return { resultId: result?.id ?? null, alreadyFinished: false };
+}
+
+export async function getResult(attemptId: string) {
+  const attempt = await db.simulationAttempt.findUnique({
+    where: { id: attemptId },
+    include: { result: true, scenario: { select: { code: true, title: true, titleAr: true, refNumber: true, category: true } } },
+  });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  const snapshot = readSnapshot(attempt);
+  const decisions = safeJsonArray<StoredDecision>(attempt.answers, []);
+  return {
+    attempt: {
+      id: attempt.id,
+      refNumber: attempt.refNumber,
+      traineeName: attempt.traineeName,
+      employeeId: attempt.employeeId,
+      companyName: attempt.companyName,
+      courseName: attempt.courseName,
+      mode: attempt.mode,
+      attemptNumber: attempt.attemptNumber,
+      startedAt: attempt.startedAt,
+      submittedAt: attempt.submittedAt,
+      durationSec: attempt.durationSec,
+      timedOut: attempt.timedOut,
+      criticalFail: attempt.criticalFail,
+      scorePercent: attempt.scorePercent,
+      passed: attempt.passed,
+      score: attempt.score,
+      maxScore: attempt.maxScore,
+      scenarioVersion: attempt.scenarioVersion,
+      preview: attempt.isPreview,
+    },
+    scenario: snapshot.scenario,
+    result: attempt.result
+      ? {
+          ...attempt.result,
+          competencies: safeJsonArray<{
+            type: string;
+            en: string;
+            ar: string;
+            correct: number;
+            total: number;
+          }>(attempt.result.competencies, []),
+          strengths: safeJsonArray<{ en: string; ar: string }>(attempt.result.strengths, []),
+          weaknesses: safeJsonArray<{ en: string; ar: string }>(attempt.result.weaknesses, []),
+          criticalErrors: safeJsonArray<string>(attempt.result.criticalErrors, []),
+        }
+      : null,
+    decisions: decisions.map((decision) => {
+      const stage = snapshot.stages.find((candidate) => candidate.key === decision.stageKey);
+      const question = snapshot.stages
+        .flatMap((candidate) => candidate.questions)
+        .find((candidate) => candidate.id === decision.questionId);
+      return {
+        stageKey: decision.stageKey,
+        stageTitle: stage?.title ?? decision.stageKey,
+        stageTitleAr: stage?.titleAr ?? decision.stageKey,
+        question: question?.text ?? "",
+        questionAr: question?.textAr ?? "",
+        answers: (question?.answers ?? [])
+          .filter((answer) => decision.answerIds.includes(answer.id))
+          .map((answer) => ({ text: answer.text, textAr: answer.textAr, isCorrect: answer.isCorrect, isUnsafe: answer.isUnsafe })),
+        correct: decision.correct,
+        isCritical: decision.isCritical,
+        score: decision.score,
+        maxPoints: decision.maxPoints,
+        explanation: question?.explanation ?? null,
+        explanationAr: question?.explanationAr ?? null,
+      };
+    }),
+  };
+}
+
+/** True when this attempt may be read by a given user (or by staff). */
+export function canViewAttempt(
+  attempt: { createdBy: string | null; traineeId: string | null },
+  user: { id: string; role: string },
+  traineeId?: string | null,
+) {
+  if (user.role !== "TRAINEE") return true;
+  if (attempt.createdBy === user.id) return true;
+  return Boolean(traineeId && attempt.traineeId === traineeId);
+}
+
+/** Loads an attempt and enforces that the caller may see it. */
+export async function authorizeAttempt(
+  attemptId: string,
+  user: { id: string; email: string; role: string },
+) {
+  const attempt = await db.simulationAttempt.findUnique({
+    where: { id: attemptId },
+    include: { trainee: { select: { id: true, email: true } } },
+  });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  if (user.role !== "TRAINEE") return attempt;
+  const allowed = attempt.createdBy === user.id || attempt.trainee?.email === user.email;
+  if (!allowed) throw new ServiceError("You cannot access this attempt", "FORBIDDEN", 403);
+  return attempt;
+}

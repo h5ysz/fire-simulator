@@ -1,0 +1,515 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  CalendarPlus,
+  Download,
+  ExternalLink,
+  Filter,
+  Search,
+  ShieldAlert,
+  Users,
+} from "lucide-react";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  Label,
+  SectionTitle,
+  Select,
+  Stat,
+  Textarea,
+} from "@/components/ui";
+import { Modal, ProgressBar } from "@/components/bits";
+import { api } from "@/lib/client/api";
+import { useI18n } from "@/lib/i18n/context";
+import { cn } from "@/lib/utils";
+
+interface AttemptRow {
+  id: string;
+  refNumber: string;
+  traineeName: string | null;
+  employeeId: string | null;
+  companyName: string | null;
+  mode: string;
+  status: string;
+  scorePercent: number | null;
+  passed: boolean | null;
+  criticalFail: boolean;
+  timedOut: boolean;
+  submittedAt: string | null;
+  durationSec: number | null;
+  scenario: { id: string; refNumber: string; title: string; titleAr: string; category: string; passScore: number };
+  result: { grade: string; scorePercent: number; passed: boolean } | null;
+}
+
+interface ScenarioOption {
+  id: string;
+  refNumber: string;
+  title: string;
+  titleAr: string;
+  status: string;
+}
+
+interface TraineeOption {
+  id: string;
+  employeeId: string;
+  fullName: string;
+  fullNameAr: string | null;
+  email: string | null;
+  company: { name: string; nameAr: string | null } | null;
+}
+
+interface AssignmentRow {
+  id: string;
+  refNumber: string;
+  status: string;
+  dueAt: string | null;
+  courseName: string | null;
+  notes: string | null;
+  createdAt: string;
+  trainee: { id: string; fullName: string; employeeId: string; email: string | null } | null;
+  scenario: { id: string; refNumber: string; title: string; titleAr: string; status: string };
+}
+
+const GRADE_LABEL: Record<string, { en: string; ar: string }> = {
+  EXCELLENT: { en: "Excellent", ar: "ممتاز" },
+  VERY_GOOD: { en: "Very good", ar: "جيد جداً" },
+  GOOD: { en: "Good", ar: "جيد" },
+  PASS: { en: "Pass", ar: "ناجح" },
+  FAIL: { en: "Fail", ar: "راسب" },
+};
+
+function fmtDate(value: string | null, lang: string) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA" : "en-GB", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+export default function ResultsPage() {
+  const { t, isAr } = useI18n();
+  const lang = isAr ? "ar" : "en";
+
+  const [tab, setTab] = useState<"results" | "assignments">("results");
+  const [rows, setRows] = useState<AttemptRow[]>([]);
+  const [scenarios, setScenarios] = useState<ScenarioOption[]>([]);
+  const [trainees, setTrainees] = useState<TraineeOption[]>([]);
+  const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [query, setQuery] = useState("");
+  const [scenarioFilter, setScenarioFilter] = useState("ALL");
+  const [outcome, setOutcome] = useState("ALL");
+
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignBusy, setAssignBusy] = useState(false);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [form, setForm] = useState({ scenarioId: "", traineeId: "", dueAt: "", notes: "" });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [results, scenarioList, traineeList, assignmentList] = await Promise.all([
+        api.get<AttemptRow[]>("/api/simulations/results?format=json&pageSize=200"),
+        api.get<ScenarioOption[]>("/api/simulations/scenarios?pageSize=100&status=ALL"),
+        api.get<TraineeOption[]>("/api/simulations/trainees"),
+        api.get<AssignmentRow[]>("/api/simulations/assignments?pageSize=100"),
+      ]);
+      setRows(results);
+      setScenarios(scenarioList.filter((scenario) => scenario.status === "PUBLISHED"));
+      setTrainees(traineeList);
+      setAssignments(assignmentList);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Could not load results.", "تعذر تحميل النتائج."));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (scenarioFilter !== "ALL" && row.scenario.id !== scenarioFilter) return false;
+      if (outcome === "PASS" && !row.passed) return false;
+      if (outcome === "FAIL" && row.passed) return false;
+      if (outcome === "CRITICAL" && !row.criticalFail) return false;
+      if (!needle) return true;
+      return (
+        (row.traineeName ?? "").toLowerCase().includes(needle) ||
+        (row.employeeId ?? "").toLowerCase().includes(needle) ||
+        row.refNumber.toLowerCase().includes(needle) ||
+        row.scenario.title.toLowerCase().includes(needle) ||
+        row.scenario.titleAr.includes(query.trim())
+      );
+    });
+  }, [rows, query, scenarioFilter, outcome]);
+
+  const summary = useMemo(() => {
+    const scored = filtered.filter((row) => row.scorePercent != null);
+    const passed = scored.filter((row) => row.passed).length;
+    const average = scored.length
+      ? Math.round(scored.reduce((total, row) => total + (row.scorePercent ?? 0), 0) / scored.length)
+      : null;
+    return {
+      total: filtered.length,
+      passed,
+      passRate: scored.length ? Math.round((passed / scored.length) * 100) : null,
+      average,
+      critical: filtered.filter((row) => row.criticalFail).length,
+    };
+  }, [filtered]);
+
+  function exportUrl() {
+    const params = new URLSearchParams({ format: "csv" });
+    if (scenarioFilter !== "ALL") params.set("scenarioId", scenarioFilter);
+    if (outcome === "PASS" || outcome === "FAIL") params.set("outcome", outcome);
+    return `/api/simulations/results?${params.toString()}`;
+  }
+
+  async function submitAssignment() {
+    if (!form.scenarioId || !form.traineeId) {
+      setAssignError(t("Choose a scenario and a trainee.", "اختر سيناريو ومتدرباً."));
+      return;
+    }
+    setAssignBusy(true);
+    setAssignError(null);
+    try {
+      await api.post("/api/simulations/assignments", {
+        scenarioId: form.scenarioId,
+        traineeId: form.traineeId,
+        dueAt: form.dueAt || undefined,
+        notes: form.notes || undefined,
+      });
+      setAssignOpen(false);
+      setForm({ scenarioId: "", traineeId: "", dueAt: "", notes: "" });
+      await load();
+      setTab("assignments");
+    } catch (cause) {
+      setAssignError(cause instanceof Error ? cause.message : t("Could not save the assignment.", "تعذر حفظ التكليف."));
+    } finally {
+      setAssignBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <SectionTitle
+        title={t("Trainee results", "نتائج المتدربين")}
+        subtitle={t(
+          "Monitor completed practicals, compare performance and export records.",
+          "راقب التدريبات المكتملة، قارن الأداء، وصدّر السجلات.",
+        )}
+        action={
+          <div className="flex gap-2">
+            <a
+              href={exportUrl()}
+              className="inline-flex items-center gap-2 rounded-xl border border-line px-3.5 py-2.5 text-sm font-semibold text-slate-200 hover:border-ember/50 hover:text-white"
+            >
+              <Download className="h-4 w-4" />
+              {t("Export CSV", "تصدير CSV")}
+            </a>
+            <Button onClick={() => setAssignOpen(true)}>
+              <CalendarPlus className="h-4 w-4" />
+              {t("Assign practical", "تعيين تدريب")}
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label={t("Attempts shown", "المحاولات المعروضة")} value={summary.total} />
+        <Stat
+          label={t("Pass rate", "نسبة النجاح")}
+          value={summary.passRate == null ? "—" : `${summary.passRate}%`}
+          tone={summary.passRate != null ? (summary.passRate >= 80 ? "text-mint" : "text-amber") : undefined}
+          hint={`${summary.passed} ${t("passed", "ناجح")}`}
+        />
+        <Stat label={t("Average score", "متوسط الدرجة")} value={summary.average == null ? "—" : `${summary.average}%`} />
+        <Stat
+          label={t("Critical errors", "أخطاء حرجة")}
+          value={summary.critical}
+          tone={summary.critical > 0 ? "text-rose" : undefined}
+          hint={t("Automatic fails", "رسوب تلقائي")}
+        />
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-xl border border-line p-1">
+          <button
+            onClick={() => setTab("results")}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-xs font-semibold",
+              tab === "results" ? "bg-ember/15 text-ember" : "text-slate-400 hover:text-white",
+            )}
+          >
+            {t("Results", "النتائج")}
+          </button>
+          <button
+            onClick={() => setTab("assignments")}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-xs font-semibold",
+              tab === "assignments" ? "bg-ember/15 text-ember" : "text-slate-400 hover:text-white",
+            )}
+          >
+            {t("Assignments", "التكليفات")} ({assignments.length})
+          </button>
+        </div>
+
+        {tab === "results" && (
+          <>
+            <div className="relative min-w-52 flex-1 sm:max-w-xs">
+              <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t("Search trainee or reference…", "ابحث عن متدرب أو مرجع…")}
+                className="h-10 ps-9"
+              />
+            </div>
+            <Select
+              value={scenarioFilter}
+              onChange={(event) => setScenarioFilter(event.target.value)}
+              className="h-10 w-auto min-w-40"
+            >
+              <option value="ALL">{t("All scenarios", "كل السيناريوهات")}</option>
+              {scenarios.map((scenario) => (
+                <option key={scenario.id} value={scenario.id}>
+                  {t(scenario.title, scenario.titleAr)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={outcome}
+              onChange={(event) => setOutcome(event.target.value)}
+              className="h-10 w-auto"
+            >
+              <option value="ALL">{t("All outcomes", "كل النتائج")}</option>
+              <option value="PASS">{t("Passed", "ناجح")}</option>
+              <option value="FAIL">{t("Failed", "راسب")}</option>
+              <option value="CRITICAL">{t("Critical error", "خطأ حرج")}</option>
+            </Select>
+          </>
+        )}
+      </div>
+
+      {error && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose/35 bg-rose/10 px-4 py-3 text-sm text-rose">
+          <AlertTriangle className="h-4 w-4" />
+          {error}
+        </div>
+      )}
+
+      {tab === "results" && (
+        <div className="panel overflow-hidden p-0">
+          {loading ? (
+            <div className="p-10 text-center text-sm subtle">{t("Loading results…", "جارٍ تحميل النتائج…")}</div>
+          ) : filtered.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                icon={<Filter className="h-7 w-7" />}
+                title={t("No attempts match the filters", "لا توجد محاولات تطابق الفلاتر")}
+                hint={t("Adjust the search or filters above.", "عدّل البحث أو الفلاتر أعلاه.")}
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-[11px] uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-start font-semibold">{t("Trainee", "المتدرب")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Scenario", "السيناريو")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Score", "الدرجة")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Outcome", "النتيجة")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Submitted", "التسليم")}</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((row) => (
+                    <tr key={row.id} className="border-b border-line-soft/70 last:border-0 hover:bg-white/4">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-slate-100">{row.traineeName ?? "—"}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {row.employeeId ?? "—"} · {row.companyName ?? "—"}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-[13px] text-slate-200">{t(row.scenario.title, row.scenario.titleAr)}</p>
+                        <p className="text-[11px] text-slate-500">{row.scenario.refNumber}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex w-28 items-center gap-2">
+                          <span className="w-9 text-xs font-bold tabular-nums text-white">
+                            {row.scorePercent ?? 0}%
+                          </span>
+                          <ProgressBar value={row.scorePercent ?? 0} tone={row.passed ? "bg-mint" : "bg-rose"} />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          <Badge tone={row.passed ? "mint" : "rose"}>{row.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}</Badge>
+                          {row.result && (
+                            <Badge tone="slate">
+                              {t(
+                                GRADE_LABEL[row.result.grade]?.en ?? row.result.grade,
+                                GRADE_LABEL[row.result.grade]?.ar ?? row.result.grade,
+                              )}
+                            </Badge>
+                          )}
+                          {row.criticalFail && <Badge tone="rose">{t("Critical", "حرج")}</Badge>}
+                          {row.timedOut && <Badge tone="amber">{t("Timeout", "انتهى الوقت")}</Badge>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-400">{fmtDate(row.submittedAt, lang)}</td>
+                      <td className="px-4 py-3 text-end">
+                        <Link
+                          href={`/simulations/results/${row.id}`}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-ember hover:underline"
+                        >
+                          {t("Report", "التقرير")}
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "assignments" && (
+        <div className="panel overflow-hidden p-0">
+          {assignments.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                icon={<Users className="h-7 w-7" />}
+                title={t("No assignments yet", "لا توجد تكليفات بعد")}
+                hint={t("Assign a published scenario to a trainee to get started.", "عيّن سيناريو منشوراً لمتدرب للبدء.")}
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-[11px] uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-start font-semibold">{t("Reference", "المرجع")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Trainee", "المتدرب")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Scenario", "السيناريو")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Due", "الاستحقاق")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Status", "الحالة")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assignments.map((assignment) => (
+                    <tr key={assignment.id} className="border-b border-line-soft/70 last:border-0">
+                      <td className="px-4 py-3 text-xs font-semibold text-slate-300">{assignment.refNumber}</td>
+                      <td className="px-4 py-3">
+                        <p className="text-[13px] font-semibold text-slate-100">
+                          {assignment.trainee?.fullName ?? "—"}
+                        </p>
+                        <p className="text-[11px] text-slate-500">{assignment.trainee?.employeeId ?? "—"}</p>
+                      </td>
+                      <td className="px-4 py-3 text-[13px] text-slate-200">
+                        {t(assignment.scenario.title, assignment.scenario.titleAr)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-400">{fmtDate(assignment.dueAt, lang)}</td>
+                      <td className="px-4 py-3">
+                        <Badge tone={assignment.status === "COMPLETED" ? "mint" : assignment.status === "EXPIRED" ? "rose" : "amber"}>
+                          {assignment.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      <Modal
+        open={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        title={t("Assign a practical assessment", "تعيين تقييم عملي")}
+      >
+        <div className="space-y-3">
+          <div>
+            <Label>{t("Scenario", "السيناريو")}</Label>
+            <Select
+              value={form.scenarioId}
+              onChange={(event) => setForm((current) => ({ ...current, scenarioId: event.target.value }))}
+            >
+              <option value="">{t("Choose a published scenario", "اختر سيناريو منشوراً")}</option>
+              {scenarios.map((scenario) => (
+                <option key={scenario.id} value={scenario.id}>
+                  {t(scenario.title, scenario.titleAr)} · {scenario.refNumber}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label>{t("Trainee", "المتدرب")}</Label>
+            <Select
+              value={form.traineeId}
+              onChange={(event) => setForm((current) => ({ ...current, traineeId: event.target.value }))}
+            >
+              <option value="">{t("Choose a trainee", "اختر متدرباً")}</option>
+              {trainees.map((trainee) => (
+                <option key={trainee.id} value={trainee.id}>
+                  {trainee.fullName} · {trainee.employeeId}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label>{t("Due date (optional)", "تاريخ الاستحقاق (اختياري)")}</Label>
+            <Input
+              type="date"
+              value={form.dueAt}
+              onChange={(event) => setForm((current) => ({ ...current, dueAt: event.target.value }))}
+            />
+          </div>
+          <div>
+            <Label>{t("Notes for the trainee (optional)", "ملاحظات للمتدرب (اختياري)")}</Label>
+            <Textarea
+              value={form.notes}
+              onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
+              placeholder={t("e.g. Complete before the site drill.", "مثال: أكمل قبل تمرين الموقع.")}
+            />
+          </div>
+
+          {assignError && (
+            <div className="flex items-center gap-2 rounded-lg border border-rose/35 bg-rose/10 px-3 py-2 text-xs text-rose">
+              <ShieldAlert className="h-3.5 w-3.5" />
+              {assignError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="ghost" onClick={() => setAssignOpen(false)}>
+              {t("Cancel", "إلغاء")}
+            </Button>
+            <Button onClick={submitAssignment} loading={assignBusy}>
+              {t("Create assignment", "إنشاء تكليف")}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

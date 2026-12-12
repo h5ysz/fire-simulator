@@ -1,0 +1,224 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #060910;
+  --color-panel: #0d1421;
+  --color-panel-2: #121b2b;
+  --color-line: #22304a;
+  --color-line-soft: #1a2537;
+  --color-ember: #ff6b2c;
+  --color-amber: #ffb020;
+  --color-sky: #38bdf8;
+  --color-mint: #34d399;
+  --color-rose: #fb7185;
+  --color-muted: #8ea0bd;
+  --font-sans: "Segoe UI", "Tahoma", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background:
+    radial-gradient(1100px 600px at 85% -10%, rgba(255, 107, 44, 0.09), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, rgba(56, 189, 248, 0.07), transparent 55%),
+    var(--color-ink);
+  color: #e8eefb;
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+::selection {
+  background: rgba(255, 107, 44, 0.35);
+}
+
+/* ── Surfaces ─────────────────────────────────────────────────────────── */
+@utility panel {
+  background: linear-gradient(180deg, var(--color-panel-2), var(--color-panel));
+  border: 1px solid var(--color-line-soft);
+  border-radius: 18px;
+  box-shadow: 0 22px 50px -32px rgba(0, 0, 0, 0.9);
+}
+
+@utility panel-flat {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line-soft);
+  border-radius: 14px;
+}
+
+@utility subtle {
+  color: var(--color-muted);
+}
+
+@utility field {
+  width: 100%;
+  background: #0a1120;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.9rem;
+  color: #e8eefb;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.field:focus {
+  border-color: var(--color-ember);
+  box-shadow: 0 0 0 3px rgba(255, 107, 44, 0.16);
+}
+
+.field:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── Fire scene effects (pure CSS, no assets required) ─────────────────── */
+@keyframes smokeDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(6%, -8%, 0) scale(1.18);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(-4%, 4%, 0) scale(1);
+    opacity: 0.32;
+  }
+}
+
+@keyframes flameFlicker {
+  0%,
+  100% {
+    transform: scaleY(1) scaleX(1) translateY(0);
+    opacity: 0.85;
+  }
+  25% {
+    transform: scaleY(1.12) scaleX(0.94) translateY(-6%);
+    opacity: 1;
+  }
+  60% {
+    transform: scaleY(0.92) scaleX(1.06) translateY(2%);
+    opacity: 0.72;
+  }
+  80% {
+    transform: scaleY(1.06) scaleX(0.98) translateY(-3%);
+    opacity: 0.95;
+  }
+}
+
+@keyframes emberFloat {
+  0% {
+    transform: translateY(0) translateX(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-120px) translateX(var(--drift, 12px));
+    opacity: 0;
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 107, 44, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(255, 107, 44, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 107, 44, 0);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fx-smoke {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(26px);
+  background: radial-gradient(circle at 40% 40%, rgba(148, 163, 184, 0.55), rgba(30, 41, 59, 0.1) 70%);
+  animation: smokeDrift 14s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.fx-flame {
+  position: absolute;
+  border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+  background: radial-gradient(ellipse at 50% 85%, #fff2b0 0%, #ffb020 28%, #ff6b2c 55%, rgba(255, 60, 20, 0.05) 78%);
+  filter: blur(2px);
+  transform-origin: bottom center;
+  animation: flameFlicker 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.fx-ember {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #ffb020;
+  box-shadow: 0 0 8px 2px rgba(255, 176, 32, 0.65);
+  animation: emberFloat 4.5s linear infinite;
+  pointer-events: none;
+}
+
+.fx-alert {
+  animation: pulseRing 2s infinite;
+}
+
+.enter {
+  animation: fadeUp 260ms ease both;
+}
+
+/* ── Scrollbar ─────────────────────────────────────────────────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #26334c transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #26334c;
+  border-radius: 9999px;
+}
+
+/* ── Print: trainee report only ────────────────────────────────────────── */
+@media print {
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-plain {
+    background: #fff !important;
+    color: #111 !important;
+    border-color: #ddd !important;
+    box-shadow: none !important;
+  }
+  .print-plain * {
+    color: #111 !important;
+  }
+  @page {
+    margin: 14mm;
+  }
+}
