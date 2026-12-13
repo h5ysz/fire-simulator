@@ -323,7 +323,7 @@ export async function startAttempt(params: {
       traineeId: trainee?.id ?? null,
       companyId: trainee?.companyId ?? null,
       traineeName: trainee?.fullName ?? params.user.fullName,
-      employeeId: trainee?.employeeId ?? params.user.email,
+      employeeId: trainee?.employeeId ?? null,
       companyName: trainee?.companyId
         ? (await db.company.findUnique({ where: { id: trainee.companyId } }))?.name ?? null
         : null,
@@ -345,6 +345,83 @@ export async function startAttempt(params: {
   return { attempt, snapshot, resumed: false };
 }
 
+/**
+ * Starts (or resumes) the single attempt attached to a tokenised test link.
+ * The caller has already validated the token; this function only deals with
+ * the attempt lifecycle so the public and admin paths share one engine.
+ */
+export async function startLinkedAttempt(link: {
+  id: string;
+  scenarioId: string;
+  traineeName: string;
+  nationalId: string;
+  companyName: string | null;
+  courseName: string | null;
+  mode: "TRAINING" | "ASSESSMENT";
+  createdBy: string | null;
+}) {
+  if (link.id) {
+    const open = await db.simulationTestLink.findUnique({ where: { id: link.id } });
+    if (open?.attemptId) {
+      const existing = await db.simulationAttempt.findUnique({ where: { id: open.attemptId } });
+      if (existing) return { attempt: existing, resumed: true };
+    }
+  }
+
+  const scenario = await db.fireScenario.findFirst({
+    where: { id: link.scenarioId, deletedAt: null },
+    include: FULL_INCLUDE,
+  });
+  if (!scenario) throw new ServiceError("Scenario not found", "NOT_FOUND", 404);
+
+  const snapshot = toSnapshot(scenario, false);
+  const firstStage = snapshot.stages[0];
+  const deadline = new Date(Date.now() + scenario.durationMinutes * 60_000);
+  const refNumber = await nextRefNumber("SIMULATION_ATTEMPT");
+
+  const attempt = await db.simulationAttempt.create({
+    data: {
+      refNumber,
+      scenarioId: scenario.id,
+      scenarioVersion: scenario.version,
+      traineeName: link.traineeName,
+      nationalId: link.nationalId,
+      companyName: link.companyName,
+      courseName: link.courseName ?? "Fire safety practical",
+      mode: link.mode,
+      status: "IN_PROGRESS",
+      attemptNumber: 1,
+      maxAttempts: 1,
+      currentStageKey: firstStage.key,
+      stagePath: JSON.stringify([firstStage.key]),
+      snapshot: JSON.stringify(snapshot),
+      startedAt: new Date(),
+      deadline,
+      createdBy: link.createdBy,
+      isPreview: false,
+      isPublic: true,
+    },
+  });
+
+  // Claim the link atomically. If another request created an attempt in the
+  // same millisecond, discard ours and return the winning one.
+  const claimed = await db.simulationTestLink.updateMany({
+    where: { id: link.id, attemptId: null },
+    data: { attemptId: attempt.id, status: "STARTED" },
+  });
+  if (claimed.count === 0) {
+    await db.simulationAttempt.delete({ where: { id: attempt.id } });
+    const fresh = await db.simulationTestLink.findUnique({ where: { id: link.id } });
+    if (fresh?.attemptId) {
+      const existing = await db.simulationAttempt.findUnique({ where: { id: fresh.attemptId } });
+      if (existing) return { attempt: existing, resumed: true };
+    }
+    throw new ServiceError("This test link was already used", "LINK_USED", 409);
+  }
+
+  return { attempt, snapshot, resumed: false };
+}
+
 async function finalizeAttempt(
   attemptId: string,
   options: { timedOut?: boolean } = {},
@@ -352,6 +429,10 @@ async function finalizeAttempt(
   const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
   if (attempt.status === "SUBMITTED" || attempt.status === "GRADED") {
+    await db.simulationTestLink.updateMany({
+      where: { attemptId: attempt.id, status: { not: "COMPLETED" } },
+      data: { status: "COMPLETED" },
+    });
     return db.simulationResult.findUnique({ where: { attemptId } });
   }
   const snapshot = readSnapshot(attempt);
@@ -435,6 +516,10 @@ async function finalizeAttempt(
         timedOut: Boolean(options.timedOut),
         currentStageKey: null,
       },
+    });
+    await tx.simulationTestLink.updateMany({
+      where: { attemptId: attempt.id },
+      data: { status: "COMPLETED" },
     });
     return created;
   });
@@ -660,6 +745,7 @@ export async function getResult(attemptId: string) {
       refNumber: attempt.refNumber,
       traineeName: attempt.traineeName,
       employeeId: attempt.employeeId,
+      nationalId: attempt.nationalId,
       companyName: attempt.companyName,
       courseName: attempt.courseName,
       mode: attempt.mode,

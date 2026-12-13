@@ -3,7 +3,8 @@ import { fail, handle, ok, requireUser } from "@/lib/api/http";
 import { hashPassword } from "@/lib/auth/password";
 import type { UserRole } from "@prisma/client";
 
-const ROLES: UserRole[] = ["ADMIN", "TRAINER", "REVIEWER", "TRAINEE"];
+// Trainees never get accounts; they enter through a test link only.
+const ROLES: UserRole[] = ["ADMIN", "TRAINER", "REVIEWER"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function GET(request: Request) {

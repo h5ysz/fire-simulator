@@ -132,7 +132,7 @@ export function AdminClient({
   const [userForm, setUserForm] = useState({
     fullName: "",
     email: "",
-    role: "TRAINEE",
+    role: "TRAINER",
     password: "",
     locale: "ar",
     isActive: true,
@@ -221,7 +221,7 @@ export function AdminClient({
   }
 
   function openNewUser() {
-    setUserForm({ fullName: "", email: "", role: "TRAINEE", password: "", locale: "ar", isActive: true });
+    setUserForm({ fullName: "", email: "", role: "TRAINER", password: "", locale: "ar", isActive: true });
     setDialogError(null);
     setUserDialog("new");
   }
@@ -780,7 +780,6 @@ export function AdminClient({
                 value={userForm.role}
                 onChange={(event) => setUserForm((current) => ({ ...current, role: event.target.value }))}
               >
-                <option value="TRAINEE">{t("Trainee", "متدرب")}</option>
                 <option value="TRAINER">{t("Trainer", "مدرب")}</option>
                 <option value="REVIEWER">{t("Reviewer", "مراجع فني")}</option>
                 <option value="ADMIN">{t("Administrator", "مسؤول النظام")}</option>

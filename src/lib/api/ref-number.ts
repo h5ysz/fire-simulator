@@ -5,6 +5,7 @@ const PREFIXES: Record<string, string> = {
   SIMULATION_ATTEMPT: "SIMA",
   ASSIGNMENT: "ASG",
   COMPANY: "CMP",
+  TEST_LINK: "TST",
 };
 
 /** Atomic-ish counter: upsert then increment inside one transaction. */

@@ -366,7 +366,7 @@ const SCENARIOS: ScenarioSpec[] = [
     difficulty: "MEDIUM",
     minutes: 15,
     scene: "WOODEN_ROOM",
-    published: false,
+    published: true,
     flow: {
       intro: [
         "You open the archive door to return a file and find the waste bin alight. Flames are licking the side of a wooden shelf and the room is filling with grey smoke. The door opens inwards, the corridor behind you is clear, and a water extinguisher is fixed beside the door.",
@@ -462,7 +462,7 @@ const SCENARIOS: ScenarioSpec[] = [
     difficulty: "HARD",
     minutes: 15,
     scene: "GASOLINE",
-    published: false,
+    published: true,
     flow: {
       intro: [
         "The fuel store smells strongly of petrol. A plastic jerrycan has tipped over beside a running generator and a thin pool is spreading towards a floor drain. The generator is still running. When you reach for the door handle, the vapour flashes and a low blue flame runs across the spill.",
@@ -558,7 +558,7 @@ const SCENARIOS: ScenarioSpec[] = [
     difficulty: "MEDIUM",
     minutes: 12,
     scene: "KITCHEN",
-    published: false,
+    published: true,
     flow: {
       intro: [
         "The staff kitchen is busy at lunchtime. The deep fryer has been left on and the oil is smoking. Flames appear above the oil, the extractor hood starts to stain with soot, and a colleague picks up a jug of water.",
@@ -654,7 +654,7 @@ const SCENARIOS: ScenarioSpec[] = [
     difficulty: "MEDIUM",
     minutes: 15,
     scene: "WAREHOUSE",
-    published: false,
+    published: true,
     flow: {
       intro: [
         "The warehouse is 40 metres wide and the racking runs the full length. A stack of flattened cardboard has caught fire beside an aisle, and flames are reaching the lower shelf of packaging. The smoke is banking across the roof. Your forklift is parked with the keys in it, and the main exit is 30 metres behind you.",
@@ -750,7 +750,7 @@ const SCENARIOS: ScenarioSpec[] = [
     difficulty: "MEDIUM",
     minutes: 12,
     scene: "ELECTRICAL_PANEL",
-    published: false,
+    published: true,
     flow: {
       intro: [
         "Sparks and white smoke come from a distribution board on the workshop wall. The panel is still live, a stanley knife and metal conduit are on the bench below it, and two technicians are working within arm's reach.",
@@ -846,7 +846,7 @@ const SCENARIOS: ScenarioSpec[] = [
     difficulty: "HARD",
     minutes: 15,
     scene: "INDUSTRIAL",
-    published: false,
+    published: true,
     flow: {
       intro: [
         "The hydraulic power unit at the end of line 3 is spraying a fine oil mist and flames are visible around the pump housing. The line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist.",
@@ -1065,11 +1065,10 @@ async function main() {
 
   const passwordHash = await hashPassword("GCCLab@2026");
 
-  const users: Array<{ email: string; fullName: string; role: "ADMIN" | "TRAINER" | "REVIEWER" | "TRAINEE" }> = [
+  const users: Array<{ email: string; fullName: string; role: "ADMIN" | "TRAINER" | "REVIEWER" }> = [
     { email: "admin@gcclab.com", fullName: "ياسر الزهراني", role: "ADMIN" },
     { email: "trainer@gcclab.com", fullName: "Mahmoud Darwish", role: "TRAINER" },
     { email: "reviewer@gcclab.com", fullName: "Sara Al-Mutairi", role: "REVIEWER" },
-    { email: "trainee@gcclab.com", fullName: "Nasser Al-Harbi", role: "TRAINEE" },
   ];
 
   const userRows = new Map<string, string>();
@@ -1095,23 +1094,6 @@ async function main() {
     update: { name: "GCC Electrical Testing Laboratory", nameAr: "مختبر الخليج للاختبارات الكهربائية" },
   });
 
-  const traineeSeed = [
-    { employeeId: "GCC-1042", fullName: "Nasser Al-Harbi", fullNameAr: "ناصر الحربي", email: "trainee@gcclab.com" },
-    { employeeId: "GCC-1043", fullName: "Ahmed Al-Zahrani", fullNameAr: "أحمد الزهراني", email: "ahmed@gcclab.com" },
-    { employeeId: "GCC-1044", fullName: "Mona Al-Shehri", fullNameAr: "منى الشهري", email: "mona@gcclab.com" },
-    { employeeId: "GCC-1045", fullName: "Yousef Al-Otaibi", fullNameAr: "يوسف العتيبي", email: "yousef@gcclab.com" },
-  ];
-
-  for (const trainee of traineeSeed) {
-    const existing = await db.trainee.findFirst({ where: { employeeId: trainee.employeeId, companyId: company.id } });
-    if (existing) {
-      await db.trainee.update({ where: { id: existing.id }, data: { ...trainee, companyId: company.id } });
-    } else {
-      await db.trainee.create({ data: { ...trainee, companyId: company.id } });
-    }
-  }
-  console.log(`  company + ${traineeSeed.length} trainees`);
-
   const adminId = userRows.get("admin@gcclab.com")!;
   const reviewerId = userRows.get("reviewer@gcclab.com")!;
 
@@ -1125,32 +1107,9 @@ async function main() {
   await reconcile("SIMULATION_ATTEMPT", 0);
   await reconcile("ASSIGNMENT", 0);
 
-  // One open assignment for the demo trainee.
-  const traineeRow = await db.trainee.findFirst({ where: { employeeId: "GCC-1043", companyId: company.id } });
-  const transformerId = scenarioIds.ELECTRICAL_TRANSFORMER_FIRE;
-  if (traineeRow && transformerId) {
-    const existing = await db.simulationAssignment.findFirst({
-      where: { scenarioId: transformerId, traineeId: traineeRow.id },
-    });
-    if (!existing) {
-      await db.simulationAssignment.create({
-        data: {
-          refNumber: "ASG-000001",
-          scenarioId: transformerId,
-          traineeId: traineeRow.id,
-          companyId: company.id,
-          courseName: "Fire safety practical",
-          dueAt: new Date(Date.now() + 7 * 24 * 3_600_000),
-          assignedBy: adminId,
-          notes: "Complete the transformer assessment before the site drill.",
-        },
-      });
-      await reconcile("ASSIGNMENT", 1);
-    }
-  }
-
   console.log("Seed complete.");
-  console.log("Accounts: admin@ / trainer@ / reviewer@ / trainee@gcclab.com — password GCCLab@2026");
+  console.log("Staff accounts: admin@ / trainer@ / reviewer@gcclab.com — password GCCLab@2026");
+  console.log("Trainees never sign in: the administrator issues a test link per trainee.");
 }
 
 main()

@@ -11,6 +11,7 @@ import {
   Home,
   Languages,
   LibraryBig,
+  Link2,
   LogOut,
   Menu,
   Settings2,
@@ -42,12 +43,13 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: ["Dashboard", "لوحة التحكم"], icon: Home, roles: ["ADMIN", "TRAINER", "REVIEWER", "TRAINEE"] },
-  { href: "/simulations", label: ["Practical Simulations", "المحاكاة العملية"], icon: Flame, roles: ["ADMIN", "TRAINER", "REVIEWER", "TRAINEE"] },
+  { href: "/dashboard", label: ["Dashboard", "لوحة التحكم"], icon: Home, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
+  { href: "/simulations", label: ["Practical Simulations", "المحاكاة العملية"], icon: Flame, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
   { href: "/scenario-library", label: ["Scenario Library", "مكتبة السيناريوهات"], icon: LibraryBig, roles: ["ADMIN", "TRAINER"] },
   { href: "/scenario-review", label: ["Scenario Review", "مراجعة السيناريوهات"], icon: ClipboardCheck, roles: ["ADMIN", "REVIEWER"] },
+  { href: "/admin/tests", label: ["Simulation Tests", "اختبارات المحاكاة"], icon: Link2, roles: ["ADMIN"] },
   { href: "/results", label: ["Trainee Results", "نتائج المتدربين"], icon: BarChart3, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
-  { href: "/awareness", label: ["Extinguisher Awareness", "التوعية بالطفايات"], icon: BookOpenCheck, roles: ["ADMIN", "TRAINER", "REVIEWER", "TRAINEE"] },
+  { href: "/awareness", label: ["Extinguisher Awareness", "التوعية بالطفايات"], icon: BookOpenCheck, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
   { href: "/admin", label: ["Administration", "الإدارة"], icon: Settings2, roles: ["ADMIN"] },
 ];
 

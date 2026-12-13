@@ -133,6 +133,7 @@ model FireScenario {
   stages      ScenarioStage[]
   assignments SimulationAssignment[]
   attempts    SimulationAttempt[]
+  testLinks   SimulationTestLink[]
 
   @@index([status])
   @@index([category])
@@ -252,6 +253,42 @@ enum AssignmentStatus {
   CANCELLED
 }
 
+/// A one-use, tokenised assessment link created by an administrator. The token
+/// is the only credential: it encodes no personal data and can be revoked at
+/// any moment. One link maps to at most one attempt.
+enum TestLinkStatus {
+  READY
+  STARTED
+  COMPLETED
+  REVOKED
+}
+
+model SimulationTestLink {
+  id              String         @id @default(uuid())
+  refNumber       String         @unique // TST-000001
+  token           String         @unique // 64 hex chars, never derived from trainee data
+  scenarioId      String
+  scenarioVersion Int
+  traineeName     String
+  nationalId      String
+  companyName     String?
+  courseName      String?
+  mode            SimulationMode @default(ASSESSMENT)
+  status          TestLinkStatus @default(READY)
+  attemptId       String?        @unique
+  expiresAt       DateTime?
+  createdBy       String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  scenario FireScenario       @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  attempt  SimulationAttempt? @relation(fields: [attemptId], references: [id])
+
+  @@index([scenarioId])
+  @@index([status])
+  @@index([nationalId])
+}
+
 model SimulationAssignment {
   id           String           @id @default(uuid())
   refNumber    String           @unique // ASG-000001
@@ -288,6 +325,7 @@ model SimulationAttempt {
   // company record changes later.
   traineeName     String?
   employeeId      String?
+  nationalId      String? // trainee ID / residency number, from the test link
   companyName     String?
   courseName      String?
   mode            SimulationMode
@@ -307,6 +345,7 @@ model SimulationAttempt {
   passed          Boolean?
   criticalFail    Boolean          @default(false)
   isPreview       Boolean          @default(false)
+  isPublic        Boolean          @default(false) // started from a tokenised test link
   startedAt       DateTime?
   submittedAt     DateTime?
   deadline        DateTime?
@@ -321,6 +360,7 @@ model SimulationAttempt {
   company   Company?             @relation(fields: [companyId], references: [id])
   responses SimulationResponse[]
   result    SimulationResult?
+  testLink  SimulationTestLink?
 
   @@index([scenarioId])
   @@index([status])

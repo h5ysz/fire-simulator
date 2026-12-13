@@ -21,14 +21,43 @@ npm run dev
 
 Open `http://localhost:3100`.
 
+## How a test works (no trainee accounts)
+
+1. An administrator opens **Simulation Tests** (`/admin/tests`), picks one published fire scenario and enters the trainee name, national ID / Iqama, company and course.
+2. The system creates a test link such as `http://localhost:3100/t/<64-hex-token>`. The token is random and contains no personal data.
+3. The trainee opens the link without signing in, confirms the pre-filled details and runs that one scenario. They cannot switch to another scenario.
+4. The result is graded on the server and stored with the trainee data, score, critical errors and timestamps. The printable report stays at the same link.
+5. Administrators see every attempt in **Trainee Results** and can export a CSV that includes the national ID, test-link reference and source.
+
+Links can be revoked or given an expiry date. A critical safety error fails the attempt automatically even when the percentage is high.
+
+### External integration
+
+Any exam system can mint a link with the integration key shown on the Simulation Tests page:
+
+```powershell
+POST /api/integration/tests
+x-api-key: <key>
+{
+  "scenario": "KITCHEN_OIL_FIRE",
+  "traineeName": "…",
+  "nationalId": "…",
+  "companyName": "…",
+  "courseName": "…"
+}
+```
+
+The response returns the ready-to-share `url` and `token`. The trainee data travels in the request body, never in the URL.
+
 ## Demo accounts
 
-Password for all accounts: `GCCLab@2026`
+Password for all staff accounts: `GCCLab@2026`
 
-- `admin@gcclab.com` — System Administrator
+- `admin@gcclab.com` — System Administrator (ياسر الزهراني)
 - `trainer@gcclab.com` — Trainer
 - `reviewer@gcclab.com` — Technical Reviewer
-- `trainee@gcclab.com` — Trainee
+
+Trainees do not have accounts and never sign in; they enter only through their test link.
 
 ## Quality checks
 

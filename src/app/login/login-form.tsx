@@ -172,7 +172,7 @@ export function LoginForm() {
           <div className="mt-7 rounded-xl border border-line-soft bg-panel/60 p-3 text-[11px] leading-relaxed text-slate-400">
             <p className="font-semibold text-slate-300">{t("Demo accounts (seeded)", "حسابات تجريبية (مزروعة)")}</p>
             <p className="mt-1 font-mono" dir="ltr">
-              admin@gcclab.com · trainer@gcclab.com · reviewer@gcclab.com · trainee@gcclab.com
+              admin@gcclab.com · trainer@gcclab.com · reviewer@gcclab.com
             </p>
             <p className="font-mono" dir="ltr">
               {t("Password", "كلمة المرور")}: GCCLab@2026

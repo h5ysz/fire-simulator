@@ -33,7 +33,10 @@ interface AttemptRow {
   refNumber: string;
   traineeName: string | null;
   employeeId: string | null;
+  nationalId: string | null;
   companyName: string | null;
+  isPublic: boolean;
+  testLink: { refNumber: string } | null;
   mode: string;
   status: string;
   scorePercent: number | null;
@@ -150,6 +153,7 @@ export default function ResultsPage() {
       return (
         (row.traineeName ?? "").toLowerCase().includes(needle) ||
         (row.employeeId ?? "").toLowerCase().includes(needle) ||
+        (row.nationalId ?? "").includes(needle) ||
         row.refNumber.toLowerCase().includes(needle) ||
         row.scenario.title.toLowerCase().includes(needle) ||
         row.scenario.titleAr.includes(query.trim())
@@ -342,9 +346,14 @@ export default function ResultsPage() {
                     <tr key={row.id} className="border-b border-line-soft/70 last:border-0 hover:bg-white/4">
                       <td className="px-4 py-3">
                         <p className="font-semibold text-slate-100">{row.traineeName ?? "—"}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {row.employeeId ?? "—"} · {row.companyName ?? "—"}
+                        <p className="text-[11px] text-slate-500" dir="auto">
+                          {row.nationalId ?? row.employeeId ?? "—"} · {row.companyName ?? "—"}
                         </p>
+                        {row.testLink && (
+                          <p className="text-[10px] text-slate-600">
+                            {t("Test link", "رابط الاختبار")} {row.testLink.refNumber}
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <p className="text-[13px] text-slate-200">{t(row.scenario.title, row.scenario.titleAr)}</p>

@@ -113,9 +113,22 @@ interface AnswerResponse {
 
 // ── Runner ────────────────────────────────────────────────────────────────
 
-export function Runner({ attemptId, initial }: { attemptId: string; initial: RunnerState }) {
+export function Runner({
+  attemptId,
+  initial,
+  publicToken,
+}: {
+  attemptId: string;
+  initial: RunnerState;
+  publicToken?: string;
+}) {
   const { t, isAr } = useI18n();
   const router = useRouter();
+  const attemptApi = publicToken
+    ? `/api/public/t/${publicToken}`
+    : `/api/simulations/attempts/${attemptId}`;
+  const resultPath = publicToken ? `/t/${publicToken}/result` : `/simulations/results/${attemptId}`;
+  const exitPath = publicToken ? `/t/${publicToken}` : "/simulations";
 
   const [state, setState] = useState<RunnerState>(initial);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -155,14 +168,14 @@ export function Runner({ attemptId, initial }: { attemptId: string; initial: Run
     if (submittedRef.current) return;
     submittedRef.current = true;
     try {
-      await api.post(`/api/simulations/attempts/${attemptId}/submit`);
+      await api.post(`${attemptApi}/submit`);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status !== 409) setError(cause.message);
     } finally {
-      router.push(`/simulations/results/${attemptId}`);
+      router.push(resultPath);
       router.refresh();
     }
-  }, [attemptId, router]);
+  }, [attemptApi, resultPath, router]);
 
   // Time limit reached: close the attempt server-side and show the report.
   useEffect(() => {
@@ -186,18 +199,21 @@ export function Runner({ attemptId, initial }: { attemptId: string; initial: Run
     setBusy(true);
     setError(null);
     try {
-      const response = await api.post<AnswerResponse>(`/api/simulations/attempts/${attemptId}/answer`, {
+      const response = await api.post<AnswerResponse>(`${attemptApi}/answer`, {
         questionId: question?.id,
         answerIds: selected,
         advance: !stage.isDecision,
       });
 
       if (response.completed) {
-        router.push(`/simulations/results/${attemptId}`);
+        router.push(resultPath);
         router.refresh();
         return;
       }
-      setFeedback(response.feedback);
+      // Narrative stages have no decision to review; move straight to the next
+      // scene. Only a recorded decision (or its consequence) gets a feedback
+      // panel.
+      if (stage.isDecision) setFeedback(response.feedback);
       setState(response.state);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Something went wrong.", "حدث خطأ ما."));
@@ -252,7 +268,7 @@ export function Runner({ attemptId, initial }: { attemptId: string; initial: Run
       {/* ── Top bar ─────────────────────────────────────────────────────── */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <button
-          onClick={() => router.push("/simulations")}
+          onClick={() => router.push(exitPath)}
           className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 hover:text-white"
         >
           <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
@@ -368,7 +384,7 @@ export function Runner({ attemptId, initial }: { attemptId: string; initial: Run
               <p className="text-sm font-semibold text-white">
                 {t("Simulation complete", "اكتملت المحاكاة")}
               </p>
-              <Button className="mt-4" onClick={() => router.push(`/simulations/results/${attemptId}`)}>
+              <Button className="mt-4" onClick={() => router.push(resultPath)}>
                 {t("View report", "عرض التقرير")}
               </Button>
             </div>
