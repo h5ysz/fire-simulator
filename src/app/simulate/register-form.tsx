@@ -1,0 +1,202 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ClipboardList, ShieldCheck, UserRound } from "lucide-react";
+import { Button, Card, Input, Label } from "@/components/ui";
+import { api } from "@/lib/client/api";
+import { useI18n } from "@/lib/i18n/context";
+
+interface SessionView {
+  traineeName: string;
+  nationalId: string;
+  companyName: string | null;
+  courseName: string | null;
+  examNo: string | null;
+}
+
+const EMPTY = {
+  traineeName: "",
+  nationalId: "",
+  companyName: "",
+  courseName: "",
+  examNo: "",
+};
+
+export function RegisterForm() {
+  const { t, isAr } = useI18n();
+  const router = useRouter();
+  const [form, setForm] = useState({ ...EMPTY });
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [registered, setRegistered] = useState<SessionView | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get<SessionView | null>("/api/public/session")
+      .then((session) => {
+        if (!alive) return;
+        if (session) {
+          setRegistered(session);
+          setForm({
+            traineeName: session.traineeName,
+            nationalId: session.nationalId,
+            companyName: session.companyName ?? "",
+            courseName: session.courseName ?? "",
+            examNo: session.examNo ?? "",
+          });
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post("/api/public/session", form);
+      router.push("/simulate/rooms");
+      router.refresh();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("Could not save your details. Check the fields and try again.", "تعذر حفظ بياناتك. تحقق من الحقول وحاول مرة أخرى."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeDetails() {
+    setBusy(true);
+    await api.delete("/api/public/session").catch(() => undefined);
+    setRegistered(null);
+    setForm({ ...EMPTY });
+    setBusy(false);
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="text-center">
+        <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-ember">
+          {t("Virtual fire training center", "مركز التدريب الافتراضي على الحرائق")}
+        </p>
+        <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
+          {t("Register your details", "سجّل بياناتك")}
+        </h1>
+        <p className="mx-auto mt-2 max-w-xl text-sm subtle">
+          {t(
+            "No account or password is needed. Your details are saved in a secure session and appear on your report.",
+            "لا تحتاج إلى حساب أو كلمة مرور. تُحفظ بياناتك في جلسة آمنة وتظهر في تقريرك.",
+          )}
+        </p>
+      </div>
+
+      <Card className="space-y-5 p-5 sm:p-7">
+        <div className="flex items-center gap-2 rounded-xl border border-mint/25 bg-mint/5 p-3 text-xs text-mint">
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          {t(
+            "After registration you will see only the simulation rooms that are open right now.",
+            "بعد التسجيل سترى فقط غرف المحاكاة المفتوحة حالياً.",
+          )}
+        </div>
+
+        {registered && !loading && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky/25 bg-sky/5 p-3">
+            <div className="text-sm">
+              <p className="font-bold text-white">{registered.traineeName}</p>
+              <p className="text-xs subtle" dir="ltr">
+                {registered.nationalId} · {registered.companyName}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => router.push("/simulate/rooms")}>
+                {t("Continue to rooms", "المتابعة إلى الغرف")}
+                <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void changeDetails()} disabled={busy}>
+                {t("Change details", "تغيير البيانات")}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!registered && (
+          <form onSubmit={(event) => void submit(event)} className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>{t("Full name", "الاسم الكامل")}</Label>
+              <Input
+                required
+                value={form.traineeName}
+                onChange={(event) => setForm({ ...form, traineeName: event.target.value })}
+                placeholder={isAr ? "مثال: أحمد محمد العتيبي" : "e.g. Ahmed Mohammed"}
+                autoComplete="name"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("National ID / Iqama", "رقم الهوية / الإقامة")}</Label>
+              <Input
+                required
+                inputMode="numeric"
+                value={form.nationalId}
+                onChange={(event) => setForm({ ...form, nationalId: event.target.value })}
+                placeholder="1098765432"
+                dir="ltr"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("Company", "الشركة")}</Label>
+              <Input
+                required
+                value={form.companyName}
+                onChange={(event) => setForm({ ...form, companyName: event.target.value })}
+                placeholder={isAr ? "اسم الشركة" : "Company name"}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("Course name (optional)", "اسم الدورة (اختياري)")}</Label>
+              <Input
+                value={form.courseName}
+                onChange={(event) => setForm({ ...form, courseName: event.target.value })}
+                placeholder={isAr ? "السلامة من الحرائق" : "Fire safety practical"}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("Exam number (optional)", "رقم الاختبار (اختياري)")}</Label>
+              <Input
+                value={form.examNo}
+                onChange={(event) => setForm({ ...form, examNo: event.target.value })}
+                dir="ltr"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+              <Button type="submit" loading={busy} disabled={busy || loading}>
+                <UserRound className="h-4 w-4" />
+                {t("Save and choose a room", "حفظ واختيار غرفة")}
+              </Button>
+              {error && <span className="text-sm text-rose">{error}</span>}
+            </div>
+          </form>
+        )}
+      </Card>
+
+      <p className="flex items-center justify-center gap-2 text-center text-[11px] subtle">
+        <ClipboardList className="h-3.5 w-3.5" />
+        {t(
+          "Your results are stored automatically at the end of each simulation.",
+          "تُحفظ نتيجتك تلقائياً في نهاية كل محاكاة.",
+        )}
+      </p>
+    </div>
+  );
+}

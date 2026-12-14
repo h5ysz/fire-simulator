@@ -3,9 +3,18 @@
 import { Flame, Languages, ShieldCheck } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
 
-/** Minimal standalone chrome for the tokenised trainee route (no app nav). */
-export function PublicShell({ children }: { children: React.ReactNode }) {
+/** Minimal standalone chrome for public trainee routes (no app nav). */
+export function PublicShell({
+  children,
+  badge,
+  notice,
+}: {
+  children: React.ReactNode;
+  badge?: { en: string; ar: string };
+  notice?: { en: string; ar: string };
+}) {
   const { t, isAr, toggle } = useI18n();
+  const pick = (value?: { en: string; ar: string }) => (value ? t(value.en, value.ar) : undefined);
 
   return (
     <div className="min-h-screen">
@@ -23,7 +32,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           <div className="ms-auto flex items-center gap-2">
             <span className="hidden items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 sm:inline-flex">
               <ShieldCheck className="h-3.5 w-3.5 text-mint" />
-              {t("Secure test link", "رابط اختبار آمن")}
+              {pick(badge) ?? t("Secure test link", "رابط اختبار آمن")}
             </span>
             <button
               type="button"
@@ -40,10 +49,11 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-10">{children}</main>
 
       <footer className="mx-auto w-full max-w-5xl px-4 pb-8 text-center text-[11px] text-slate-600 sm:px-6">
-        {t(
-          "This link is personal to the named trainee. Do not share it.",
-          "هذا الرابط مخصص للمتدرب المذكور فقط. لا تشاركه مع الآخرين.",
-        )}
+        {pick(notice) ??
+          t(
+            "This link is personal to the named trainee. Do not share it.",
+            "هذا الرابط مخصص للمتدرب المذكور فقط. لا تشاركه مع الآخرين.",
+          )}
       </footer>
     </div>
   );

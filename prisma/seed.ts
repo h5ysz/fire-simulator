@@ -932,10 +932,72 @@ const SCENARIOS: ScenarioSpec[] = [
   },
 ];
 
+// Rooms are the units the administrator opens and closes. All start closed;
+// a room never exposes its scenarios to the public catalogue until opened.
+const ROOMS: Array<{ code: string; name: string; nameAr: string; description: string; descriptionAr: string; scenario: string }> = [
+  {
+    code: "TRANSFORMER_YARD",
+    name: "Electrical Transformer Yard",
+    nameAr: "غرفة المحولات الكهربائية",
+    description: "Oil-filled transformer, live compound and cable trench.",
+    descriptionAr: "محول زيتي ومنطقة مكهربة وخندق كابلات.",
+    scenario: "ELECTRICAL_TRANSFORMER_FIRE",
+  },
+  {
+    code: "KITCHEN",
+    name: "Kitchen Fire Room",
+    nameAr: "غرفة المطبخ",
+    description: "Cooking oil, gas and appliance fire risks.",
+    descriptionAr: "مخاطر زيت الطهي والغاز وأجهزة المطبخ.",
+    scenario: "KITCHEN_OIL_FIRE",
+  },
+  {
+    code: "WAREHOUSE",
+    name: "Warehouse Fire Room",
+    nameAr: "غرفة المستودع",
+    description: "Stored combustibles, smoke spread and evacuation routes.",
+    descriptionAr: "المواد القابلة للاشتعال وانتشار الدخان ومخارج الإخلاء.",
+    scenario: "WAREHOUSE_FIRE",
+  },
+  {
+    code: "GAS_STATION",
+    name: "Gas Station Fire Room",
+    nameAr: "محطة البنزين",
+    description: "Fuel leak, ignition and escalation risks.",
+    descriptionAr: "تسرب الوقود والاشتعال ومخاطر الانتشار.",
+    scenario: "GASOLINE_FIRE",
+  },
+  {
+    code: "BUILDING",
+    name: "Building Fire Room",
+    nameAr: "غرفة المبنى",
+    description: "Office and corridor smoke, room fire and exits.",
+    descriptionAr: "دخان الممرات وحريق الغرفة ومخارج الطوارئ.",
+    scenario: "WOODEN_ROOM_FIRE",
+  },
+  {
+    code: "ELECTRICAL_PANEL",
+    name: "Electrical Panel Room",
+    nameAr: "غرفة لوحات الكهرباء",
+    description: "Distribution panel, arc flash and isolation hazards.",
+    descriptionAr: "لوحة التوزيع ومخاطر القوس الكهربائي والعزل.",
+    scenario: "ELECTRICAL_PANEL_FIRE",
+  },
+  {
+    code: "INDUSTRIAL_AREA",
+    name: "Industrial Area",
+    nameAr: "المنطقة الصناعية",
+    description: "Machinery, industrial equipment and flammable materials.",
+    descriptionAr: "الآلات والمعدات الصناعية والمواد القابلة للاشتعال.",
+    scenario: "INDUSTRIAL_EQUIPMENT_FIRE",
+  },
+];
+
 // ── Seed helpers ──────────────────────────────────────────────────────────
 
-const metaData = (spec: ScenarioSpec): Prisma.FireScenarioUncheckedCreateInput => ({
+const metaData = (spec: ScenarioSpec, roomId: string | null): Prisma.FireScenarioUncheckedCreateInput => ({
   refNumber: "",
+  roomId,
   code: spec.code,
   title: spec.title[0],
   titleAr: spec.title[1],
@@ -956,7 +1018,13 @@ const metaData = (spec: ScenarioSpec): Prisma.FireScenarioUncheckedCreateInput =
   scene: spec.scene,
 });
 
-async function seedScenario(spec: ScenarioSpec, refNumber: string, adminId: string, reviewerId: string) {
+async function seedScenario(
+  spec: ScenarioSpec,
+  refNumber: string,
+  adminId: string,
+  reviewerId: string,
+  roomId: string | null,
+) {
   const existing = await db.fireScenario.findUnique({
     where: { code: spec.code },
     include: { _count: { select: { attempts: true } } },
@@ -966,7 +1034,7 @@ async function seedScenario(spec: ScenarioSpec, refNumber: string, adminId: stri
     await db.fireScenario.update({
       where: { id: existing.id },
       data: {
-        ...metaData(spec),
+        ...metaData(spec, roomId),
         // never overwrite media an admin uploaded later
         coverImageUrl: existing.coverImageUrl,
         refNumber: existing.refNumber,
@@ -987,7 +1055,7 @@ async function seedScenario(spec: ScenarioSpec, refNumber: string, adminId: stri
   const now = new Date();
   const created = await db.fireScenario.create({
     data: {
-      ...metaData(spec),
+      ...metaData(spec, roomId),
       refNumber,
       createdBy: adminId,
       updatedBy: adminId,
@@ -1097,19 +1165,46 @@ async function main() {
   const adminId = userRows.get("admin@gcclab.com")!;
   const reviewerId = userRows.get("reviewer@gcclab.com")!;
 
+  const roomIds = new Map<string, string>();
+  for (const [index, room] of ROOMS.entries()) {
+    const row = await db.simulationRoom.upsert({
+      where: { code: room.code },
+      create: {
+        refNumber: `RM-${String(index + 1).padStart(6, "0")}`,
+        code: room.code,
+        name: room.name,
+        nameAr: room.nameAr,
+        description: room.description,
+        descriptionAr: room.descriptionAr,
+        isOpen: false,
+        createdBy: adminId,
+      },
+      update: {
+        name: room.name,
+        nameAr: room.nameAr,
+        description: room.description,
+        descriptionAr: room.descriptionAr,
+      },
+    });
+    roomIds.set(room.scenario, row.id);
+    console.log(`  room ${room.code} (closed)`);
+  }
+
   const scenarioIds: Record<string, string> = {};
   for (const [index, spec] of SCENARIOS.entries()) {
     const ref = `SIM-${String(index + 1).padStart(6, "0")}`;
-    scenarioIds[spec.code] = await seedScenario(spec, ref, adminId, reviewerId);
+    scenarioIds[spec.code] = await seedScenario(spec, ref, adminId, reviewerId, roomIds.get(spec.code) ?? null);
   }
 
+  await reconcile("ROOM", ROOMS.length);
   await reconcile("SCENARIO", SCENARIOS.length);
   await reconcile("SIMULATION_ATTEMPT", 0);
   await reconcile("ASSIGNMENT", 0);
 
   console.log("Seed complete.");
   console.log("Staff accounts: admin@ / trainer@ / reviewer@gcclab.com — password GCCLab@2026");
-  console.log("Trainees never sign in: the administrator issues a test link per trainee.");
+  console.log("Trainees never sign in: they register at /simulate and choose an open room.");
+  console.log("Legacy per-trainee links remain available to administrators only.");
 }
 
 main()

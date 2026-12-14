@@ -71,6 +71,50 @@ model Trainee {
   @@index([companyId])
 }
 
+// ─── Simulation rooms and public sessions ───────────────────────────────────
+// A room is the unit the administrator opens or closes. Trainees never get an
+// account: a signed, random cookie points at a PublicTraineeSession row.
+
+model SimulationRoom {
+  id            String    @id @default(uuid())
+  refNumber     String    @unique // RM-000001
+  code          String    @unique // KITCHEN, WAREHOUSE, TRANSFORMER...
+  name          String
+  nameAr        String
+  description   String?
+  descriptionAr String?
+  coverImageUrl String?
+  isOpen        Boolean   @default(false)
+  openedBy      String?
+  openedAt      DateTime?
+  closedAt      DateTime?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  scenarios FireScenario[]
+  attempts  SimulationAttempt[]
+
+  @@index([isOpen])
+}
+
+model PublicTraineeSession {
+  id          String    @id @default(uuid())
+  token       String    @unique // 64 hex chars; cookie value only, never a URL
+  traineeName String
+  nationalId  String
+  companyName String?
+  courseName  String?
+  examNo      String?
+  expiresAt   DateTime?
+  lastSeenAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  attempts SimulationAttempt[]
+
+  @@index([nationalId])
+}
+
 // ─── Scenario authoring ─────────────────────────────────────────────────────
 
 enum ScenarioStatus {
@@ -115,6 +159,7 @@ model FireScenario {
   status              ScenarioStatus @default(DRAFT)
   isActive            Boolean        @default(false) // true only when PUBLISHED
   version             Int            @default(1)
+  roomId              String?
   coverImageUrl       String?
   sceneVideoUrl       String? // ambient live-scene clip for the runner (mp4/webm)
   scene               String? // engine scene preset (TRANSFORMER, KITCHEN, ...)
@@ -129,6 +174,7 @@ model FireScenario {
   updatedBy           String?
   deletedAt           DateTime?
 
+  room        SimulationRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
   media       ScenarioMedia[]
   stages      ScenarioStage[]
   assignments SimulationAssignment[]
@@ -136,6 +182,7 @@ model FireScenario {
   testLinks   SimulationTestLink[]
 
   @@index([status])
+  @@index([roomId])
   @@index([category])
   @@index([deletedAt])
 }
@@ -318,6 +365,8 @@ model SimulationAttempt {
   refNumber       String           @unique // SIMA-000001
   scenarioId      String
   scenarioVersion Int
+  roomId          String?
+  publicSessionId String?
   assignmentId    String?
   traineeId       String?
   companyId       String?
@@ -328,6 +377,7 @@ model SimulationAttempt {
   nationalId      String? // trainee ID / residency number, from the test link
   companyName     String?
   courseName      String?
+  examNo          String?
   mode            SimulationMode
   status          SimulationStatus @default(ASSIGNED)
   attemptNumber   Int              @default(1)
@@ -355,7 +405,9 @@ model SimulationAttempt {
   updatedAt       DateTime         @updatedAt
   createdBy       String?
 
-  scenario  FireScenario         @relation(fields: [scenarioId], references: [id])
+  scenario      FireScenario          @relation(fields: [scenarioId], references: [id])
+  room          SimulationRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  publicSession PublicTraineeSession? @relation(fields: [publicSessionId], references: [id], onDelete: SetNull)
   trainee   Trainee?             @relation(fields: [traineeId], references: [id])
   company   Company?             @relation(fields: [companyId], references: [id])
   responses SimulationResponse[]

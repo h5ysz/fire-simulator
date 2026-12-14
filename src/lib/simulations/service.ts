@@ -422,6 +422,172 @@ export async function startLinkedAttempt(link: {
   return { attempt, snapshot, resumed: false };
 }
 
+/**
+ * Public catalogue: only rooms the administrator has explicitly opened, and
+ * only published scenarios inside them. No stage, answer or grading data is
+ * exposed here.
+ */
+export async function listPublicRooms() {
+  const rooms = await db.simulationRoom.findMany({
+    where: { isOpen: true },
+    orderBy: { refNumber: "asc" },
+    include: {
+      scenarios: {
+        where: { status: "PUBLISHED", isActive: true, deletedAt: null },
+        orderBy: { refNumber: "asc" },
+        select: {
+          id: true,
+          refNumber: true,
+          code: true,
+          title: true,
+          titleAr: true,
+          description: true,
+          descriptionAr: true,
+          category: true,
+          fireClass: true,
+          difficulty: true,
+          durationMinutes: true,
+          coverImageUrl: true,
+          scene: true,
+          _count: { select: { stages: true } },
+        },
+      },
+    },
+  });
+  return rooms
+    .filter((room) => room.scenarios.length > 0)
+    .map((room) => ({
+      id: room.id,
+      refNumber: room.refNumber,
+      code: room.code,
+      name: room.name,
+      nameAr: room.nameAr,
+      description: room.description,
+      descriptionAr: room.descriptionAr,
+      coverImageUrl: room.coverImageUrl,
+      openedAt: room.openedAt?.toISOString() ?? null,
+      scenarios: room.scenarios.map((scenario) => ({
+        ...scenario,
+        stageCount: scenario._count.stages,
+        _count: undefined,
+      })),
+    }));
+}
+
+/** Starts (or resumes) an attempt from the fixed public /simulate entry. */
+export async function startPublicRoomAttempt(params: {
+  session: {
+    id: string;
+    traineeName: string;
+    nationalId: string;
+    companyName: string | null;
+    courseName: string | null;
+    examNo: string | null;
+  };
+  roomId: string;
+  scenarioId?: string | null;
+}) {
+  const room = await db.simulationRoom.findFirst({
+    where: { id: params.roomId, isOpen: true },
+    select: { id: true, code: true },
+  });
+  if (!room) throw new ServiceError("This simulation room is closed", "ROOM_CLOSED", 403);
+
+  const scenario = await db.fireScenario.findFirst({
+    where: {
+      roomId: room.id,
+      status: "PUBLISHED",
+      isActive: true,
+      deletedAt: null,
+      ...(params.scenarioId ? { id: params.scenarioId } : {}),
+    },
+    include: FULL_INCLUDE,
+    orderBy: { refNumber: "asc" },
+  });
+  if (!scenario) throw new ServiceError("No published scenario in this room", "NOT_FOUND", 404);
+
+  const open = await db.simulationAttempt.findFirst({
+    where: {
+      scenarioId: scenario.id,
+      publicSessionId: params.session.id,
+      status: "IN_PROGRESS",
+      isPublic: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (open) return { attempt: open, room, resumed: true };
+
+  // Attempt policy is tied to the public session identity, never to the
+  // optional administrator-only token links.
+  const previous = await db.simulationAttempt.findMany({
+    where: {
+      scenarioId: scenario.id,
+      isPublic: true,
+      publicSessionId: { not: null },
+      nationalId: params.session.nationalId,
+      status: { in: ["SUBMITTED", "GRADED", "ABANDONED"] },
+    },
+    orderBy: { submittedAt: "desc" },
+  });
+  if (previous.length >= scenario.maxAttempts) {
+    throw new ServiceError(`Attempt limit reached (${scenario.maxAttempts})`, "ATTEMPT_LIMIT", 409);
+  }
+  const last = previous[0];
+  if (last?.submittedAt && scenario.retakeCooldownHours > 0) {
+    const readyAt = last.submittedAt.getTime() + scenario.retakeCooldownHours * 3_600_000;
+    if (Date.now() < readyAt) {
+      throw new ServiceError(`Retake available after ${new Date(readyAt).toISOString()}`, "COOLDOWN", 409);
+    }
+  }
+
+  const snapshot = toSnapshot(scenario, false);
+  const firstStage = snapshot.stages[0];
+  const attempt = await db.simulationAttempt.create({
+    data: {
+      refNumber: await nextRefNumber("SIMULATION_ATTEMPT"),
+      scenarioId: scenario.id,
+      scenarioVersion: scenario.version,
+      roomId: room.id,
+      publicSessionId: params.session.id,
+      traineeName: params.session.traineeName,
+      nationalId: params.session.nationalId,
+      companyName: params.session.companyName,
+      courseName: params.session.courseName ?? "Fire safety practical",
+      examNo: params.session.examNo,
+      mode: "ASSESSMENT",
+      status: "IN_PROGRESS",
+      attemptNumber: previous.length + 1,
+      maxAttempts: scenario.maxAttempts,
+      currentStageKey: firstStage.key,
+      stagePath: JSON.stringify([firstStage.key]),
+      snapshot: JSON.stringify(snapshot),
+      startedAt: new Date(),
+      deadline: new Date(Date.now() + scenario.durationMinutes * 60_000),
+      isPreview: false,
+      isPublic: true,
+    },
+  });
+  return { attempt, room, resumed: false };
+}
+
+/** Owns-and-room check for every public /simulate API and page. */
+export async function authorizePublicAttempt(
+  attemptId: string,
+  session: { id: string },
+) {
+  const attempt = await db.simulationAttempt.findUnique({
+    where: { id: attemptId },
+    include: { room: { select: { id: true, code: true, isOpen: true } } },
+  });
+  if (!attempt || !attempt.isPublic || attempt.publicSessionId !== session.id) {
+    throw new ServiceError("You cannot access this attempt", "FORBIDDEN", 403);
+  }
+  if (attempt.room && !attempt.room.isOpen && attempt.status === "ASSIGNED") {
+    throw new ServiceError("This simulation room is closed", "ROOM_CLOSED", 403);
+  }
+  return attempt;
+}
+
 async function finalizeAttempt(
   attemptId: string,
   options: { timedOut?: boolean } = {},
@@ -748,6 +914,7 @@ export async function getResult(attemptId: string) {
       nationalId: attempt.nationalId,
       companyName: attempt.companyName,
       courseName: attempt.courseName,
+      examNo: attempt.examNo,
       mode: attempt.mode,
       attemptNumber: attempt.attemptNumber,
       startedAt: attempt.startedAt,

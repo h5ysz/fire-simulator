@@ -87,6 +87,7 @@ export function ResultArticle({ data }: { data: ResultData }) {
           [t("National ID / Iqama", "رقم الهوية / الإقامة"), attempt.nationalId ?? attempt.employeeId ?? "—"],
           [t("Company", "الشركة"), attempt.companyName ?? "—"],
           [t("Course", "الدورة"), attempt.courseName ?? "—"],
+          [t("Exam number", "رقم الاختبار"), attempt.examNo ?? "—"],
           [t("Scenario", "السيناريو"), t(scenario.title, scenario.titleAr)],
           [t("Scenario reference", "مرجع السيناريو"), scenario.refNumber],
           [t("Started", "البدء"), fmtDate(attempt.startedAt, lang)],

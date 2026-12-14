@@ -117,18 +117,28 @@ export function Runner({
   attemptId,
   initial,
   publicToken,
+  apiBase,
+  resultHref,
+  exitHref,
 }: {
   attemptId: string;
   initial: RunnerState;
   publicToken?: string;
+  /** Overrides for the fixed public /simulate route (no token in the URL). */
+  apiBase?: string;
+  resultHref?: string;
+  exitHref?: string;
 }) {
   const { t, isAr } = useI18n();
   const router = useRouter();
-  const attemptApi = publicToken
-    ? `/api/public/t/${publicToken}`
-    : `/api/simulations/attempts/${attemptId}`;
-  const resultPath = publicToken ? `/t/${publicToken}/result` : `/simulations/results/${attemptId}`;
-  const exitPath = publicToken ? `/t/${publicToken}` : "/simulations";
+  const attemptApi =
+    apiBase ??
+    (publicToken
+      ? `/api/public/t/${publicToken}`
+      : `/api/simulations/attempts/${attemptId}`);
+  const resultPath =
+    resultHref ?? (publicToken ? `/t/${publicToken}/result` : `/simulations/results/${attemptId}`);
+  const exitPath = exitHref ?? (publicToken ? `/t/${publicToken}` : "/simulations");
 
   const [state, setState] = useState<RunnerState>(initial);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
