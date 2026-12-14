@@ -106,7 +106,24 @@ async function play(token, { risky = false, label }) {
   return result;
 }
 
+const TEST_IDS = ["1234567890", "9876543210", "1111111111", "5555555555"];
+
+async function cleanTestData() {
+  const attempts = await db.simulationAttempt.findMany({
+    where: { nationalId: { in: TEST_IDS } },
+    select: { id: true },
+  });
+  const ids = attempts.map((row) => row.id);
+  if (ids.length) {
+    await db.simulationResult.deleteMany({ where: { attemptId: { in: ids } } });
+    await db.simulationResponse.deleteMany({ where: { attemptId: { in: ids } } });
+    await db.simulationAttempt.deleteMany({ where: { id: { in: ids } } });
+  }
+  await db.simulationTestLink.deleteMany({ where: { nationalId: { in: TEST_IDS } } });
+}
+
 async function main() {
+  await cleanTestData();
   const admin = await login("admin@gcclab.com");
 
   const scenarios = await jsonFetch("/api/simulations/scenarios?pageSize=100&status=PUBLISHED", {}, admin);
@@ -228,14 +245,16 @@ async function main() {
   );
 
   log("\n▶ cleanup");
-  await db.simulationTestLink.deleteMany({ where: { token: integration.body.data.token } });
   log("done");
 }
 
 main()
-  .then(() => db.$disconnect())
   .catch(async (error) => {
     console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await cleanTestData();
     await db.$disconnect();
-    process.exit(1);
+    log("\nE2E test data removed");
   });
