@@ -75,7 +75,7 @@ export default async function PublicTestPage({ params }: { params: Promise<{ tok
           {t("Practical fire-safety assessment", "تقييم عملي للسلامة من الحرائق")}
         </p>
         <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
-          {t("Welcome", "أهلاً بك")}، {link.traineeName}
+          {t("Welcome", "أهلاً بك")}{lang === "ar" ? "، " : ", "}{link.traineeName}
         </h1>
         <p className="mt-2 text-sm subtle">
           {t(
