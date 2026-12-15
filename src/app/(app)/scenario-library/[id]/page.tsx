@@ -58,6 +58,8 @@ export default async function ScenarioEditorPage({ params }: { params: Promise<{
       timeLimitSec: stage.timeLimitSec,
       atmosphere: stage.atmosphere ?? "NONE",
       nextStageKey: stage.nextStageKey,
+      mediaId: stage.mediaId ?? null,
+      audioMediaId: stage.audioMediaId ?? null,
       questions: stage.questions.map((question) => ({
         id: question.id,
         type: question.type,
@@ -78,6 +80,7 @@ export default async function ScenarioEditorPage({ params }: { params: Promise<{
           isCritical: answer.isCritical,
           isUnsafe: answer.isUnsafe,
           nextStageKey: answer.nextStageKey,
+          outcomeMediaId: answer.outcomeMediaId ?? null,
           consequence: answer.consequence ?? "",
           consequenceAr: answer.consequenceAr ?? "",
         })),

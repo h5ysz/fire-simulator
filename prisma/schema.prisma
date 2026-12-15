@@ -129,6 +129,7 @@ enum ScenarioMediaType {
   IMAGE
   VIDEO
   DIAGRAM
+  AUDIO
 }
 
 enum ScenarioQuestionType {
@@ -197,14 +198,18 @@ model ScenarioMedia {
   caption       String?
   captionAr     String?
   credit        String?
+  license       String?
+  sourceUrl     String?
   isPlaceholder Boolean           @default(true)
   order         Int               @default(0)
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   createdBy     String?
 
-  scenario FireScenario    @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
-  stages   ScenarioStage[]
+  scenario    FireScenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  stages      ScenarioStage[]  @relation("StageMedia")
+  audioStages ScenarioStage[]  @relation("StageAudio")
+  outcomeAnswers ScenarioAnswer[] @relation("AnswerOutcomeMedia")
 
   @@index([scenarioId])
 }
@@ -219,6 +224,7 @@ model ScenarioStage {
   narrative    String
   narrativeAr  String
   mediaId      String?
+  audioMediaId String?
   isDecision   Boolean  @default(false)
   timeLimitSec Int?
   atmosphere   String? // engine hint: SMOKE, FLAME, SPARKS, NONE
@@ -229,7 +235,8 @@ model ScenarioStage {
   updatedAt    DateTime @updatedAt
 
   scenario  FireScenario       @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
-  media     ScenarioMedia?     @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  media     ScenarioMedia?     @relation("StageMedia", fields: [mediaId], references: [id], onDelete: SetNull)
+  audio     ScenarioMedia?     @relation("StageAudio", fields: [audioMediaId], references: [id], onDelete: SetNull)
   questions ScenarioQuestion[]
 
   @@unique([scenarioId, key])
@@ -257,22 +264,24 @@ model ScenarioQuestion {
 }
 
 model ScenarioAnswer {
-  id            String   @id @default(uuid())
-  questionId    String
-  text          String
-  textAr        String
-  order         Int
-  isCorrect     Boolean  @default(false)
-  scoreDelta    Int      @default(0)
-  isCritical    Boolean  @default(false)
-  nextStageKey  String?
-  consequence   String?
-  consequenceAr String?
-  isUnsafe      Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String   @id @default(uuid())
+  questionId     String
+  text           String
+  textAr         String
+  order          Int
+  isCorrect      Boolean  @default(false)
+  scoreDelta     Int      @default(0)
+  isCritical     Boolean  @default(false)
+  nextStageKey   String?
+  outcomeMediaId String?
+  consequence    String?
+  consequenceAr  String?
+  isUnsafe       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  question ScenarioQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  question     ScenarioQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  outcomeMedia ScenarioMedia?  @relation("AnswerOutcomeMedia", fields: [outcomeMediaId], references: [id], onDelete: SetNull)
 
   @@index([questionId])
 }

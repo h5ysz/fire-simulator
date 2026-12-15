@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -57,6 +57,81 @@ const QUESTION_TYPES = [
 
 const ATMOSPHERES = ["NONE", "SMOKE", "FLAME", "SPARKS", "SMOKE_AND_FLAME"];
 
+interface MediaItem {
+  id: string;
+  url: string;
+  type: string;
+  alt: string | null;
+  altAr: string | null;
+}
+
+/** Selects a clip from the scenario library, or uploads a new one on the spot. */
+function MediaPicker({
+  label,
+  value,
+  onChange,
+  items,
+  types,
+  disabled,
+  onUpload,
+  accept,
+}: {
+  label: string;
+  value: string | null;
+  onChange: (id: string | null) => void;
+  items: MediaItem[];
+  types: string[];
+  disabled: boolean;
+  onUpload: (file: File) => Promise<MediaItem | null>;
+  accept: string;
+}) {
+  const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const filtered = items.filter((item) => types.includes(item.type));
+  return (
+    <div>
+      <Label>{label}</Label>
+      <div className="flex items-center gap-1.5">
+        <Select
+          value={value ?? ""}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value || null)}
+        >
+          <option value="">{t("None", "لا شيء")}</option>
+          {filtered.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.type}: {(item.alt || item.url).slice(0, 42)}
+            </option>
+          ))}
+        </Select>
+        {!disabled && (
+          <>
+            <input
+              ref={inputRef}
+              type="file"
+              accept={accept}
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void onUpload(file).then((created) => { if (created) onChange(created.id); });
+                event.target.value = "";
+              }}
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              title={t("Upload to library", "رفع إلى المكتبة")}
+              onClick={() => inputRef.current?.click()}
+            >
+              <Upload className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const normalize = (value: string) =>
   value
     .toUpperCase()
@@ -83,6 +158,7 @@ export function ScenarioEditor({
   const [ok, setOk] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [media, setMedia] = useState<MediaItem[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
 
@@ -90,6 +166,39 @@ export function ScenarioEditor({
   const editable = scenario.status === "DRAFT";
   const isAdmin = role === "ADMIN";
   const canApprove = role === "ADMIN" || role === "REVIEWER";
+
+  async function loadMedia() {
+    if (!scenario.id || scenario.id === "new") {
+      setMedia([]);
+      return;
+    }
+    try {
+      const response = await api.get<{ items: MediaItem[] }>(`/api/simulations/media?scenarioId=${scenario.id}`);
+      setMedia(response.items);
+    } catch {
+      setMedia([]);
+    }
+  }
+
+  useEffect(() => {
+    void loadMedia();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scenario.id]);
+
+  async function uploadToLibrary(file: File): Promise<MediaItem | null> {
+    setUploading(true);
+    setError([]);
+    try {
+      const created = await uploadMedia(scenario.id, file);
+      await loadMedia();
+      return created;
+    } catch (cause) {
+      readErrors(cause);
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  }
 
   function patchScenario(patch: Partial<EditorScenario>) {
     setScenario((current) => ({ ...current, ...patch }));
@@ -829,6 +938,29 @@ export function ScenarioEditor({
                       </label>
                     </div>
 
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <MediaPicker
+                        label={t("Scene video / image", "فيديو المشهد / صورة")}
+                        value={stage.mediaId}
+                        onChange={(value) => patchStage(index, { mediaId: value })}
+                        items={media}
+                        types={["VIDEO", "IMAGE", "DIAGRAM"]}
+                        disabled={!editable}
+                        onUpload={uploadToLibrary}
+                        accept="video/*,image/*"
+                      />
+                      <MediaPicker
+                        label={t("Scene audio", "صوت المشهد")}
+                        value={stage.audioMediaId}
+                        onChange={(value) => patchStage(index, { audioMediaId: value })}
+                        items={media}
+                        types={["AUDIO"]}
+                        disabled={!editable}
+                        onUpload={uploadToLibrary}
+                        accept="audio/*"
+                      />
+                    </div>
+
                     {stage.isDecision && (
                       <div className="space-y-3 rounded-xl border border-line-soft bg-black/20 p-3">
                         <div className="flex items-center justify-between">
@@ -1096,6 +1228,21 @@ export function ScenarioEditor({
                                       onChange={(event) =>
                                         patchAnswer(index, qIndex, aIndex, { consequenceAr: event.target.value })
                                       }
+                                    />
+                                  </div>
+
+                                  <div className="mt-2">
+                                    <MediaPicker
+                                      label={t("Outcome video", "فيديو النتيجة")}
+                                      value={answer.outcomeMediaId}
+                                      onChange={(value) =>
+                                        patchAnswer(index, qIndex, aIndex, { outcomeMediaId: value })
+                                      }
+                                      items={media}
+                                      types={["VIDEO"]}
+                                      disabled={!editable}
+                                      onUpload={uploadToLibrary}
+                                      accept="video/*"
                                     />
                                   </div>
                                 </div>

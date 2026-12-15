@@ -86,6 +86,7 @@ export interface AnswerInput {
   scoreDelta?: number;
   isCritical?: boolean;
   nextStageKey?: string | null;
+  outcomeMediaId?: string | null;
   consequence?: string | null;
   consequenceAr?: string | null;
   isUnsafe?: boolean;
@@ -111,6 +112,7 @@ export interface StageInput {
   narrative?: string;
   narrativeAr?: string;
   mediaId?: string | null;
+  audioMediaId?: string | null;
   isDecision?: boolean;
   timeLimitSec?: number | null;
   atmosphere?: string | null;

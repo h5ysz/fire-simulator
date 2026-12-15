@@ -30,15 +30,18 @@ export const FULL_INCLUDE = {
     orderBy: { order: "asc" },
     include: {
       media: true,
+      audio: true,
       questions: {
         orderBy: { order: "asc" },
-        include: { answers: { orderBy: { order: "asc" } } },
+        include: { answers: { orderBy: { order: "asc" }, include: { outcomeMedia: true } } },
       },
     },
   },
 } satisfies Prisma.FireScenarioInclude;
 
 export type FullScenario = Prisma.FireScenarioGetPayload<{ include: typeof FULL_INCLUDE }>;
+
+interface SnapshotMedia { url: string; type: string; alt: string | null; altAr: string | null; }
 
 interface SnapshotAnswer {
   id: string;
@@ -50,6 +53,7 @@ interface SnapshotAnswer {
   isCritical: boolean;
   isUnsafe: boolean;
   nextStageKey: string | null;
+  outcomeMedia: SnapshotMedia | null;
   consequence: string | null;
   consequenceAr: string | null;
 }
@@ -77,7 +81,8 @@ interface SnapshotStage {
   isDecision: boolean;
   atmosphere: string | null;
   nextStageKey: string | null;
-  media: { url: string; type: string; alt: string | null; altAr: string | null } | null;
+  media: SnapshotMedia | null;
+  audio: SnapshotMedia | null;
   questions: SnapshotQuestion[];
 }
 
@@ -148,6 +153,9 @@ function toSnapshot(scenario: FullScenario, preview: boolean): Snapshot {
       media: stage.media
         ? { url: stage.media.url, type: stage.media.type, alt: stage.media.alt, altAr: stage.media.altAr }
         : null,
+      audio: stage.audio
+        ? { url: stage.audio.url, type: stage.audio.type, alt: stage.audio.alt, altAr: stage.audio.altAr }
+        : null,
       questions: stage.questions
         .filter((q) => q.isActive)
         .map((question) => ({
@@ -169,6 +177,9 @@ function toSnapshot(scenario: FullScenario, preview: boolean): Snapshot {
             isCritical: answer.isCritical,
             isUnsafe: answer.isUnsafe,
             nextStageKey: answer.nextStageKey,
+            outcomeMedia: answer.outcomeMedia
+              ? { url: answer.outcomeMedia.url, type: answer.outcomeMedia.type, alt: answer.outcomeMedia.alt, altAr: answer.outcomeMedia.altAr }
+              : null,
             consequence: answer.consequence,
             consequenceAr: answer.consequenceAr,
           })),
@@ -201,6 +212,7 @@ export function visibleStage(stage: SnapshotStage | undefined, includeAnswers: b
     isDecision: stage.isDecision,
     atmosphere: stage.atmosphere,
     media: stage.media,
+    audio: stage.audio,
     questions: stage.questions.map((question) => ({
       id: question.id,
       type: question.type,
@@ -825,6 +837,7 @@ export async function submitDecision(attemptId: string, input: DecideInput) {
       unsafe: chosen.some((answer) => answer.isUnsafe),
       score: feedbackVisible ? scored.score : undefined,
       maxPoints: scored.maxPoints,
+      outcomeMediaUrl: branchAnswer?.outcomeMedia?.url ?? null,
       consequence: branchAnswer?.consequence ?? null,
       consequenceAr: branchAnswer?.consequenceAr ?? null,
       explanation: feedbackVisible ? question.explanation : null,

@@ -42,6 +42,8 @@ interface Question {
   answers: AnswerOption[];
 }
 
+interface MediaRef { url: string; type: string; alt: string | null; altAr: string | null; }
+
 interface Stage {
   key: string;
   title: string;
@@ -50,7 +52,8 @@ interface Stage {
   narrativeAr: string;
   isDecision: boolean;
   atmosphere: string | null;
-  media: { url: string; type: string; alt: string | null; altAr: string | null } | null;
+  media: MediaRef | null;
+  audio?: MediaRef | null;
   questions: Question[];
 }
 
@@ -96,6 +99,7 @@ interface Feedback {
   unsafe?: boolean;
   score?: number;
   maxPoints?: number;
+  outcomeMediaUrl?: string | null;
   consequence: string | null;
   consequenceAr: string | null;
   explanation?: string | null;
@@ -328,6 +332,7 @@ export function Runner({
           intensity={sceneIntensity}
           image={sceneImage}
           video={sceneVideo}
+          audio={stage?.audio?.type === "AUDIO" ? stage.audio.url : null}
           alt={t(stage?.media?.alt ?? "", stage?.media?.altAr ?? "") || stageTitle}
         />
         {feedback?.unsafe && (
@@ -560,6 +565,23 @@ function FeedbackPanel({
             "This is a critical safety error. It automatically fails the practical assessment.",
             "هذا خطأ سلامة حرج. يؤدي تلقائياً إلى الرسوب في التقييم العملي.",
           )}
+        </div>
+      )}
+
+      {feedback.outcomeMediaUrl && (
+        <div className="mt-3 overflow-hidden rounded-xl border border-line bg-black/30">
+          <video
+            src={feedback.outcomeMediaUrl}
+            className="h-40 w-full object-cover"
+            autoPlay
+            muted
+            loop
+            playsInline
+            controls
+          />
+          <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            {t("Outcome scene", "مشهد النتيجة")}
+          </p>
         </div>
       )}
 

@@ -1030,6 +1030,7 @@ export function SceneStage({
   intensity = 0.5,
   image,
   video,
+  audio,
   alt,
   className,
   children,
@@ -1039,6 +1040,7 @@ export function SceneStage({
   intensity?: number;
   image?: string | null;
   video?: string | null;
+  audio?: string | null;
   alt?: string;
   className?: string;
   children?: React.ReactNode;
@@ -1139,6 +1141,8 @@ export function SceneStage({
           style={{ opacity: 0.4 + heat * 0.6 }}
         />
       )}
+
+      {audio && <audio key={audio} src={audio} autoPlay loop preload="metadata" />}
 
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/35 to-transparent" />
       {children}

@@ -5,14 +5,22 @@ import type { ScenarioGraphInput, StageInput } from "./scenario";
 type Tx = Prisma.TransactionClient;
 
 export async function assertMediaOwnership(scenarioId: string, stages: StageInput[]) {
-  const ids = stages
-    .map((stage) => stage.mediaId)
-    .filter((id): id is string => Boolean(id));
-  if (ids.length === 0) return;
-  const media = await db.scenarioMedia.findMany({ where: { id: { in: ids } }, select: { id: true, scenarioId: true } });
+  const ids: string[] = [];
+  for (const stage of stages) {
+    if (stage.mediaId) ids.push(stage.mediaId);
+    if (stage.audioMediaId) ids.push(stage.audioMediaId);
+    for (const question of stage.questions ?? []) {
+      for (const answer of question.answers ?? []) {
+        if (answer.outcomeMediaId) ids.push(answer.outcomeMediaId);
+      }
+    }
+  }
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return;
+  const media = await db.scenarioMedia.findMany({ where: { id: { in: unique } }, select: { id: true, scenarioId: true } });
   const foreign = media.find((row) => row.scenarioId !== scenarioId);
-  if (foreign) throw new Error("A stage references media from another scenario");
-  if (media.length !== new Set(ids).size) throw new Error("A stage references media that does not exist");
+  if (foreign) throw new Error("A stage or answer references media from another scenario");
+  if (media.length !== unique.length) throw new Error("A stage or answer references media that does not exist");
 }
 
 /** Replaces the whole stage graph inside an existing transaction. */
@@ -31,6 +39,7 @@ export async function replaceStages(tx: Tx, scenarioId: string, stages: StageInp
         narrative: stage.narrative ?? "",
         narrativeAr: stage.narrativeAr ?? "",
         mediaId: stage.mediaId ?? null,
+        audioMediaId: stage.audioMediaId ?? null,
         isDecision: Boolean(stage.isDecision),
         timeLimitSec: stage.timeLimitSec ?? null,
         atmosphere: stage.atmosphere ?? null,
@@ -64,6 +73,7 @@ export async function replaceStages(tx: Tx, scenarioId: string, stages: StageInp
             scoreDelta: answer.scoreDelta ?? 0,
             isCritical: Boolean(answer.isCritical),
             nextStageKey: answer.nextStageKey ?? null,
+            outcomeMediaId: answer.outcomeMediaId ?? null,
             consequence: answer.consequence ?? null,
             consequenceAr: answer.consequenceAr ?? null,
             isUnsafe: Boolean(answer.isUnsafe),

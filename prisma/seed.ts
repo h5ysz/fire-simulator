@@ -993,6 +993,155 @@ const ROOMS: Array<{ code: string; name: string; nameAr: string; description: st
   },
 ];
 
+
+// ── Realism media (licensed stock, composed with ffmpeg) ───────────────────
+// Every clip is built from CC0 / free-licence sources; see public/media/SOURCES.md
+// The alarm loop is the same for all rooms. Fire and "safe" clips give each
+// stage a changing, believable scene that reacts to the trainee's decision.
+
+interface RealismMedia {
+  fire: string;
+  safe: string;
+  audio: string;
+  credit: string;
+  license: string;
+  sourceUrl: string;
+}
+
+const REALISM: Record<string, RealismMedia> = {
+  ELECTRICAL_TRANSFORMER_FIRE: {
+    fire: '/media/rooms/transformer/transformer-fire.mp4',
+    safe: '/media/rooms/transformer/transformer-safe.mp4',
+    audio: '/media/audio/alarm.mp3',
+    credit: 'Wikimedia Commons (CC0) + Mixkit Free (flames/smoke/alarm)',
+    license: 'CC0 / Mixkit Free Licence',
+    sourceUrl: 'https://commons.wikimedia.org / https://mixkit.co/free-stock-video/',
+  },
+  WOODEN_ROOM_FIRE: {
+    fire: '/media/rooms/building/building-fire.mp4',
+    safe: '/media/rooms/building/building-safe.mp4',
+    audio: '/media/audio/alarm.mp3',
+    credit: 'Mixkit Free (smoke, flames, alarm)',
+    license: 'Mixkit Free Licence',
+    sourceUrl: 'https://mixkit.co/free-stock-video/',
+  },
+  GASOLINE_FIRE: {
+    fire: '/media/rooms/gas-station/gas-station-fire.mp4',
+    safe: '/media/rooms/building/building-safe.mp4',
+    audio: '/media/audio/alarm.mp3',
+    credit: 'Mixkit Free (industrial, flames, smoke, alarm)',
+    license: 'Mixkit Free Licence',
+    sourceUrl: 'https://mixkit.co/free-stock-video/',
+  },
+  KITCHEN_OIL_FIRE: {
+    fire: '/media/rooms/kitchen/kitchen-fire.mp4',
+    safe: '/media/rooms/building/building-safe.mp4',
+    audio: '/media/audio/alarm.mp3',
+    credit: 'Mixkit Free (flames, white smoke, alarm)',
+    license: 'Mixkit Free Licence',
+    sourceUrl: 'https://mixkit.co/free-stock-video/',
+  },
+  WAREHOUSE_FIRE: {
+    fire: '/media/rooms/warehouse/warehouse-fire.mp4',
+    safe: '/media/rooms/building/building-safe.mp4',
+    audio: '/media/audio/alarm.mp3',
+    credit: 'Mixkit Free (black smoke, flames, alarm)',
+    license: 'Mixkit Free Licence',
+    sourceUrl: 'https://mixkit.co/free-stock-video/',
+  },
+  ELECTRICAL_PANEL_FIRE: {
+    fire: '/media/rooms/electrical-panel/electrical-panel-fire.mp4',
+    safe: '/media/rooms/building/building-safe.mp4',
+    audio: '/media/audio/alarm.mp3',
+    credit: 'Mixkit Free (flames close-up, white smoke, alarm)',
+    license: 'Mixkit Free Licence',
+    sourceUrl: 'https://mixkit.co/free-stock-video/',
+  },
+  INDUSTRIAL_EQUIPMENT_FIRE: {
+    fire: '/media/rooms/industrial/industrial-fire.mp4',
+    safe: '/media/rooms/building/building-safe.mp4',
+    audio: '/media/audio/alarm.mp3',
+    credit: 'Mixkit Free (industrial, flames, smoke, alarm)',
+    license: 'Mixkit Free Licence',
+    sourceUrl: 'https://mixkit.co/free-stock-video/',
+  },
+};
+
+async function ensureMedia(
+  scenarioId: string,
+  adminId: string,
+  url: string,
+  type: 'VIDEO' | 'AUDIO' | 'IMAGE' | 'DIAGRAM',
+  alt: string,
+  altAr: string,
+  spec: RealismMedia,
+) {
+  const existing = await db.scenarioMedia.findFirst({ where: { scenarioId, url } });
+  if (existing) return existing.id;
+  const created = await db.scenarioMedia.create({
+    data: {
+      scenarioId,
+      type,
+      url,
+      alt,
+      altAr,
+      credit: spec.credit,
+      license: spec.license,
+      sourceUrl: spec.sourceUrl,
+      isPlaceholder: false,
+      createdBy: adminId,
+    },
+  });
+  return created.id;
+}
+
+// Idempotent: safe to run on every seed, even for scenarios that already have
+// attempts. Frozen attempt snapshots are never rewritten — only the live
+// scenario definition gets its media, so past results stay untouched.
+async function seedRealismMedia(adminId: string) {
+  for (const spec of SCENARIOS) {
+    const media = REALISM[spec.code];
+    if (!media) continue;
+    const scenario = await db.fireScenario.findUnique({ where: { code: spec.code } });
+    if (!scenario) continue;
+
+    const fireId = await ensureMedia(scenario.id, adminId, media.fire, 'VIDEO', 'Real fire footage', 'لقطة حريق واقعية', media);
+    const safeId = await ensureMedia(scenario.id, adminId, media.safe, 'VIDEO', 'Secured scene', 'مشهد بعد التأمين', media);
+    const audioId = await ensureMedia(scenario.id, adminId, media.audio, 'AUDIO', 'Fire alarm', 'إنذار الحريق', media);
+
+    await db.fireScenario.update({
+      where: { id: scenario.id },
+      data: { sceneVideoUrl: media.fire },
+    });
+
+    const stages = await db.scenarioStage.findMany({ where: { scenarioId: scenario.id } });
+    for (const stage of stages) {
+      const safeStage = ['SAFE_PATH', 'SAFE_END', 'DEBRIEF'].includes(stage.key);
+      await db.scenarioStage.update({
+        where: { id: stage.id },
+        data: {
+          mediaId: safeStage ? safeId : fireId,
+          audioMediaId: safeStage ? null : audioId,
+        },
+      });
+
+      const answers = await db.scenarioAnswer.findMany({
+        where: { question: { stageId: stage.id } },
+      });
+      for (const answer of answers) {
+        const risk = answer.nextStageKey === 'RISK_PATH' || answer.nextStageKey === 'RISK_END';
+        const safe = answer.nextStageKey === 'SAFE_PATH' || answer.nextStageKey === 'SAFE_END';
+        if (risk) {
+          await db.scenarioAnswer.update({ where: { id: answer.id }, data: { outcomeMediaId: fireId } });
+        } else if (safe) {
+          await db.scenarioAnswer.update({ where: { id: answer.id }, data: { outcomeMediaId: safeId } });
+        }
+      }
+    }
+    console.log(`  media ${spec.code}: fire + safe + alarm attached`);
+  }
+}
+
 // ── Seed helpers ──────────────────────────────────────────────────────────
 
 const metaData = (spec: ScenarioSpec, roomId: string | null): Prisma.FireScenarioUncheckedCreateInput => ({
@@ -1195,6 +1344,8 @@ async function main() {
     const ref = `SIM-${String(index + 1).padStart(6, "0")}`;
     scenarioIds[spec.code] = await seedScenario(spec, ref, adminId, reviewerId, roomIds.get(spec.code) ?? null);
   }
+
+  await seedRealismMedia(adminId);
 
   await reconcile("ROOM", ROOMS.length);
   await reconcile("SCENARIO", SCENARIOS.length);

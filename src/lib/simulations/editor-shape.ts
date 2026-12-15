@@ -12,6 +12,7 @@ export interface EditorAnswer {
   isCritical: boolean;
   isUnsafe: boolean;
   nextStageKey: string | null;
+  outcomeMediaId: string | null;
   consequence: string;
   consequenceAr: string;
 }
@@ -41,6 +42,8 @@ export interface EditorStage {
   timeLimitSec: number | null;
   atmosphere: string;
   nextStageKey: string | null;
+  mediaId: string | null;
+  audioMediaId: string | null;
   questions: EditorQuestion[];
 }
 
@@ -77,6 +80,7 @@ export function blankAnswer(correct = false): EditorAnswer {
     isCritical: false,
     isUnsafe: false,
     nextStageKey: null,
+    outcomeMediaId: null,
     consequence: "",
     consequenceAr: "",
   };
@@ -106,6 +110,8 @@ export function blankStage(index: number): EditorStage {
     timeLimitSec: null,
     atmosphere: "NONE",
     nextStageKey: null,
+    mediaId: null,
+    audioMediaId: null,
     questions: [],
   };
 }
