@@ -106,8 +106,10 @@ function buildStages(flow: FlowSpec): StageSpec[] {
     ...extra,
   });
 
-  const includeExtinguisherQuestion = process.env.APPLY_EXTINGUISHER_QUESTIONS === "1";
-  const postAction1Next = includeExtinguisherQuestion ? "EXTINGUISHER" : "ACTION_2";
+  // The extinguisher choice is part of every published GCC LAB fire scenario.
+  // It must not depend on a deployment-time environment switch.
+  const includeExtinguisherQuestion = true;
+  const postAction1Next = "EXTINGUISHER";
 
   return [
     stage("INTRO", flow.intro[0], flow.intro[1], { atmosphere: "SMOKE_AND_FLAME", next: "DISCOVERY" }),
