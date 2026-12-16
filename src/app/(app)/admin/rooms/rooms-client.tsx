@@ -58,6 +58,7 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [projectorQr, setProjectorQr] = useState(false);
   const [origin, setOrigin] = useState("");
 
   const load = useCallback(async () => {
@@ -173,6 +174,15 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
     image.src = svgUrl;
   }
 
+  async function openProjectorView() {
+    setProjectorQr(true);
+    try {
+      await document.documentElement.requestFullscreen?.();
+    } catch {
+      // Browser policy may deny fullscreen; the in-page projector view still works.
+    }
+  }
+
   async function copyEntry() {
     const url = `${origin || window.location.origin}/simulate`;
     await navigator.clipboard.writeText(url);
@@ -238,6 +248,9 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 sm:justify-end">
+          <Button onClick={() => void openProjectorView()} variant="primary">
+            {t("Project QR", "عرض الباركود للبروجيكتور")}
+          </Button>
           <Button onClick={() => void downloadQr()} variant="secondary">
             {t("Download QR", "تنزيل الباركود")}
           </Button>
@@ -250,6 +263,42 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
           </Button>
         </div>
       </Card>
+
+      {projectorQr && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(event) => { if (event.target === event.currentTarget) setProjectorQr(false); }}
+          className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-white px-6 py-8 text-burgundy-deep"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setProjectorQr(false);
+              void document.exitFullscreen?.().catch(() => undefined);
+            }}
+            className="absolute end-5 top-5 rounded-xl border border-line px-4 py-2 text-sm font-bold text-burgundy hover:bg-burgundy-pale"
+          >
+            {t("Exit display", "إنهاء العرض")}
+          </button>
+          <p className="mb-4 text-center text-lg font-bold sm:text-xl">GCC LAB — {t("Virtual Fire Training", "التدريب والمحاكاة الافتراضية للحرائق")}</p>
+          <div className="rounded-3xl border-2 border-burgundy/20 bg-white p-5 shadow-[0_20px_70px_-30px_rgba(74,15,30,0.45)] sm:p-7">
+              <QRCodeSVG
+              value={origin ? `${origin}/simulate` : "/simulate"}
+              size={440}
+              level="M"
+              bgColor="#ffffff"
+              fgColor="#751928"
+              marginSize={3}
+              title={t("Scan to enter the GCC LAB fire simulator", "امسح للدخول إلى محاكي سلامة الحرائق")}
+            />
+          </div>
+          <h2 className="mt-5 text-center text-2xl font-black sm:text-3xl">{t("Scan to enter", "امسح للدخول")}</h2>
+          <p className="mt-2 text-center text-sm text-burgundy-deep/70 sm:text-base" dir="ltr">
+            {origin ? `${origin}/simulate` : "/simulate"}
+          </p>
+        </div>
+      )}
 
       {error && <p className="rounded-xl bg-rose/10 p-3 text-sm text-rose">{error}</p>}
 
