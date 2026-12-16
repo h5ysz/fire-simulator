@@ -156,6 +156,9 @@ export function AdminClient({
   });
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [passwordResetDialog, setPasswordResetDialog] = useState<AdminUser | null>(null);
+  const [passwordResetValue, setPasswordResetValue] = useState("");
+  const [passwordResetConfirm, setPasswordResetConfirm] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -226,6 +229,13 @@ export function AdminClient({
     setUserDialog("new");
   }
 
+  function openPasswordReset(user: AdminUser) {
+    setPasswordResetDialog(user);
+    setPasswordResetValue("");
+    setPasswordResetConfirm("");
+    setDialogError(null);
+  }
+
   function openEditUser(user: AdminUser) {
     setUserForm({
       fullName: user.fullName,
@@ -237,6 +247,32 @@ export function AdminClient({
     });
     setDialogError(null);
     setUserDialog(user);
+  }
+
+  async function resetUserPassword() {
+    if (!passwordResetDialog) return;
+    if (passwordResetValue.length < 8) {
+      setDialogError(t("Password must be at least 8 characters.", "يجب ألا تقل كلمة المرور عن 8 أحرف."));
+      return;
+    }
+    if (passwordResetValue !== passwordResetConfirm) {
+      setDialogError(t("Passwords do not match.", "كلمتا المرور غير متطابقتين."));
+      return;
+    }
+    setDialogBusy(true);
+    setDialogError(null);
+    try {
+      await api.patch(`/api/admin/users/${passwordResetDialog.id}`, { password: passwordResetValue });
+      flash(t("Password reset successfully.", "تمت إعادة تعيين كلمة المرور بنجاح."));
+      setPasswordResetDialog(null);
+      setPasswordResetValue("");
+      setPasswordResetConfirm("");
+      await load();
+    } catch (cause) {
+      setDialogError(cause instanceof ApiError ? cause.message : t("Could not reset the password.", "تعذر إعادة تعيين كلمة المرور."));
+    } finally {
+      setDialogBusy(false);
+    }
   }
 
   async function saveUser() {
@@ -490,10 +526,16 @@ export function AdminClient({
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-400">{fmtDate(user.lastLoginAt, lang)}</td>
                         <td className="px-4 py-3 text-end">
-                          <Button size="sm" variant="ghost" onClick={() => openEditUser(user)}>
-                            <Pencil className="h-3.5 w-3.5" />
-                            {t("Edit", "تعديل")}
-                          </Button>
+                          <div className="flex justify-end gap-1">
+                            <Button size="sm" variant="ghost" onClick={() => openPasswordReset(user)}>
+                              <KeyRound className="h-3.5 w-3.5" />
+                              {t("Reset password", "إعادة تعيين")}
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => openEditUser(user)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                              {t("Edit", "تعديل")}
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -832,6 +874,35 @@ export function AdminClient({
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* ── Administrator password reset dialog ───────────────────────────── */}
+      <Modal
+        open={Boolean(passwordResetDialog)}
+        onClose={() => setPasswordResetDialog(null)}
+        title={t("Reset staff password", "إعادة تعيين كلمة مرور الموظف")}
+      >
+        {passwordResetDialog && (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-amber/30 bg-amber/10 p-3 text-xs text-amber">
+              {t("This immediately replaces the password for", "سيستبدل هذا كلمة المرور فوراً للحساب")}{" "}
+              <strong dir="ltr">{passwordResetDialog.email}</strong>
+            </div>
+            <div>
+              <Label>{t("New password (min 8 characters)", "كلمة المرور الجديدة (8 أحرف على الأقل)")}</Label>
+              <Input type="password" dir="ltr" value={passwordResetValue} onChange={(event) => setPasswordResetValue(event.target.value)} />
+            </div>
+            <div>
+              <Label>{t("Confirm password", "تأكيد كلمة المرور")}</Label>
+              <Input type="password" dir="ltr" value={passwordResetConfirm} onChange={(event) => setPasswordResetConfirm(event.target.value)} />
+            </div>
+            {dialogError && <div className="rounded-lg border border-rose/35 bg-rose/10 px-3 py-2 text-xs text-rose">{dialogError}</div>}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setPasswordResetDialog(null)}>{t("Cancel", "إلغاء")}</Button>
+              <Button onClick={resetUserPassword} loading={dialogBusy}><KeyRound className="h-4 w-4" />{t("Reset password", "إعادة تعيين كلمة المرور")}</Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* ── Trainee dialog ────────────────────────────────────────────────── */}

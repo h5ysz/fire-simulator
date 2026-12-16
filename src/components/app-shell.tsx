@@ -53,6 +53,7 @@ const NAV: NavItem[] = [
   { href: "/admin/tests", label: ["Optional Test Links", "روابط اختبار اختيارية"], icon: Link2, roles: ["ADMIN"] },
   { href: "/results", label: ["Trainee Results", "نتائج المتدربين"], icon: BarChart3, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
   { href: "/awareness", label: ["Extinguisher Awareness", "التوعية بالطفايات"], icon: BookOpenCheck, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
+  { href: "/change-password", label: ["Change password", "تغيير كلمة المرور"], icon: Settings2, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
   { href: "/admin", label: ["Administration", "الإدارة"], icon: Settings2, roles: ["ADMIN"] },
 ];
 
