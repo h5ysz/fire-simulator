@@ -1626,7 +1626,38 @@ async function reconcile(entityType: string, base: number) {
 
 // ── Main ──────────────────────────────────────────────────────────────────
 
+/**
+ * Deployment-safe repair mode. Re-syncs built-in scenario stages and their
+ * questions (including the extinguisher question) without touching staff
+ * accounts, passwords, rooms, media, attempts or frozen snapshots.
+ */
+async function ensureBuiltInStagesOnly() {
+  console.log("Ensuring built-in scenario stages (extinguisher question included) …");
+  let synced = 0;
+  let absent = 0;
+  for (const spec of SCENARIOS) {
+    if (!spec.published) continue;
+    const scenario = await db.fireScenario.findUnique({
+      where: { code: spec.code },
+      select: { id: true },
+    });
+    if (!scenario) {
+      absent += 1;
+      continue;
+    }
+    await syncBuiltInScenarioStages(scenario.id, spec);
+    synced += 1;
+  }
+  console.log(`Synced ${synced} published scenarios; ${absent} not found in this database.`);
+  console.log("Existing attempts and their frozen snapshots were left untouched.");
+}
+
 async function main() {
+  if (process.env.SEED_MODE === "ensure-stages") {
+    await ensureBuiltInStagesOnly();
+    return;
+  }
+
   console.log("Seeding GCC LAB Fire Simulator …");
 
   const demoPassword = process.env.DEMO_ACCOUNT_PASSWORD ?? (process.env.NODE_ENV === "production" ? "" : "GCCLab@2026");

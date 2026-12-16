@@ -12,6 +12,9 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:ensure-stages": "tsx prisma/ensure-stages.ts",
+    "db:prod:push": "node --env-file=.env.production.local node_modules/prisma/build/index.js db push",
+    "db:prod:ensure-stages": "node --env-file=.env.production.local node_modules/tsx/dist/cli.mjs prisma/ensure-stages.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
