@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Flame, Languages, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { Languages, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { LabLogo } from "@/components/brand/lab-logo";
 import { Button, Input, Label } from "@/components/ui";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -46,40 +47,36 @@ export function LoginForm() {
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       {/* Scene panel */}
       <div className="relative hidden overflow-hidden border-e border-line-soft lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(1000px_500px_at_70%_80%,rgba(255,107,44,0.22),transparent_60%),radial-gradient(700px_500px_at_20%_10%,rgba(56,189,248,0.12),transparent_60%)]" />
-        <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(34,48,74,0.55)_1px,transparent_1px),linear-gradient(90deg,rgba(34,48,74,0.55)_1px,transparent_1px)] [background-size:64px_64px]" />
+        <div className="absolute inset-0 bg-[radial-gradient(1000px_500px_at_70%_80%,rgba(117,25,40,0.09),transparent_60%),radial-gradient(700px_500px_at_20%_10%,rgba(194,86,115,0.05),transparent_60%)]" />
 
         <div className="relative flex h-full flex-col justify-between p-10">
-          <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-ember/15 text-ember ring-1 ring-ember/40">
-              <Flame className="h-6 w-6" />
-            </span>
+          <div className="flex items-center gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">GCC LAB</p>
-              <p className="text-lg font-bold text-white">
+              <LabLogo imageClassName="h-12" />
+              <p className="text-lg font-bold text-burgundy-deep">
                 {t("Fire Safety Simulator", "محاكي السلامة من الحرائق")}
               </p>
             </div>
           </div>
 
-          <div className="max-w-lg">
-            <h2 className="text-3xl font-black leading-snug text-white">
+          <div className="relative z-10 max-w-lg">
+            <h2 className="text-3xl font-black leading-snug text-burgundy-deep">
               {t(
                 "Practise the decision, not just the answer.",
                 "تدرّب على القرار، لا على الإجابة فقط.",
               )}
             </h2>
-            <p className="mt-4 text-sm leading-relaxed text-slate-400">
+            <p className="mt-4 text-sm leading-relaxed text-burgundy-deep/75">
               {t(
                 "Branching fire scenarios, realistic smoke and flame cues, and a server-graded practical assessment. No trainee ever sees the correct answer before choosing.",
                 "سيناريوهات حرائق متفرعة، مؤثرات دخان ولهب واقعية، وتقييم عملي يُصحح على الخادم. لا يرى المتدرب الإجابة الصحيحة قبل أن يختار.",
               )}
             </p>
-            <ul className="mt-6 space-y-3 text-sm text-slate-300">
+            <ul className="mt-6 space-y-3 text-sm text-burgundy-deep/85">
               {[
-                [t("Trained responders and ordinary staff are separated.", "فصل صريح بين المستجيب المدرّب والموظف العادي.")],
-                [t("Critical safety errors fail the attempt automatically.", "أخطاء السلامة الحرجة تُرسب المحاولة تلقائياً.")],
-                [t("Every attempt is versioned to the published scenario.", "كل محاولة مرتبطة بنسخة السيناريو المنشورة.")],
+                [t("Scenarios distinguish ordinary staff actions from trained response-team duties.", "تفرّق السيناريوهات بين إجراءات الموظف العادي ومهام فرق الاستجابة المدرّبة.")],
+                [t("Critical safety errors result in an automatic fail.", "أخطاء السلامة الحرجة تؤدي إلى الرسوب تلقائياً.")],
+                [t("Each attempt is recorded against the published scenario version the trainee completed.", "تُوثّق كل محاولة وفق إصدار السيناريو المنشور الذي خاضه المتدرب.")],
               ].map(([line]) => (
                 <li key={line} className="flex items-start gap-2.5">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-mint" />
@@ -89,12 +86,25 @@ export function LoginForm() {
             </ul>
           </div>
 
-          <div className="relative h-40">
-            <div className="fx-flame absolute bottom-0 start-10 h-28 w-20" />
-            <div className="fx-flame absolute bottom-0 start-28 h-40 w-24" style={{ animationDelay: "0.4s" }} />
-            <div className="fx-flame absolute bottom-0 start-52 h-24 w-16" style={{ animationDelay: "0.9s" }} />
-            <div className="fx-smoke absolute bottom-24 start-16 h-32 w-40" />
-            <div className="fx-smoke absolute bottom-32 start-48 h-40 w-52" style={{ animationDelay: "3s" }} />
+          <div aria-hidden="true" className="relative mt-auto h-40 w-full" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-48 w-full max-w-[22rem] -translate-x-1/2"
+          >
+            <video
+              className="h-full w-full object-contain opacity-50"
+              style={{
+                maskImage: "radial-gradient(ellipse 48% 75% at 50% 58%, #000 14%, transparent 100%)",
+                WebkitMaskImage: "radial-gradient(ellipse 48% 75% at 50% 58%, #000 14%, transparent 100%)",
+              }}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+            >
+              <source src="/media/brand/realistic-fire-overlay.webm" type="video/webm" />
+            </video>
           </div>
         </div>
       </div>
@@ -103,10 +113,8 @@ export function LoginForm() {
       <div className="flex items-center justify-center px-5 py-10 sm:px-10">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center justify-between">
-            <div className="flex items-center gap-2.5 lg:hidden">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-ember/15 text-ember ring-1 ring-ember/40">
-                <Flame className="h-5 w-5" />
-              </span>
+            <div className="flex items-center gap-3 lg:hidden">
+              <LabLogo imageClassName="h-10" />
               <span className="font-bold text-white">{t("Fire Simulator", "محاكي الحرائق")}</span>
             </div>
             <button
@@ -169,15 +177,10 @@ export function LoginForm() {
             </Button>
           </form>
 
-          <div className="mt-7 rounded-xl border border-line-soft bg-panel/60 p-3 text-[11px] leading-relaxed text-slate-400">
-            <p className="font-semibold text-slate-300">{t("Demo accounts (seeded)", "حسابات تجريبية (مزروعة)")}</p>
-            <p className="mt-1 font-mono" dir="ltr">
-              admin@gcclab.com · trainer@gcclab.com · reviewer@gcclab.com
-            </p>
-            <p className="font-mono" dir="ltr">
-              {t("Password", "كلمة المرور")}: GCCLab@2026
-            </p>
-          </div>
+          {process.env.NODE_ENV !== "production" && <div className="mt-7 rounded-xl border border-line-soft bg-panel/60 p-3 text-[11px] leading-relaxed text-slate-400">
+            <p className="font-semibold text-slate-300">{t("Local sign-in", "تسجيل الدخول المحلي")}</p>
+            <p className="mt-1">{t("Use the staff credentials configured for this installation.", "استخدم بيانات الموظف المهيأة لهذا النظام.")}</p>
+          </div>}
         </div>
       </div>
     </div>

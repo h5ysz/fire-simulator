@@ -19,7 +19,12 @@ interface TokenPayload extends SessionUser {
 }
 
 function secret(): string {
-  return process.env.AUTH_SECRET ?? "dev-only-insecure-secret-change-me";
+  const configured = process.env.AUTH_SECRET?.trim();
+  if (configured && configured.length >= 32) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("AUTH_SECRET must be configured with at least 32 characters in production");
+  }
+  return "dev-only-insecure-secret-change-me";
 }
 
 function sign(data: string): string {

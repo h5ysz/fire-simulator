@@ -40,8 +40,7 @@ export async function handle(fn: () => Promise<NextResponse>): Promise<NextRespo
   } catch (error) {
     if (error instanceof ServiceError) return fail(error.message, error.status, error.code);
     console.error("[api]", error);
-    const message = error instanceof Error ? error.message : "Unexpected error";
-    return fail(message, 500, "INTERNAL");
+    return fail("An unexpected server error occurred", 500, "INTERNAL");
   }
 }
 

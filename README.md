@@ -49,15 +49,20 @@ x-api-key: <key>
 
 The response returns the ready-to-share `url` and `token`. The trainee data travels in the request body, never in the URL.
 
-## Demo accounts
+## Staff accounts
 
-Password for all staff accounts: `GCCLab@2026`
+The seed creates an administrator (ياسر الزهراني), a trainer, and a technical reviewer. For local setup, customize the administrator login in the private `.env` file:
 
-- `admin@gcclab.com` — System Administrator (ياسر الزهراني)
-- `trainer@gcclab.com` — Trainer
-- `reviewer@gcclab.com` — Technical Reviewer
+```env
+ADMIN_EMAIL="your-email@example.com"
+ADMIN_ACCOUNT_PASSWORD="use-a-unique-password-of-at-least-16-characters"
+```
+
+`ADMIN_EMAIL` defaults to `admin@gcclab.com`. If `ADMIN_ACCOUNT_PASSWORD` is omitted, the seed preserves an existing administrator password; on a fresh local database it uses the local seed password. The administrator role includes access to trainer functions. Never commit `.env` or share its password values.
 
 Trainees do not have accounts and never sign in; they enter only through their test link.
+
+Before running the seed in production, set `DEMO_ACCOUNT_PASSWORD` to a unique value of at least 16 characters for trainer/reviewer accounts. Set a unique `AUTH_SECRET` of at least 32 characters before exposing the app to a network.
 
 ## Quality checks
 
@@ -83,4 +88,10 @@ The development database is `prisma/db/firesim.db`. It is local SQLite/libSQL da
 
 ## Media mode
 
-The first implementation uses original procedural SVG scene art for seven fire environments, with animated smoke, flame, ember and escalation layers. The database and editor retain media slots for future licensed photographs or videos.
+The simulator currently uses seven scenario-specific observe, escalation and
+controlled clips under `public/media/incident-scenes/`. They are six-second
+camera moves over AI-generated still images, not recorded footage, animated
+fire physics or a true VR scene. Read [public/media/SOURCES.md](public/media/SOURCES.md)
+for sources and licences. The scene editor accepts JPEG, PNG, WebP, MP4, WebM
+and audio uploads. SVG upload is disabled because active SVG content can execute
+in the browser; existing authored diagrams remain supported where already stored.

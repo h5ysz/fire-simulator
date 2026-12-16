@@ -9,6 +9,8 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Volume2,
+  VolumeX,
   Users,
 } from "lucide-react";
 import { Badge, Button, Card, EmptyState, Input, Label, SectionTitle, Stat } from "@/components/ui";
@@ -33,6 +35,7 @@ interface RoomRow {
   description: string | null;
   descriptionAr: string | null;
   isOpen: boolean;
+  soundEnabled: boolean;
   openedAt: string | null;
   closedAt: string | null;
   scenarios: RoomScenario[];
@@ -94,6 +97,19 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Could not change room state.", "تعذر تغيير حالة الغرفة."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function toggleRoomSound(room: RoomRow) {
+    setBusy(room.id);
+    setError(null);
+    try {
+      await api.patch(`/api/admin/rooms/${room.id}`, { soundEnabled: !room.soundEnabled });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Could not change room audio.", "تعذر تغيير صوت الغرفة."));
     } finally {
       setBusy(null);
     }
@@ -196,20 +212,35 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
                     <Badge tone={room.isOpen ? "mint" : "slate"}>
                       {room.isOpen ? t("OPEN", "مفتوحة") : t("CLOSED", "مغلقة")}
                     </Badge>
+                    <Badge tone={room.soundEnabled ? "sky" : "amber"}>
+                      {room.soundEnabled ? t("Audio on", "الصوت يعمل") : t("Audio muted", "الصوت مكتوم")}
+                    </Badge>
                   </div>
                   <p className="mt-1 text-[11px] font-mono text-slate-500" dir="ltr">
                     {room.refNumber} · {room.code}
                   </p>
                 </div>
-                <Button
-                  variant={room.isOpen ? "danger" : "primary"}
-                  onClick={() => void toggle(room)}
-                  disabled={busy === room.id}
-                  loading={busy === room.id}
-                >
-                  {room.isOpen ? <Lock className="h-4 w-4" /> : <DoorOpen className="h-4 w-4" />}
-                  {room.isOpen ? t("Close room", "إغلاق الغرفة") : t("Open room", "فتح الغرفة")}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={room.isOpen ? "danger" : "primary"}
+                    onClick={() => void toggle(room)}
+                    disabled={busy === room.id}
+                    loading={busy === room.id}
+                  >
+                    {room.isOpen ? <Lock className="h-4 w-4" /> : <DoorOpen className="h-4 w-4" />}
+                    {room.isOpen ? t("Close room", "إغلاق الغرفة") : t("Open room", "فتح الغرفة")}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void toggleRoomSound(room)}
+                    disabled={busy === room.id}
+                    aria-label={room.soundEnabled ? t("Mute room audio", "كتم صوت الغرفة") : t("Enable room audio", "تشغيل صوت الغرفة")}
+                    title={room.soundEnabled ? t("Mute audio for all trainees in this room", "اكتم الصوت عن جميع المتدربين في هذه الغرفة") : t("Enable audio for trainees in this room", "فعّل الصوت للمتدربين في هذه الغرفة")}
+                  >
+                    {room.soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-amber" />}
+                    {room.soundEnabled ? t("Mute audio", "كتم الصوت") : t("Enable audio", "تشغيل الصوت")}
+                  </Button>
+                </div>
               </div>
 
               <p className="text-sm subtle">{isAr ? room.descriptionAr ?? room.description : room.description ?? room.descriptionAr}</p>

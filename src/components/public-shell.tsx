@@ -1,6 +1,7 @@
 "use client";
 
-import { Flame, Languages, ShieldCheck } from "lucide-react";
+import { Languages, ShieldCheck } from "lucide-react";
+import { LabLogo } from "@/components/brand/lab-logo";
 import { useI18n } from "@/lib/i18n/context";
 
 /** Minimal standalone chrome for public trainee routes (no app nav). */
@@ -20,15 +21,7 @@ export function PublicShell({
     <div className="min-h-screen">
       <header className="border-b border-line-soft bg-ink/80 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-3 px-4 sm:px-6">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-ember/15 text-ember ring-1 ring-ember/40">
-            <Flame className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-500">GCC LAB</p>
-            <p className="truncate text-sm font-bold text-white">
-              {t("Fire Safety Simulator", "محاكي السلامة من الحرائق")}
-            </p>
-          </div>
+          <LabLogo imageClassName="h-11" />
           <div className="ms-auto flex items-center gap-2">
             <span className="hidden items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 sm:inline-flex">
               <ShieldCheck className="h-3.5 w-3.5 text-mint" />
@@ -45,6 +38,12 @@ export function PublicShell({
           </div>
         </div>
       </header>
+
+      <div className="border-b border-line-soft bg-white/70">
+        <div className="mx-auto w-full max-w-5xl px-4 py-3 text-sm font-bold text-burgundy sm:px-6">
+          {t("Fire Safety Simulator", "محاكي السلامة من الحرائق")}
+        </div>
+      </div>
 
       <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-10">{children}</main>
 

@@ -5,6 +5,7 @@ import type { UserRole } from "@prisma/client";
 
 // Trainees never get accounts; they enter through a test link only.
 const ROLES: UserRole[] = ["ADMIN", "TRAINER", "REVIEWER"];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -19,11 +20,23 @@ export async function PATCH(request: Request, ctx: Ctx) {
     if (!target) return fail("User not found", 404, "NOT_FOUND");
 
     const body = (await request.json().catch(() => null)) as
-      | { fullName?: string; role?: string; isActive?: boolean; locale?: string; password?: string }
+      | { email?: string; fullName?: string; role?: string; isActive?: boolean; locale?: string; password?: string }
       | null;
     if (!body) return fail("Invalid JSON body");
 
     const data: Record<string, unknown> = {};
+
+    if (body.email !== undefined) {
+      const email = body.email.trim().toLowerCase();
+      if (!EMAIL.test(email)) return fail("Enter a valid email address", 422, "INVALID_EMAIL");
+      if (email !== target.email.toLowerCase()) {
+        const duplicate = await db.user.findUnique({ where: { email } });
+        if (duplicate && duplicate.id !== target.id) {
+          return fail("An account with this email already exists", 409, "DUPLICATE_EMAIL");
+        }
+      }
+      data.email = email;
+    }
 
     if (body.fullName !== undefined) {
       const fullName = body.fullName.trim();
@@ -54,6 +67,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       }
     }
 
+    const emailChanged = typeof data.email === "string" && data.email !== target.email;
     const updated = await db.user.update({
       where: { id },
       data,
@@ -77,8 +91,10 @@ export async function PATCH(request: Request, ctx: Ctx) {
         entity: "USER",
         entityId: target.id,
         entityRef: target.email,
-        description: `Updated account ${target.email}`,
-        reason: body.password ? "Password reset" : null,
+        description: emailChanged
+          ? `Updated email for account ${target.email} to ${String(data.email)}`
+          : `Updated account ${target.email}`,
+        reason: body.password ? "Password reset" : emailChanged ? "Email address updated" : null,
       },
     });
 

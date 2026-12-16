@@ -10,10 +10,14 @@ import {
   ChevronLeft,
   Clock,
   Flame,
+  Glasses,
   Info,
+  Minimize2,
   ShieldAlert,
   SkipForward,
   Sparkles,
+  Volume2,
+  VolumeX,
   XCircle,
 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
@@ -23,14 +27,15 @@ import { api, ApiError } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/context";
 import { cn } from "@/lib/utils";
 
-// ── Types (mirror the server payloads; no correctness flags reach this file
-//    before the attempt is finished) ────────────────────────────────────────
+// ── Types (mirror the server payloads). isCorrect is sent only for staff
+//    previews and finished attempts; real trainees never receive it. ────────
 
 interface AnswerOption {
   id: string;
   text: string;
   textAr: string;
   order: number;
+  isCorrect?: boolean;
 }
 
 interface Question {
@@ -58,6 +63,8 @@ interface Stage {
 }
 
 export interface RunnerState {
+  /** Live room-wide sound policy controlled from administration. */
+  roomSoundEnabled?: boolean;
   attempt: {
     id: string;
     refNumber: string;
@@ -100,6 +107,7 @@ interface Feedback {
   score?: number;
   maxPoints?: number;
   outcomeMediaUrl?: string | null;
+  outcomeMediaType?: string | null;
   consequence: string | null;
   consequenceAr: string | null;
   explanation?: string | null;
@@ -146,16 +154,24 @@ export function Runner({
 
   const [state, setState] = useState<RunnerState>(initial);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [feedbackScene, setFeedbackScene] = useState<Stage | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Do not initialise this from Date.now(): SSR and the browser may render one
   // second apart and cause a hydration mismatch in the live countdown.
   const [now, setNow] = useState<number | null>(null);
+  // The trainee must deliberately trigger the alarm from the scene.
+  const [personalMuted, setPersonalMuted] = useState(true);
+  const [immersive, setImmersive] = useState(false);
+  const [look, setLook] = useState({ x: 0, y: 0 });
+  const orientationOrigin = useRef<{ gamma: number; beta: number } | null>(null);
 
   const submittedRef = useRef(false);
   const busyRef = useRef(false);
   const stage = state.stage;
+  const roomSoundEnabled = state.roomSoundEnabled !== false;
+  const sceneAudioEnabled = roomSoundEnabled && !personalMuted;
   const question = stage?.isDecision ? stage.questions[0] : null;
   const multi = question?.type === "MULTIPLE_CHOICE";
 
@@ -171,6 +187,96 @@ export function Runner({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Poll only the live mute policy, so an admin can mute an active room without
+  // replacing the trainee's current stage or answer selection.
+  useEffect(() => {
+    let active = true;
+    const refreshRoomAudio = async () => {
+      try {
+        const live = await api.get<RunnerState>(`${attemptApi}/state`);
+        if (!active || live.roomSoundEnabled === undefined) return;
+        setState((current) => current.roomSoundEnabled === live.roomSoundEnabled
+          ? current
+          : { ...current, roomSoundEnabled: live.roomSoundEnabled });
+      } catch {
+        // A transient refresh failure must not interrupt the active attempt.
+      }
+    };
+    const timer = window.setInterval(() => void refreshRoomAudio(), 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [attemptApi]);
+
+  useEffect(() => {
+    if (!roomSoundEnabled) setPersonalMuted(true);
+  }, [roomSoundEnabled]);
+
+  // Mobile browsers often block autoplay until a tap. If that happens, switch
+  // the visible control to “Enable audio” so one tap starts it reliably.
+  useEffect(() => {
+    const audio = document.querySelector<HTMLAudioElement>("[data-simulation-audio]");
+    if (!audio) return;
+    if (!roomSoundEnabled || personalMuted) {
+      audio.muted = true;
+      audio.pause();
+      audio.currentTime = 0;
+      return;
+    }
+    audio.muted = false;
+    // Start every scene quietly, then ease the ambience up over time. This avoids
+    // startling trainees on phones when a clip or a new stage begins.
+    const fadeDurationMs = 5_000;
+    const targetVolume = 0.42;
+    const startedAt = performance.now();
+    audio.volume = 0.035;
+    let frame = 0;
+    const rampVolume = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / fadeDurationMs);
+      // Ease-in: a slow opening followed by a gentle rise to a comfortable level.
+      const eased = progress * progress * (3 - 2 * progress);
+      audio.volume = 0.035 + (targetVolume - 0.035) * eased;
+      if (progress < 1) frame = window.requestAnimationFrame(rampVolume);
+    };
+    frame = window.requestAnimationFrame(rampVolume);
+    void audio.play().catch(() => {
+      window.cancelAnimationFrame(frame);
+      audio.muted = true;
+      setPersonalMuted(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [personalMuted, roomSoundEnabled, stage?.audio?.url, immersive]);
+
+  useEffect(() => {
+    if (!immersive) {
+      orientationOrigin.current = null;
+      setLook({ x: 0, y: 0 });
+      return;
+    }
+    const onOrientation = (event: DeviceOrientationEvent) => {
+      if (event.gamma === null || event.beta === null) return;
+      if (!orientationOrigin.current) {
+        orientationOrigin.current = { gamma: event.gamma, beta: event.beta };
+        return;
+      }
+      const origin = orientationOrigin.current;
+      setLook({
+        x: Math.max(-20, Math.min(20, (event.gamma - origin.gamma) * 0.85)),
+        y: Math.max(-14, Math.min(14, (event.beta - origin.beta) * 0.72)),
+      });
+    };
+    window.addEventListener("deviceorientation", onOrientation);
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setImmersive(false);
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    const priorOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("deviceorientation", onOrientation);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.body.style.overflow = priorOverflow;
+    };
+  }, [immersive]);
 
   const secondsLeft = useMemo(() => {
     if (!state.attempt.deadline || now === null) return null;
@@ -227,7 +333,12 @@ export function Runner({
       // Narrative stages have no decision to review; move straight to the next
       // scene. Only a recorded decision (or its consequence) gets a feedback
       // panel.
-      if (stage.isDecision) setFeedback(response.feedback);
+      if (stage.isDecision) {
+        setFeedback(response.feedback);
+        setFeedbackScene(stage);
+      } else {
+        setFeedbackScene(null);
+      }
       setState(response.state);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Something went wrong.", "حدث خطأ ما."));
@@ -239,6 +350,7 @@ export function Runner({
 
   function continueToNextStage() {
     setFeedback(null);
+    setFeedbackScene(null);
     setSelected([]);
     setError(null);
   }
@@ -254,10 +366,89 @@ export function Runner({
     }
   }
 
-  const atmosphere = stage?.atmosphere ?? "NONE";
-  const sceneImage = stage?.media?.url ?? state.scenario.coverImageUrl ?? null;
-  const stageVideo = stage?.media?.type === "VIDEO" ? stage.media.url : null;
-  const sceneVideo = stageVideo ?? state.scenario.sceneVideoUrl ?? null;
+  function toggleSceneAudio() {
+    if (!roomSoundEnabled) return;
+    const audio = document.querySelector<HTMLAudioElement>("[data-simulation-audio]");
+    const nextMuted = !personalMuted;
+    if (audio) {
+      audio.muted = nextMuted;
+      if (!nextMuted) {
+        audio.currentTime = 0;
+        void audio.play().catch(() => setError(t(
+          "Tap again to enable sound on this device.",
+          "اضغط مرة أخرى لتفعيل الصوت على هذا الجهاز.",
+        )));
+      }
+    }
+    setPersonalMuted(nextMuted);
+  }
+
+  async function toggleImmersive() {
+    if (immersive) {
+      setImmersive(false);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    // iOS requires sensor permission to be requested directly from a tap.
+    const orientation = DeviceOrientationEvent as typeof DeviceOrientationEvent & {
+      requestPermission?: () => Promise<"granted" | "denied">;
+    };
+    if (orientation.requestPermission) {
+      try {
+        await orientation.requestPermission();
+      } catch {
+        // Full-screen scene movement still works with pointer look if sensor access is denied.
+      }
+    }
+    setImmersive(true);
+    void document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+
+  const visualStage = feedbackScene ?? stage;
+  const incidentSlug: Record<string, string> = {
+    WAREHOUSE_FIRE: "warehouse",
+    KITCHEN_OIL_FIRE: "kitchen",
+    GASOLINE_FIRE: "gas-station",
+    WOODEN_ROOM_FIRE: "wooden-room",
+    ELECTRICAL_TRANSFORMER_FIRE: "transformer",
+    ELECTRICAL_PANEL_FIRE: "electrical-panel",
+    INDUSTRIAL_EQUIPMENT_FIRE: "industrial",
+  };
+  const riskRoute = state.path.some((key) => key === "RISK_PATH" || key === "RISK_END");
+  const incidentPhase = !visualStage?.key
+    ? null
+    : ["SAFE_END", "DEBRIEF"].includes(visualStage.key)
+      ? "controlled"
+      : ["RISK_PATH", "RISK_END"].includes(visualStage.key) || ((visualStage.key === "ACTION_2" || visualStage.key === "EXTINGUISHER") && riskRoute)
+        ? "escalate"
+        : visualStage.key === "FINAL_CHECK" && riskRoute
+          ? "escalate"
+          : "observe";
+  const slug = incidentSlug[state.scenario.code];
+  const stageMedia = visualStage?.media?.url.includes("/media/incident-scenes/") && slug && incidentPhase
+    ? { ...visualStage.media, url: `/media/incident-scenes/${slug}-${incidentPhase}.mp4` }
+    : visualStage?.media;
+  // The two boxes below are questions, not answers/hints, so every trainee
+  // sees them — including public /simulate assessment runs, not only staff
+  // previews and training mode. No correct answer is shipped to the browser.
+  // Hide extinguisher answer only during the extinguisher question (so the trainee is tested).
+  // Before seeding/adopting the new EXTINGUISHER stage, behavior stays as before.
+  const hasExtinguisherQuestion = stage?.key === "EXTINGUISHER";
+  const atmosphere = visualStage?.atmosphere ?? "NONE";
+  // While answer feedback is open, show the chosen answer's consequence media.
+  // After the trainee continues, the next authored stage media takes over.
+  const outcomeMediaUrl = feedback?.outcomeMediaUrl ?? null;
+  const outcomeIsVideo = feedback?.outcomeMediaType === "VIDEO";
+  const sceneImage = outcomeMediaUrl && !outcomeIsVideo
+    ? outcomeMediaUrl
+    : stageMedia?.type !== "VIDEO"
+      ? stageMedia?.url ?? state.scenario.coverImageUrl ?? null
+      : state.scenario.coverImageUrl ?? null;
+  const sceneVideo = outcomeMediaUrl
+    ? outcomeIsVideo ? outcomeMediaUrl : null
+    : stageMedia
+      ? stageMedia.type === "VIDEO" ? stageMedia.url : null
+      : state.scenario.sceneVideoUrl ?? null;
   const lowTime = secondsLeft !== null && secondsLeft <= 60;
   // Fire intensity rises with progress, wrong/unsafe decisions and time pressure,
   // so the scene visibly escalates stage by stage instead of looping one clip.
@@ -275,10 +466,12 @@ export function Runner({
 
   const scenarioTitle = t(state.scenario.title, state.scenario.titleAr);
   const stageTitle = stage ? t(stage.title, stage.titleAr) : "";
+  const visualStageTitle = visualStage ? t(visualStage.title, visualStage.titleAr) : "";
   const narrative = stage ? t(stage.narrative, stage.narrativeAr) : "";
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <>
+    <div className={cn("mx-auto max-w-6xl", immersive && "hidden")}>
       {/* ── Top bar ─────────────────────────────────────────────────────── */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <button
@@ -292,6 +485,9 @@ export function Runner({
         <span className="hidden text-xs subtle sm:inline">{scenarioTitle}</span>
 
         <div className="ms-auto flex items-center gap-2">
+          <button type="button" onClick={() => void toggleImmersive()} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-ember/45 bg-ember/10 px-3 text-xs font-bold text-amber transition hover:bg-ember/20">
+            <Glasses className="h-4 w-4" />{t("Immersive view", "عرض غامر")}
+          </button>
           <Badge tone={state.attempt.mode === "TRAINING" ? "sky" : "ember"}>
             {state.attempt.mode === "TRAINING"
               ? t("Training mode", "وضع التدريب")
@@ -332,14 +528,32 @@ export function Runner({
           intensity={sceneIntensity}
           image={sceneImage}
           video={sceneVideo}
-          audio={stage?.audio?.type === "AUDIO" ? stage.audio.url : null}
+          audio={!immersive && stage?.audio?.type === "AUDIO" ? stage.audio.url : null}
+          audioEnabled={sceneAudioEnabled}
           alt={t(stage?.media?.alt ?? "", stage?.media?.altAr ?? "") || stageTitle}
         />
+        {stage?.audio?.type === "AUDIO" && (
+          <button
+            type="button"
+            onClick={toggleSceneAudio}
+            disabled={!roomSoundEnabled}
+            aria-pressed={!sceneAudioEnabled}
+            aria-label={!roomSoundEnabled
+              ? t("Audio muted by the administrator", "الصوت مكتوم من الإدارة")
+              : sceneAudioEnabled ? t("Stop the alarm", "إيقاف جرس الإنذار") : t("Activate the alarm", "تشغيل جرس الإنذار")}
+            className="dark-scene-ui absolute end-3 top-3 z-20 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-black/70 px-3 text-xs font-bold text-white shadow-lg backdrop-blur-md transition hover:border-ember/60 hover:bg-black/85 disabled:cursor-not-allowed disabled:opacity-85 sm:end-4 sm:top-4 sm:min-h-10"
+          >
+            {sceneAudioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-amber" />}
+            <span>{!roomSoundEnabled
+              ? t("Muted by admin", "مكتوم من الإدارة")
+              : sceneAudioEnabled ? t("Stop alarm", "إيقاف الإنذار") : t("Activate alarm", "تشغيل الإنذار")}</span>
+          </button>
+        )}
         {feedback?.unsafe && (
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-rose/20 mix-blend-screen animate-pulse" />
         )}
 
-        <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4 sm:p-5">
+        <div className="dark-scene-ui absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4 sm:p-5">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-ember/90">
               {t("Live scene", "المشهد المباشر")} · {stage?.key ?? "—"}
@@ -361,6 +575,17 @@ export function Runner({
             {t("What you see", "ما تراه")}
           </div>
           <p className="text-[15px] leading-7 text-slate-200">{narrative}</p>
+
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-xl border border-ember/25 bg-ember/5 p-3.5">
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-ember">{t("Required procedure", "الإجراء المتبع")}</p>
+              <p className="text-xs leading-5 text-slate-200">{t("What is the correct procedure in this situation? Select your answer from the scenario question.", "ما هو الإجراء المتبع في هذا الموقف؟ اختر إجابتك من سؤال السيناريو.")}</p>
+            </div>
+            <div className="rounded-xl border border-sky/25 bg-sky/5 p-3.5">
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-sky">{t("Extinguisher / response", "الطفاية / الاستجابة")}</p>
+              <p className="text-xs leading-5 text-slate-200">{t("Which extinguisher should be used here?", "ما نوع الطفاية المستخدمة هنا؟")}</p>
+            </div>
+          </div>
 
           <div className="mt-5 rounded-xl border border-line-soft bg-black/20 p-3.5">
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
@@ -435,6 +660,7 @@ export function Runner({
               <div className="space-y-2">
                 {question?.answers.map((answer) => {
                   const active = selected.includes(answer.id);
+                  const showKey = Boolean(state.attempt.preview && answer.isCorrect);
                   return (
                     <button
                       key={answer.id}
@@ -442,21 +668,32 @@ export function Runner({
                       onClick={() => toggleAnswer(answer.id)}
                       className={cn(
                         "flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-start text-[13px] leading-5 transition-colors",
-                        active
-                          ? "border-ember/70 bg-ember/12 text-white"
-                          : "border-line bg-black/20 text-slate-300 hover:border-ember/40 hover:text-white",
+                        showKey
+                          ? "border-mint/70 bg-mint/10 text-white"
+                          : active
+                            ? "border-ember/70 bg-ember/12 text-white"
+                            : "border-line bg-black/20 text-slate-300 hover:border-ember/40 hover:text-white",
                       )}
                     >
                       <span
                         className={cn(
                           "mt-0.5 grid h-4 w-4 shrink-0 place-items-center border",
                           multi ? "rounded" : "rounded-full",
-                          active ? "border-ember bg-ember text-white" : "border-slate-600",
+                          showKey
+                            ? "border-mint bg-mint text-[#04140d]"
+                            : active
+                              ? "border-ember bg-ember text-white"
+                              : "border-slate-600",
                         )}
                       >
-                        {active && <CheckCircle2 className="h-3 w-3" />}
+                        {(showKey || active) && <CheckCircle2 className="h-3 w-3" />}
                       </span>
-                      <span>{t(answer.text, answer.textAr)}</span>
+                      <span className="flex-1">{t(answer.text, answer.textAr)}</span>
+                      {showKey && (
+                        <span className="shrink-0 rounded-full border border-mint/40 bg-mint/10 px-2 py-0.5 text-[10px] font-bold text-mint">
+                          {t("Correct answer", "الإجابة الصحيحة")}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -494,6 +731,97 @@ export function Runner({
         </div>
       )}
     </div>
+    {immersive && stage && (
+      <SceneStage
+        scene={state.scenario.scene ?? null}
+        atmosphere={atmosphere}
+        intensity={sceneIntensity}
+        image={sceneImage}
+        video={sceneVideo}
+        audio={stage.audio?.type === "AUDIO" ? stage.audio.url : null}
+        audioEnabled={sceneAudioEnabled}
+        immersive
+        lookX={look.x}
+        lookY={look.y}
+        onLookChange={setLook}
+        alt={stageTitle}
+      >
+        <div className="dark-scene-ui absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-black/75 to-transparent p-4 sm:p-6">
+          <div className="flex items-center gap-2 text-white">
+            <span className="rounded-full border border-rose/50 bg-rose/15 px-2 py-1 text-[10px] font-black tracking-widest text-rose">LIVE</span>
+            <span className="text-sm font-bold sm:text-base">{visualStageTitle}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {stage.audio?.type === "AUDIO" && (
+              <button type="button" onClick={toggleSceneAudio} disabled={!roomSoundEnabled} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 bg-black/60 px-3 text-xs font-bold text-white backdrop-blur">
+                {sceneAudioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                {sceneAudioEnabled ? t("Stop alarm", "إيقاف الإنذار") : t("Activate alarm", "تشغيل الإنذار")}
+              </button>
+            )}
+            <button type="button" onClick={() => void toggleImmersive()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 bg-black/60 px-3 text-xs font-bold text-white backdrop-blur">
+              <Minimize2 className="h-4 w-4" />{t("Exit immersive view", "إنهاء العرض الغامر")}
+            </button>
+          </div>
+        </div>
+        <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center bg-gradient-to-t from-black/80 via-black/40 to-transparent p-3 pt-12 sm:p-8 sm:pt-16">
+          <div className="dark-scene-ui max-h-[38dvh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/15 bg-[#080c13]/70 p-4 text-white shadow-2xl backdrop-blur-lg sm:p-6">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-amber">{t("On-scene action", "إجراء في موقع الحريق")}</p>
+            <p className="mb-4 text-sm leading-6 text-slate-200 sm:text-base">{narrative}</p>
+            <div className="mb-4 grid gap-2 sm:grid-cols-2">
+              <div className="rounded-xl border border-amber/25 bg-amber/5 p-3">
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-amber">{t("Required procedure", "الإجراء المتبع")}</p>
+                <p className="text-xs leading-5 text-slate-200">{t("What is the correct procedure in this situation? Select your answer from the scenario question.", "ما هو الإجراء المتبع في هذا الموقف؟ اختر إجابتك من سؤال السيناريو.")}</p>
+              </div>
+              <div className="rounded-xl border border-sky/25 bg-sky/5 p-3">
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-sky">{t("Extinguisher / response", "الطفاية / الاستجابة")}</p>
+                <p className="text-xs leading-5 text-slate-200">{t("Which extinguisher should be used here?", "ما نوع الطفاية المستخدمة هنا؟")}</p>
+              </div>
+            </div>
+            {feedback ? (
+              <FeedbackPanel feedback={feedback} mode={state.attempt.mode} onContinue={continueToNextStage} />
+            ) : stage.isDecision ? (
+              <div className="space-y-3">
+                <p className="text-sm font-bold sm:text-base">{question ? t(question.text, question.textAr) : ""}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {question?.answers.map((answer) => {
+                    const active = selected.includes(answer.id);
+                    const showKey = Boolean(state.attempt.preview && answer.isCorrect);
+                    return (
+                      <button
+                        key={answer.id}
+                        type="button"
+                        onClick={() => toggleAnswer(answer.id)}
+                        className={cn(
+                          "rounded-xl border p-3 text-start text-sm leading-5 transition",
+                          showKey
+                            ? "border-mint/70 bg-mint/10 text-white"
+                            : active
+                              ? "border-amber bg-amber/15 text-white"
+                              : "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10",
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          {showKey && <CheckCircle2 className="h-4 w-4 shrink-0 text-mint" />}
+                          <span>{t(answer.text, answer.textAr)}</span>
+                        </span>
+                        {showKey && (
+                          <span className="mt-1 block text-[10px] font-bold text-mint">{t("Correct answer", "الإجابة الصحيحة")}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {error && <p role="alert" className="text-xs text-rose">{error}</p>}
+                <Button className="w-full" onClick={advance} loading={busy} disabled={selected.length === 0}>{t("Confirm decision", "تأكيد القرار")}<ArrowRight className="h-4 w-4 rtl:rotate-180" /></Button>
+              </div>
+            ) : (
+              <Button className="w-full" onClick={advance} loading={busy}>{t("Continue", "متابعة")}<ArrowRight className="h-4 w-4 rtl:rotate-180" /></Button>
+            )}
+          </div>
+        </div>
+      </SceneStage>
+    )}
+    </>
   );
 }
 

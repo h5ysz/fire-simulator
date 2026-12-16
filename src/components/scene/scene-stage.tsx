@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -1031,6 +1031,12 @@ export function SceneStage({
   image,
   video,
   audio,
+  audioEnabled = true,
+  immersive = false,
+  lookX = 0,
+  lookY = 0,
+  eyeOffset = 0,
+  onLookChange,
   alt,
   className,
   children,
@@ -1041,10 +1047,17 @@ export function SceneStage({
   image?: string | null;
   video?: string | null;
   audio?: string | null;
+  audioEnabled?: boolean;
+  immersive?: boolean;
+  lookX?: number;
+  lookY?: number;
+  eyeOffset?: number;
+  onLookChange?: (look: { x: number; y: number }) => void;
   alt?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
+  const dragOrigin = useRef<{ x: number; y: number; lookX: number; lookY: number } | null>(null);
   const kind = (atmosphere ?? "NONE").toUpperCase();
   const smoke = kind === "SMOKE" || kind === "SMOKE_AND_FLAME";
   const flame = kind === "FLAME" || kind === "SMOKE_AND_FLAME";
@@ -1052,9 +1065,45 @@ export function SceneStage({
   const sceneKey = (scene ?? "TRANSFORMER").toUpperCase();
   const fx = FX[sceneKey] ?? FX.TRANSFORMER;
   const heat = Math.max(0, Math.min(1, intensity));
+  // The supplied room clips already contain fire composited at the real ignition
+  // point. Adding procedural flames over them creates a second, floating fire.
+  // Keep the positioned procedural effects for the illustrated fallback only.
+  const useProceduralFire = !video && !image;
+  const light = {
+    TRANSFORMER: { x: "47%", y: "49%", color: "255,132,54" },
+    WOODEN_ROOM: { x: "68%", y: "64%", color: "255,105,35" },
+    GASOLINE: { x: "49%", y: "86%", color: "255,171,54" },
+    KITCHEN: { x: "65%", y: "72%", color: "255,152,55" },
+    WAREHOUSE: { x: "39%", y: "61%", color: "255,122,46" },
+    ELECTRICAL_PANEL: { x: "51%", y: "57%", color: "111,190,255" },
+    INDUSTRIAL: { x: "48%", y: "68%", color: "255,125,48" },
+  }[sceneKey] ?? { x: "50%", y: "65%", color: "255,132,54" };
 
   return (
-    <div className={cn("absolute inset-0 overflow-hidden", className)}>
+    <div
+      className={cn("absolute inset-0 overflow-hidden", immersive && "fixed inset-0 z-[100] touch-none bg-black", className)}
+      onPointerDown={(event) => {
+        if (!immersive || event.pointerType !== "touch" || !onLookChange) return;
+        dragOrigin.current = { x: event.clientX, y: event.clientY, lookX, lookY };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (!immersive || !onLookChange) return;
+        if (event.pointerType === "mouse") {
+          onLookChange({
+            x: ((event.clientX / window.innerWidth) * 2 - 1) * 12,
+            y: ((event.clientY / window.innerHeight) * 2 - 1) * 9,
+          });
+        } else if (event.pointerType === "touch" && dragOrigin.current) {
+          onLookChange({
+            x: Math.max(-20, Math.min(20, dragOrigin.current.lookX + (dragOrigin.current.x - event.clientX) * 0.08)),
+            y: Math.max(-14, Math.min(14, dragOrigin.current.lookY + (dragOrigin.current.y - event.clientY) * 0.08)),
+          });
+        }
+      }}
+      onPointerUp={() => { dragOrigin.current = null; }}
+      onPointerCancel={() => { dragOrigin.current = null; }}
+    >
       {video ? (
         <video
           key={video}
@@ -1066,26 +1115,38 @@ export function SceneStage({
           preload="metadata"
           aria-label={alt}
           className="absolute inset-0 h-full w-full object-cover"
+          style={eyeOffset || lookX || lookY ? {
+            transform: `scale(1.28) translate(${eyeOffset * 1.5 - lookX * 0.5}%, ${lookY * 0.5}%)`,
+            transition: "transform 110ms linear",
+          } : undefined}
         />
       ) : image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt={alt ?? ""} className="absolute inset-0 h-full w-full object-cover" />
+        <img key={image} src={image} alt={alt ?? ""} className="absolute inset-0 h-full w-full object-cover" style={eyeOffset || lookX || lookY ? { transform: `scale(1.28) translate(${eyeOffset * 1.5 - lookX * 0.5}%, ${lookY * 0.5}%)`, transition: "transform 110ms linear" } : undefined} />
       ) : (
-        <SceneArt scene={sceneKey} />
+        <div
+          className="absolute inset-0"
+          style={eyeOffset || lookX || lookY ? {
+            transform: `scale(1.28) translate(${eyeOffset * 1.5 - lookX * 0.5}%, ${lookY * 0.5}%)`,
+            transition: "transform 110ms linear",
+          } : undefined}
+        >
+          <SceneArt scene={sceneKey} />
+        </div>
       )}
 
       {/* warm ambient bounce from the fire */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 mix-blend-screen"
+        className={cn("pointer-events-none absolute inset-0 mix-blend-screen", flame && "scene-firelight")}
         style={{
-          background:
-            "radial-gradient(60% 50% at 50% 78%, rgba(255,138,60,0.20), transparent 70%)",
-          opacity: 0.45 + heat * 0.5,
+          background: `radial-gradient(38% 42% at ${light.x} ${light.y}, rgba(${light.color},${video ? 0.13 : 0.2}), transparent 78%)`,
+          opacity: flame ? 0.25 + heat * 0.45 : 0.08,
+          transformOrigin: `${light.x} ${light.y}`,
         }}
       />
 
-      {smoke &&
+      {smoke && useProceduralFire &&
         fx.smoke.map((s, i) => (
           <span
             key={`s${i}`}
@@ -1101,7 +1162,7 @@ export function SceneStage({
           />
         ))}
 
-      {flame &&
+      {flame && useProceduralFire &&
         fx.flames.map((f, i) => (
           <span
             key={`f${i}`}
@@ -1118,7 +1179,7 @@ export function SceneStage({
           />
         ))}
 
-      {sparks &&
+      {sparks && useProceduralFire &&
         [8, 17, 26, 35, 44, 53, 62, 71, 80, 89].map((left, index) => (
           <span
             key={`e${left}`}
@@ -1134,7 +1195,7 @@ export function SceneStage({
           />
         ))}
 
-      {flame && (
+      {flame && useProceduralFire && (
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#ff6b2c]/25 via-transparent to-transparent mix-blend-screen"
@@ -1142,9 +1203,9 @@ export function SceneStage({
         />
       )}
 
-      {audio && <audio key={audio} src={audio} autoPlay loop preload="metadata" />}
+      {audio && <audio key={audio} data-simulation-audio src={audio} autoPlay loop muted={!audioEnabled} preload="metadata" />}
 
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/35 to-transparent" />
+      <div aria-hidden className={cn("pointer-events-none absolute inset-0", immersive ? "bg-gradient-to-t from-black/45 via-black/10 to-transparent" : "bg-gradient-to-t from-ink via-ink/35 to-transparent")} />
       {children}
     </div>
   );

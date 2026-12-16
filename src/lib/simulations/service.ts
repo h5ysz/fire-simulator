@@ -720,6 +720,10 @@ export async function getAttemptState(attemptId: string, options: AttemptStateOp
     attempt = (await db.simulationAttempt.findUnique({ where: { id: attemptId } }))!;
   }
 
+  const room = attempt.roomId
+    ? await db.simulationRoom.findUnique({ where: { id: attempt.roomId }, select: { soundEnabled: true } })
+    : null;
+
   const snapshot = readSnapshot(attempt);
   const finished = attempt.status === "SUBMITTED" || attempt.status === "GRADED";
   const path = safeJsonArray<string>(attempt.stagePath, []);
@@ -729,6 +733,7 @@ export async function getAttemptState(attemptId: string, options: AttemptStateOp
   const review = options.review ?? finished;
 
   return {
+    roomSoundEnabled: room?.soundEnabled ?? true,
     attempt: {
       id: attempt.id,
       refNumber: attempt.refNumber,
@@ -753,7 +758,9 @@ export async function getAttemptState(attemptId: string, options: AttemptStateOp
       ...snapshot.scenario,
       stageCount: snapshot.stages.length,
     },
-    stage: visibleStage(stage, review),
+    // Staff previews are the only in-progress runs that may see the answer
+    // key; real trainee attempts (public, token and assigned) never do.
+    stage: visibleStage(stage, review || Boolean(attempt.isPreview)),
     stageIndex: index,
     progress: {
       current: index + 1,
@@ -838,6 +845,7 @@ export async function submitDecision(attemptId: string, input: DecideInput) {
       score: feedbackVisible ? scored.score : undefined,
       maxPoints: scored.maxPoints,
       outcomeMediaUrl: branchAnswer?.outcomeMedia?.url ?? null,
+      outcomeMediaType: branchAnswer?.outcomeMedia?.type ?? null,
       consequence: branchAnswer?.consequence ?? null,
       consequenceAr: branchAnswer?.consequenceAr ?? null,
       explanation: feedbackVisible ? question.explanation : null,

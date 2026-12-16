@@ -10,12 +10,12 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-gradient-to-b from-ember to-[#e2541b] text-white shadow-[0_10px_24px_-12px_rgba(255,107,44,0.9)] hover:brightness-110 active:brightness-95",
-        secondary: "bg-[#162034] text-slate-100 border border-line hover:bg-[#1b2841]",
-        ghost: "text-slate-300 hover:bg-white/5 hover:text-white",
-        danger: "bg-rose/15 text-rose border border-rose/40 hover:bg-rose/25",
-        success: "bg-mint/15 text-mint border border-mint/40 hover:bg-mint/25",
-        outline: "border border-line text-slate-200 hover:border-ember/60 hover:text-white",
+          "bg-gradient-to-b from-ember to-burgundy-deep text-white shadow-[0_10px_24px_-12px_rgba(117,25,40,0.55)] hover:brightness-110 active:brightness-95",
+        secondary: "bg-white text-burgundy-deep border border-line hover:bg-burgundy-pale",
+        ghost: "text-burgundy-deep hover:bg-burgundy-pale hover:text-burgundy",
+        danger: "bg-rose/10 text-rose border border-rose/30 hover:bg-rose/15",
+        success: "bg-mint/10 text-mint border border-mint/30 hover:bg-mint/15",
+        outline: "border border-line text-burgundy-deep hover:border-ember/60 hover:text-burgundy",
       },
       size: {
         sm: "h-8 px-3 text-xs",

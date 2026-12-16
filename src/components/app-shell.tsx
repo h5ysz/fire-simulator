@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { LabLogo } from "@/components/brand/lab-logo";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -77,17 +78,10 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-2.5 border-b border-line-soft px-4">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-ember/15 text-ember ring-1 ring-ember/40">
-          <Flame className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">GCC LAB</p>
-          <p className="truncate text-[13px] font-bold text-white">{t("Fire Simulator", "محاكي الحرائق")}</p>
-        </div>
+      <div className="flex h-14 items-center justify-end px-4 lg:hidden">
         <button
           onClick={() => setMobileOpen(false)}
-          className="ms-auto text-slate-400 hover:text-white lg:hidden"
+          className="text-slate-400 hover:text-white"
           aria-label={t("Close navigation", "إغلاق القائمة")}
         >
           <X className="h-5 w-5" />
@@ -147,6 +141,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line-soft bg-ink/85 px-4 backdrop-blur sm:px-6 no-print">
+          <LabLogo imageClassName="h-11" />
           <button
             onClick={() => setMobileOpen(true)}
             className="text-slate-300 hover:text-white lg:hidden"
@@ -174,7 +169,12 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
+          <div className="mb-5 border-b border-line-soft pb-3 text-sm font-bold text-burgundy">
+            {t("Fire Safety Simulator", "محاكي السلامة من الحرائق")}
+          </div>
+          {children}
+        </main>
       </div>
     </div>
   );

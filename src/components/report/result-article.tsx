@@ -1,5 +1,6 @@
 "use client";
 
+import { LabLogo } from "@/components/brand/lab-logo";
 import type { getResult } from "@/lib/simulations/service";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -51,13 +52,16 @@ export function ResultArticle({ data }: { data: ResultData }) {
   }>;
 
   return (
-    <article className="panel print-plain overflow-hidden p-0">
+    <article className="panel brand-paper print-plain overflow-hidden p-0">
       {/* Header */}
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-soft bg-black/20 px-5 py-4 print:bg-white">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-soft bg-burgundy px-5 py-4 text-white print:bg-white" style={{ backgroundColor: "var(--color-burgundy)" }}>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-ember">
-            GCC LAB · {t("Fire safety simulator", "محاكي السلامة من الحرائق")}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <LabLogo imageClassName="h-11" />
+            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-ember print:text-neutral-700">
+              {t("Fire safety simulator", "محاكي السلامة من الحرائق")}
+            </p>
+          </div>
           <h1 className="mt-1 text-xl font-bold text-white print:text-black">
             {t("Practical assessment report", "تقرير التقييم العملي")}
           </h1>
@@ -66,9 +70,10 @@ export function ResultArticle({ data }: { data: ResultData }) {
           </p>
         </div>
         <div
-          className={`rounded-2xl border px-5 py-3 text-center ${
+          className={`brand-score rounded-2xl border px-5 py-3 text-center ${
             passed ? "border-mint/40 bg-mint/10" : "border-rose/40 bg-rose/10"
           } print:border-neutral-300 print:bg-white`}
+          style={{ backgroundColor: passed ? "#e8f5ee" : "#fdecef" }}
         >
           <p className="text-3xl font-black leading-none tabular-nums text-white print:text-black">
             {score}

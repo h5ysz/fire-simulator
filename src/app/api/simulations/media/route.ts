@@ -5,11 +5,10 @@ import { db } from "@/lib/db";
 import { fail, handle, ok, requireAction } from "@/lib/api/http";
 
 const MAX_BYTES = 24 * 1024 * 1024;
-const ALLOWED: Record<string, "IMAGE" | "VIDEO" | "AUDIO" | "DIAGRAM"> = {
+const ALLOWED: Record<string, "IMAGE" | "VIDEO" | "AUDIO"> = {
   "image/jpeg": "IMAGE",
   "image/png": "IMAGE",
   "image/webp": "IMAGE",
-  "image/svg+xml": "DIAGRAM",
   "video/mp4": "VIDEO",
   "video/webm": "VIDEO",
   "audio/mpeg": "AUDIO",
@@ -47,7 +46,7 @@ export async function POST(request: Request) {
     if (file.size > MAX_BYTES) return fail("File is larger than 24 MB", 413, "TOO_LARGE");
 
     const kind = ALLOWED[file.type];
-    if (!kind) return fail("Only JPEG, PNG, WebP, SVG, MP4, WebM or audio files are accepted", 415, "UNSUPPORTED_TYPE");
+    if (!kind) return fail("Only JPEG, PNG, WebP, MP4, WebM or audio files are accepted", 415, "UNSUPPORTED_TYPE");
 
     const scenario = await db.fireScenario.findFirst({ where: { id: scenarioId, deletedAt: null } });
     if (!scenario) return fail("Scenario not found", 404, "NOT_FOUND");

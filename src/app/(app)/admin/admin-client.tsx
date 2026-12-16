@@ -254,6 +254,7 @@ export function AdminClient({
         flash(t("Account created.", "أُنشئ الحساب."));
       } else if (userDialog) {
         await api.patch(`/api/admin/users/${userDialog.id}`, {
+          email: userForm.email,
           fullName: userForm.fullName,
           role: userForm.role,
           locale: userForm.locale,
@@ -769,7 +770,6 @@ export function AdminClient({
               type="email"
               dir="ltr"
               value={userForm.email}
-              disabled={userDialog !== "new"}
               onChange={(event) => setUserForm((current) => ({ ...current, email: event.target.value }))}
             />
           </div>

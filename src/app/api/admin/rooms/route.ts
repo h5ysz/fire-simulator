@@ -57,6 +57,7 @@ export async function GET() {
           descriptionAr: room.descriptionAr,
           coverImageUrl: room.coverImageUrl,
           isOpen: room.isOpen,
+          soundEnabled: room.soundEnabled,
           openedAt: room.openedAt?.toISOString() ?? null,
           closedAt: room.closedAt?.toISOString() ?? null,
           scenarios: room.scenarios,
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
         descriptionAr: body?.descriptionAr ? String(body.descriptionAr) : null,
         coverImageUrl: body?.coverImageUrl ? String(body.coverImageUrl) : null,
         isOpen: false,
+        soundEnabled: true,
         createdBy: auth.user.id,
       },
     });

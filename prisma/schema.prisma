@@ -85,6 +85,7 @@ model SimulationRoom {
   descriptionAr String?
   coverImageUrl String?
   isOpen        Boolean   @default(false)
+  soundEnabled  Boolean   @default(true)
   openedBy      String?
   openedAt      DateTime?
   closedAt      DateTime?

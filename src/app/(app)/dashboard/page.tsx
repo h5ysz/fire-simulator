@@ -80,7 +80,7 @@ export default async function DashboardPage() {
         action={
           <Link
             href="/simulations"
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-ember to-[#e2541b] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(255,107,44,0.9)] hover:brightness-110"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-ember to-burgundy-deep px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(117,25,40,0.55)] hover:brightness-110"
           >
             <Flame className="h-4 w-4" />
             {t("Open simulations", "افتح المحاكاة")}

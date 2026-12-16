@@ -42,6 +42,13 @@ interface FlowSpec {
     safeNote: Pair;
     riskNote: Pair;
   };
+  extinguisher: {
+    en: string;
+    ar: string;
+    correct: Pair;
+    wrong: PairList;
+    note: Pair;
+  };
   action2: {
     en: string;
     ar: string;
@@ -77,14 +84,15 @@ interface StageSpec {
 const TITLES = {
   INTRO: ["The scene", "المشهد"],
   DISCOVERY: ["What is the real hazard?", "ما الخطر الحقيقي؟"],
-  ACTION_1: ["Your first action", "إجراؤك الأول"],
+  ACTION_1: ["Your first action", "تصرفك الأول"],
   SAFE_PATH: ["You kept control", "أبقيت الموقف تحت السيطرة"],
-  RISK_PATH: ["The situation escalates", "الموقف يتفاقم"],
+  RISK_PATH: ["The situation escalates", "الموقف يتصاعد"],
+  EXTINGUISHER: ["Choose the extinguisher", "اختر الطفاية المناسبة"],
   ACTION_2: ["Choosing the response", "اختيار الاستجابة"],
   SAFE_END: ["The area is secured", "تم تأمين الموقع"],
-  RISK_END: ["The fire grows", "الحريق يتوسع"],
-  FINAL_CHECK: ["Check the sequence", "راجع التسلسل"],
-  DEBRIEF: ["Debrief", "المراجعة"],
+  RISK_END: ["The fire grows", "الحريق يكبر"],
+  FINAL_CHECK: ["Check the sequence", "تحقق من التسلسل"],
+  DEBRIEF: ["Debrief", "استخلاص الدروس"],
 };
 
 function buildStages(flow: FlowSpec): StageSpec[] {
@@ -98,9 +106,12 @@ function buildStages(flow: FlowSpec): StageSpec[] {
     ...extra,
   });
 
+  const includeExtinguisherQuestion = process.env.APPLY_EXTINGUISHER_QUESTIONS === "1";
+  const postAction1Next = includeExtinguisherQuestion ? "EXTINGUISHER" : "ACTION_2";
+
   return [
     stage("INTRO", flow.intro[0], flow.intro[1], { atmosphere: "SMOKE_AND_FLAME", next: "DISCOVERY" }),
-    stage("DISCOVERY", "Look at the scene before you move. A wrong priority here costs points — and time.", "انظر إلى المشهد قبل أن تتحرك. ترتيب خاطئ للأولويات هنا يكلفك نقاطاً — ووقتاً.", {
+    stage("DISCOVERY", "Look at the scene before you move. A wrong priority here costs points and can cost time.", "انظر إلى المشهد قبل أن تتحرك. الأولوية الخاطئة هنا تكلف نقاطاً وقد تكلف وقتاً.", {
       decision: true,
       atmosphere: "SMOKE",
       next: "ACTION_1",
@@ -127,7 +138,7 @@ function buildStages(flow: FlowSpec): StageSpec[] {
         ],
       },
     }),
-    stage("ACTION_1", "People are watching you. The next few seconds matter.", "الجميع ينظر إليك. الثواني القادمة مهمة.", {
+    stage("ACTION_1", "People are watching you. The next few seconds matter.", "الناس يراقبونك. الثواني القادمة مهمة.", {
       decision: true,
       atmosphere: "SMOKE_AND_FLAME",
       question: {
@@ -171,8 +182,42 @@ function buildStages(flow: FlowSpec): StageSpec[] {
         ],
       },
     }),
-    stage("SAFE_PATH", flow.action1.safeNote[0], flow.action1.safeNote[1], { atmosphere: "SMOKE", next: "ACTION_2" }),
-    stage("RISK_PATH", flow.action1.riskNote[0], flow.action1.riskNote[1], { atmosphere: "SMOKE_AND_FLAME", next: "ACTION_2" }),
+    stage("SAFE_PATH", flow.action1.safeNote[0], flow.action1.safeNote[1], { atmosphere: "SMOKE", next: postAction1Next }),
+    stage("RISK_PATH", flow.action1.riskNote[0], flow.action1.riskNote[1], { atmosphere: "SMOKE_AND_FLAME", next: postAction1Next }),
+    ...(includeExtinguisherQuestion
+      ? [
+          stage("EXTINGUISHER", flow.extinguisher.note[0], flow.extinguisher.note[1], {
+            decision: true,
+            atmosphere: "SMOKE_AND_FLAME",
+            question: {
+              type: "DECISION",
+              en: flow.extinguisher.en,
+              ar: flow.extinguisher.ar,
+              points: 10,
+              answers: [
+                {
+                  en: flow.extinguisher.correct[0],
+                  ar: flow.extinguisher.correct[1],
+                  correct: true,
+                  score: 10,
+                  next: "ACTION_2",
+                  consequence: flow.extinguisher.note[0],
+                  consequenceAr: flow.extinguisher.note[1],
+                },
+                ...flow.extinguisher.wrong.map(([en, ar]) => ({
+                  en,
+                  ar,
+                  score: -10,
+                  next: "ACTION_2",
+                  unsafe: true,
+                  consequence: flow.extinguisher.note[0],
+                  consequenceAr: flow.extinguisher.note[1],
+                })),
+              ],
+            },
+          }),
+        ]
+      : []),
     stage("ACTION_2", "The alarm is sounding. You have one more decision to make.", "صافرة الإنذار تعمل. أمامك قرار أخير.", {
       decision: true,
       atmosphere: "SMOKE_AND_FLAME",
@@ -312,12 +357,29 @@ const SCENARIOS: ScenarioSpec[] = [
           "وصل الماء إلى المحول المكهرب. تبخر فوراً، ووصل التيار عبر الخرطوم، وقفز قوس كهربائي من الغطاء. أصبحت جزءاً من الحادث بدلاً من إدارته.",
         ],
       },
-      action2: {
-        en: "A CO2 extinguisher is mounted 10 metres away. The fire service is on the way. What is the correct response?",
-        ar: "طفاية CO2 مثبتة على بعد 10 أمتار، والإطفاء في الطريق. ما الاستجابة الصحيحة؟",
+      extinguisher: {
+        en: "For this 11 kV transformer fire, which extinguisher should the trainee use first?",
+        ar: "في حريق محول 11 ك.ف هذا، أي طفاية يجب أن يستخدمها المتدرب أولاً؟",
         correct: [
-          "Keep everyone out, have an authorised electrician isolate the supply, and only tackle a small contained fire with CO2 if you are trained and have a clear escape route.",
-          "أبقِ الجميع خارج الساحة، واطلب من كهربائي معتمد فصل التيار، ولا تحاول إخماد حريق صغير محصور بطفاية CO2 إلا إذا كنت مدرباً ولديك طريق هروب واضح.",
+          "No portable extinguisher by the trainee. Evacuate, keep the perimeter, and let authorized isolation and specialist fire crews handle it.",
+          "لا يستخدم المتدرب أي طفاية يدوية. يتم الإخلاء وإبعاد الجميع، ويترك العزل لجهة كهربائية مخولة والإخماد لفرق الإطفاء المختصة.",
+        ],
+        wrong: [
+          ["Water extinguisher to cool the transformer.", "طفاية ماء لتبريد المحول."],
+          ["CO2 extinguisher while the transformer is still energized.", "طفاية CO2 بينما المحول ما زال مكهرباً."],
+          ["Foam extinguisher to cover the burning oil from close range.", "طفاية رغوة لتغطية الزيت المشتعل من مسافة قريبة."],
+        ],
+        note: [
+          "Correct: do not attack an energized transformer. Isolate by authorized staff and let specialist crews respond under the site emergency plan.",
+          "الصحيح: لا تهاجم محولاً مكهرباً. يتم العزل من مختص مخول ويتدخل فريق الإطفاء المختص وفق خطة الطوارئ.",
+        ],
+      },
+      action2: {
+        en: "The 11 kV transformer is burning and the fire service is on the way. What is your role?",
+        ar: "المحول 11 ك.ف مشتعل وفرقة الإطفاء في الطريق. ما دورك؟",
+        correct: [
+          "Keep everyone outside the exclusion zone, confirm isolation through the authorised utility team and leave fire suppression to the fire service.",
+          "أبقِ الجميع خارج نطاق العزل، وتأكد من الفصل عبر فريق الكهرباء المخوّل، واترك الإخماد لفرقة الإطفاء.",
         ],
         acceptable: [
           "Keep the area clear, note the wind direction and wait for the fire service without attempting to extinguish.",
@@ -328,8 +390,8 @@ const SCENARIOS: ScenarioSpec[] = [
           "افتح فتحة تفتيش المحول لترى مكان الحريق بدقة.",
         ],
         safeEnd: [
-          "The supply is isolated, the compound is cordoned and the fire service takes over. Your record shows the right priorities: people, alarm, isolation, then a controlled extinguisher attempt only if conditions allow.",
-          "تم فصل التيار، وأُغلقت الساحة، وتسلمت فرقة الإطفاء الموقع. سجلك يظهر الأولويات الصحيحة: الأشخاص، الإنذار، فصل التيار، ثم محاولة إخماد محدودة إذا سمحت الظروف.",
+          "The authorised utility confirms isolation, the compound stays cordoned and the fire service takes over suppression. Staff do not approach or use portable extinguishers on this transformer.",
+          "أكد فريق الكهرباء المخوّل فصل التيار، وبقيت الساحة معزولة وتسلمت فرقة الإطفاء مهمة الإخماد. لا يقترب الموظفون ولا يستخدمون طفايات يدوية على هذا المحول.",
         ],
         riskEnd: [
           "The hatch opens and air rushes into the oil chamber. A fireball pushes out of the opening and the fire spreads to the cable trench. An inspection hatch is never opened on a live, burning transformer.",
@@ -340,8 +402,8 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "Which sequence is correct for an electrical transformer fire?",
         ar: "أي تسلسل صحيح لحريق محول كهربائي؟",
         correct: [
-          "Raise the alarm → evacuate and cordon the area → isolate the supply by an authorised person → call the fire service → consider CO2 only for a small fire if trained.",
-          "أطلق الإنذار ← أخلِ المنطقة وأغلقها ← افصل التيار بواسطة شخص معتمد ← اتصل بالإطفاء ← فكّر في CO2 فقط لحريق صغير إذا كنت مدرباً.",
+          "Raise the alarm → evacuate and cordon the area → call the fire service → authorised utility team isolates the transformer → fire crews handle suppression.",
+          "أطلق الإنذار ← أخلِ المنطقة واعزلها ← اتصل بالإطفاء ← يعزل فريق الكهرباء المخوّل المحول ← تتولى فرق الإطفاء الإخماد.",
         ],
         wrong: [
           ["Isolate the supply → fight the fire → raise the alarm → evacuate.", "افصل التيار ← أخمد الحريق ← أطلق الإنذار ← أخلِ المبنى."],
@@ -349,8 +411,8 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       debrief: [
-        "Electrical transformer fires combine three hazards: live voltage, burning insulating oil and toxic smoke. Water is never an option. The safe pattern is always people first, alarm second, isolation by an authorised person third, and extinguishing only when the fire is small, contained and you are trained with an escape route behind you. Ordinary staff should never fight this fire.",
-        "تجمع حرائق المحولات الكهربائية ثلاثة مخاطر: جهد كهربائي حي، زيت عازل مشتعل، ودخان سام. الماء ليس خياراً أبداً. النمط الآمن دائماً: الأشخاص أولاً، ثم الإنذار، ثم فصل التيار بواسطة شخص معتمد، ولا إخماد إلا إذا كان الحريق صغيراً ومحصوراً وكنت مدرباً مع وجود طريق هروب خلفك. الموظف العادي لا يحاول إخماد هذا الحريق إطلاقاً.",
+        "An 11 kV oil-filled transformer fire is an exclusion-zone emergency. Raise the alarm, evacuate, keep clear, request authorised isolation, and let specialist fire crews handle suppression under the site plan. Staff do not approach or attempt portable-extinguisher attack.",
+        "حريق محول زيتي بجهد 11 ك.ف حالة طوارئ تستلزم العزل. أطلق الإنذار وأخلِ الموقع وابتعد واطلب الفصل من الجهة المخوّلة، واترك الإخماد لفرق مختصة وفق خطة الموقع. لا يقترب الموظفون ولا يحاولون استخدام طفايات يدوية.",
       ],
     },
   },
@@ -408,6 +470,23 @@ const SCENARIOS: ScenarioSpec[] = [
           "أُغلق الباب خلفك وانخفضت طبقة الدخان. فقدت رؤية المخرج، وارتفعت الحرارة، وحصل الحريق على الهواء الذي يحتاجه. إغلاق الباب ليس أسلوب مكافحة.",
         ],
       },
+      extinguisher: {
+        en: "The fire involves paper and wood (Class A) and is still small. Which extinguisher is correct?",
+        ar: "الحريق يشمل ورقاً وخشباً (فئة A) وما زال صغيراً. ما الطفاية الصحيحة؟",
+        correct: [
+          "Water (Class A) or approved ABC dry powder extinguisher, used by trained staff only while keeping the exit behind you.",
+          "طفاية ماء (فئة A) أو مسحوق جاف ABC معتمد، بواسطة شخص مدرّب فقط مع إبقاء المخرج خلفك.",
+        ],
+        wrong: [
+          ["Class K wet chemical extinguisher.", "طفاية كيميائية رطبة فئة K."],
+          ["CO2 only, because it works best on deep paper/wood fires.", "CO2 فقط لأنها الأفضل لحرائق الورق/الخشب المتعمقة."],
+          ["Use water only after closing yourself inside the room.", "استخدم الماء فقط بعد إغلاق الباب عليك داخل الغرفة."],
+        ],
+        note: [
+          "Paper/wood fires are Class A: water cools the fuel; ABC powder is also suitable for small contained fires. Always keep an exit behind you.",
+          "حرائق الورق/الخشب فئة A: الماء يبرد الوقود، ومسحوق ABC مناسب أيضاً للحريق الصغير المحصور. أبقِ مخرجاً خلفك دائماً.",
+        ],
+      },
       action2: {
         en: "You are trained and the fire is small. Which action is correct?",
         ar: "أنت مدرب والحريق صغير. أي إجراء صحيح؟",
@@ -452,10 +531,10 @@ const SCENARIOS: ScenarioSpec[] = [
   },
   {
     code: "GASOLINE_FIRE",
-    title: ["Petrol spill and fire at the fuel store", "انسكاب واشتعال بنزين في مخزن الوقود"],
+    title: ["Petrol pump fire at a filling station", "حريق عند مضخة وقود في محطة تعبئة"],
     description: [
-      "A jerrycan leaks beside a running generator. Vapour ignites and the pool fire spreads across the floor.",
-      "عبوة وقود تتسرب بجانب مولد يعمل. يشتعل البخار ويمتد حريق البركة على الأرض.",
+      "A leaking dispenser hose spills petrol beside a vehicle. Vapour ignites at the pump and the pool fire spreads across the forecourt.",
+      "خرطوم مضخة متسرب يسكب البنزين بجانب مركبة. يشتعل البخار عند المضخة ويمتد الحريق على ساحة المحطة.",
     ],
     category: "GASOLINE_FIRE",
     fireClass: "B",
@@ -465,8 +544,8 @@ const SCENARIOS: ScenarioSpec[] = [
     published: true,
     flow: {
       intro: [
-        "The fuel store smells strongly of petrol. A plastic jerrycan has tipped over beside a running generator and a thin pool is spreading towards a floor drain. The generator is still running. When you reach for the door handle, the vapour flashes and a low blue flame runs across the spill.",
-        "مخزن الوقود تفوح منه رائحة بنزين قوية. عبوة بلاستيكية انقلبت بجانب مولد يعمل وبركة رقيقة تنتشر نحو مصرف أرضي. المولد ما زال يعمل. عندما تمد يدك إلى مقبض الباب يشتعل البخار ويمتد لهب أزرق منخفض على الانسكاب.",
+        "At pump 3, a split delivery hose spills petrol beside a customer vehicle. Vapour flashes at the dispenser base and a low flame runs across the growing pool. Two customers remain at the next pump; a remote emergency stop is beside the safe exit.",
+        "عند المضخة 3، يسكب خرطوم تالف البنزين بجانب مركبة أحد العملاء. يشتعل البخار عند قاعدة المضخة ويمتد لهب منخفض فوق البركة المتزايدة. لا يزال عميلان عند المضخة المجاورة؛ وزر الإيقاف الطارئ عن بُعد قرب المخرج الآمن.",
       ],
       hazard: {
         en: "Which hazard makes this fire different from a paper fire?",
@@ -476,73 +555,90 @@ const SCENARIOS: ScenarioSpec[] = [
           "بخار البنزين أثقل من الهواء ويمكن أن يعود باللهب أو ينفجر بعيداً عن اللهب المرئي.",
         ],
         wrong: [
-          ["The generator is noisy, so communication will be difficult.", "المولد صاخب، لذا سيكون التواصل صعباً."],
-          ["The floor drain may be blocked by debris.", "قد يكون المصرف الأرضي مسدوداً بالمخلفات."],
+          ["The station canopy may block the sun.", "قد تحجب مظلة المحطة الشمس."],
+          ["The vehicle may need refuelling later.", "قد تحتاج المركبة إلى الوقود لاحقاً."],
         ],
       },
       action1: {
         en: "What is your first action?",
         ar: "ما إجراؤك الأول؟",
         correct: [
-          "Evacuate upwind, raise the alarm and call the fire service; keep ignition sources and people away.",
-          "أخلِ باتجاه الريح، أطلق الإنذار واتصل بالإطفاء؛ أبعد مصادر الاشتعال والأشخاص.",
+          "Raise the manual alarm from the safe exit, operate the remote pump emergency stop only if safely reachable, evacuate upwind and call the fire service.",
+          "أطلق الإنذار اليدوي من المخرج الآمن، واضغط إيقاف المضخة عن بُعد فقط إن أمكن بأمان، وأخلِ عكس اتجاه الريح واتصل بالإطفاء.",
         ],
         acceptable: [
-          "Shout to clear the store, then operate the emergency stop on the generator from outside the vapour area.",
-          "اصرخ لإخلاء المخزن، ثم اضغط زر الإيقاف الطارئ للمولد من خارج منطقة البخار.",
+          "Warn customers to withdraw upwind and call the station control room to isolate the fuel supply remotely.",
+          "حذّر العملاء لينسحبوا عكس اتجاه الريح واتصل بغرفة التحكم لعزل الوقود عن بُعد.",
         ],
         unsafe: [
           "Throw water on the spill to dilute the petrol and wash it into the drain.",
           "ألقِ الماء على الانسكاب لتخفيف البنزين ودفعه إلى المصرف.",
         ],
         safeNote: [
-          "You move upwind, the alarm is raised and the store is cleared. The vapour cloud is given time to disperse and nobody creates a spark.",
-          "تحركت عكس اتجاه الريح، وأُطلق الإنذار، وأُخلي المخزن. أُتيح الوقت لسحابة البخار لتتشتت ولم يُحدث أحد شرراً.",
+          "The manual alarm sounds, the remote stop shuts the dispenser and customers withdraw upwind. The forecourt is cleared; nobody approaches the pump or creates an ignition source.",
+          "يعمل الإنذار اليدوي ويتوقف تدفق الوقود بالإيقاف عن بُعد وينسحب العملاء عكس اتجاه الريح. أُخليت الساحة ولم يقترب أحد من المضخة أو يُحدث مصدر اشتعال.",
         ],
         riskNote: [
-          "Water spreads the burning petrol instead of cooling it. The flaming layer reaches the drain, vapour explodes through the pipework and the fire enters the next room.",
-          "الماء ينشر البنزين المشتعل بدلاً من تبريده. تصل الطبقة المشتعلة إلى المصرف، وينفجر البخار عبر الأنابيب، ويدخل الحريق الغرفة المجاورة.",
+          "Water pushes burning petrol beneath the parked vehicle and toward the next dispenser. Vapour flashes back under the canopy, trapping customers between the fire and the exit.",
+          "يدفع الماء البنزين المشتعل تحت المركبة المتوقفة ونحو المضخة المجاورة. يعود البخار للاشتعال تحت المظلة ويحاصر العملاء بين الحريق والمخرج.",
+        ],
+      },
+      extinguisher: {
+        en: "A small fuel spill fire is at the pump (Class B). If trained and it is safe, which extinguisher type is suitable?",
+        ar: "حريق وقود صغير عند المضخة (فئة B). إذا كان الشخص مدرباً والظرف آمناً، ما نوع الطفاية المناسبة؟",
+        correct: [
+          "Dry chemical powder (ABC/BC) or foam suitable for flammable liquid fires, only for a small incipient fire.",
+          "مسحوق كيميائي جاف (ABC/BC) أو رغوة مناسبة لحرائق السوائل المشتعلة، فقط لحريق صغير في بدايته.",
+        ],
+        wrong: [
+          ["Water jet extinguisher.", "طفاية ماء بدفق مباشر."],
+          ["Class K wet chemical extinguisher.", "طفاية كيميائية رطبة فئة K."],
+          ["No extinguisher type matters; use anything available at close range.", "النوع لا يهم؛ استخدم أي شيء متاح من مسافة قريبة."],
+        ],
+        note: [
+          "Flammable liquid (Class B) fires need ABC/BC dry chemical or foam. Never use water jet on fuel; and only attempt if small, isolated, and you have a safe exit.",
+          "حرائق السوائل المشتعلة (فئة B) تحتاج مسحوقاً جافاً ABC/BC أو رغوة. لا تستخدم ماءً بدفق مباشر على الوقود، ولا تحاول الإخماد إلا إذا كان الحريق صغيراً ومعزولاً ويوجد مخرج آمن.",
         ],
       },
       action2: {
-        en: "The fire is a pool about two metres across. A foam extinguisher is available. What do you do?",
-        ar: "الحريق بركة بعرض مترين تقريباً، وتتوفر طفاية رغوة. ماذا تفعل؟",
+        en: "The petrol pool is now two metres wide below the dispenser. What is your role?",
+        ar: "أصبحت بركة البنزين بعرض مترين أسفل المضخة. ما دورك؟",
         correct: [
-          "Leave it to the fire service. Only a trained responder with a foam extinguisher and a clear escape route may attempt a very small, freshly started fire.",
-          "اتركه لفرقة الإطفاء. فقط المستجيب المدرب مع طفاية رغوة وطريق هروب واضح قد يحاول إخماد حريق صغير جداً في بدايته.",
+          "Keep everyone out, confirm remote fuel isolation and let the fire service handle this pool fire with suitable foam. Trainees do not approach with extinguishers.",
+          "أبعد الجميع وتأكد من عزل الوقود عن بُعد واترك لفرقة الإطفاء التعامل مع البركة برغوة مناسبة. لا يقترب المتدربون بالطفايات.",
         ],
         acceptable: [
-          "Cool the nearby cylinders with water spray from a protected position, without entering the vapour area.",
-          "برّد الأسطوانات المجاورة برشّ ماء من موقع محمي، دون دخول منطقة البخار.",
+          "Warn arriving vehicles away, extend the cordon and wait for fire crews without entering the forecourt.",
+          "امنع المركبات القادمة من الاقتراب، ووسّع نطاق العزل، وانتظر فرق الإطفاء دون دخول الساحة.",
         ],
         critical: [
-          "Kick the jerrycan away from the fire and carry it outside.",
-          "اركل العبوة بعيداً عن الحريق واحملها إلى الخارج.",
+          "Drive the customer vehicle through the flames to clear the pump.",
+          "قد مركبة العميل عبر اللهب لإبعادها عن المضخة.",
         ],
         safeEnd: [
-          "The area is cordoned, ignition sources are controlled and the fire service extinguishes the pool with foam. No one is hurt.",
-          "أُغلقت المنطقة، وسيطرنا على مصادر الاشتعال، وأطفأت الفرقة البركة بالرغوة. لم يُصب أحد.",
+          "The forecourt remains cordoned. Fire crews extinguish the spill with foam after fuel isolation, inspect dispensers and reopen only when vapours are safe.",
+          "بقيت ساحة المحطة معزولة. أطفأت الفرق الانسكاب بالرغوة بعد عزل الوقود وفحصت المضخات ولم تفتح الموقع إلا بعد زوال الأبخرة الخطرة.",
         ],
         riskEnd: [
-          "The jerrycan is hot, pressurised and still full. Moving it spills more fuel, the vapour ignites and burning petrol splashes onto you. Never move a container near a fire.",
-          "العبوة ساخنة ومضغوطة وما زالت ممتلئة. تحريكها يسكب مزيداً من الوقود، فيشتعل البخار ويتطاير البنزين المشتعل عليك. لا تحرّك عبوة قرب حريق أبداً.",
+          "The vehicle crosses the burning pool. Petrol splashes under the canopy, flames reach the dispenser and the route out is cut off. Never drive through a fuel fire.",
+          "تعبر المركبة البركة المشتعلة. يتناثر البنزين تحت المظلة ويصل اللهب إلى المضخة وينقطع طريق الخروج. لا تقد مركبة عبر حريق وقود أبداً.",
         ],
       },
       finalCheck: {
         en: "Which sequence is correct for a petrol fire?",
         ar: "أي تسلسل صحيح لحريق بنزين؟",
         correct: [
-          "Evacuate upwind → raise the alarm → remove ignition sources → call the fire service → use foam only if trained and the fire is small.",
-          "أخلِ عكس اتجاه الريح ← أطلق الإنذار ← أزل مصادر الاشتعال ← اتصل بالإطفاء ← استخدم الرغوة فقط إذا كنت مدرباً والحريق صغير.",
+          "Raise the manual alarm → use the remote fuel stop if safe → evacuate upwind and block entry → call the fire service → leave foam attack to trained fire crews.",
+          "أطلق الإنذار اليدوي ← استخدم إيقاف الوقود عن بُعد إن كان آمناً ← أخلِ عكس الريح وامنع الدخول ← اتصل بالإطفاء ← اترك استخدام الرغوة لفرق مختصة.",
         ],
         wrong: [
-          ["Water the spill → then evacuate → then call for help.", "ألقِ الماء على الانسكاب ← ثم أخلِ ← ثم اطلب المساعدة."],
-          ["Move the container → then raise the alarm → then evacuate.", "حرّك العبوة ← ثم أطلق الإنذار ← ثم أخلِ."],
+          ["Drive through the spill to move the vehicle → then isolate the pumps.", "اعبر الانسكاب بالمركبة لإبعادها ← ثم اعزل المضخات."],
+          ["Use a water jet at the dispenser → then send customers to the exit.", "استخدم نفاثة ماء على المضخة ← ثم وجّه العملاء إلى المخرج."],
         ],
       },
       debrief: [
-        "Petrol fires are vapour fires. The visible flame is only part of the hazard: vapour travels, finds an ignition source and flashes back. Water spreads flammable liquids. Foam is the correct medium for trained responders, and only on a small fire with an escape route. Everyone else evacuates upwind and calls for help.",
-        "حرائق البنزين هي حرائق بخار. اللهب المرئي جزء فقط من الخطر: البخار ينتقل ويجد مصدر اشتعال ويعود باللهب. الماء ينشر السوائل القابلة للاشتعال. الرغوة هي الوسيط الصحيح للمستجيبين المدربين، وفقط على حريق صغير مع طريق هروب. أما الآخرون فيخلون عكس اتجاه الريح ويطلبون المساعدة.",
+        "Petrol vapour can travel and flash back beneath the station canopy. Raise the manual alarm, stop fuel remotely only if safe, evacuate upwind and keep all vehicles out. A two-metre dispenser fire is for fire crews, who use suitable foam under the site emergency plan; do not use water.",
+        "قد ينتقل بخار البنزين ويشتعل مجدداً تحت مظلة المحطة. أطلق الإنذار اليدوي وأوقف الوقود عن بُعد إن كان آمناً وأخلِ عكس الريح وامنع المركبات. حريق مضخة بعرض مترين من اختصاص فرق الإطفاء التي تستخدم رغوة مناسبة وفق خطة الموقع؛ لا تستخدم الماء.",
       ],
     },
   },
@@ -600,12 +696,29 @@ const SCENARIOS: ScenarioSpec[] = [
           "يصل الماء إلى الزيت الساخن. ينفجر البخار عبر الزيت، وتصل كرة اللهب إلى السقف، ويتطاير الزيت المشتعل في المطبخ. يُصاب زميلك بحروق.",
         ],
       },
-      action2: {
-        en: "A wet-chemical extinguisher and a fire blanket are beside the door. What is correct?",
-        ar: "طفاية كيميائية رطبة وبطانية حريق بجانب الباب. ما الصحيح؟",
+      extinguisher: {
+        en: "After the hood suppression system is activated and power is isolated, which extinguisher is appropriate for hot cooking oil (Class K)?",
+        ar: "بعد تفعيل نظام الإخماد الثابت وعزل الطاقة، ما الطفاية المناسبة لزيت طهي حار (فئة K)؟",
         correct: [
-          "If trained, turn off the heat and apply the wet-chemical extinguisher or fire blanket from the side; never use water.",
-          "إذا كنت مدرباً، أطفئ الحرارة واستخدم الطفاية الكيميائية أو بطانية الحريق من الجانب؛ لا تستخدم الماء أبداً.",
+          "Class K wet chemical extinguisher, used by trained staff only after suppression/isolation.",
+          "طفاية كيميائية رطبة فئة K، يستخدمها شخص مدرّب فقط بعد تفعيل الإخماد/العزل.",
+        ],
+        wrong: [
+          ["Water extinguisher to cool the burning oil.", "طفاية ماء لتبريد الزيت المشتعل."],
+          ["CO2 only, aimed into the oil from close range.", "CO2 فقط، مع توجيهها داخل الزيت من مسافة قريبة."],
+          ["Foam/water jet to blanket the fryer.", "رغوة/دفق ماء لتغطية المقلاة."],
+        ],
+        note: [
+          "Class K wet chemical cools and saponifies hot cooking oil. Water on hot oil causes violent fire spread.",
+          "طفاية K الكيميائية الرطبة تبرد الزيت وتحوّله إلى طبقة صابونية. الماء على زيت حار يسبب انتشاراً عنيفاً للحريق.",
+        ],
+      },
+      action2: {
+        en: "The fixed hood suppression has discharged and power is isolated. A Class K wet-chemical extinguisher is by the exit. What is correct?",
+        ar: "عمل نظام الإخماد الثابت في الشفاط وفُصلت الطاقة. توجد طفاية كيميائية رطبة فئة K عند المخرج. ما الصحيح؟",
+        correct: [
+          "If trained, the fire is still small and the exit is clear, use the Class K extinguisher as labelled after the fixed system has activated; otherwise withdraw and call the fire service.",
+          "إذا كنت مدرباً والحريق ما زال صغيراً والمخرج واضحاً، فاستخدم طفاية K حسب ملصقها بعد عمل النظام الثابت؛ وإلا فانسحب واتصل بالإطفاء.",
         ],
         acceptable: [
           "Leave the kitchen, close the door and wait for the fire service.",
@@ -616,8 +729,8 @@ const SCENARIOS: ScenarioSpec[] = [
           "احمل المقلاة المشتعلة إلى الخارج عبر الكافتيريا المزدحمة.",
         ],
         safeEnd: [
-          "The heat is off, the blanket smothers the oil and the kitchen is ventilated. The fryer is tagged out until it is serviced.",
-          "أُطفئت الحرارة، وخنقت البطانية الزيت، وجُهّز المطبخ للتهوية. عُزلت القلاية حتى صيانتها.",
+          "The hood system has contained the fire, the appliance is isolated and the fire service checks the kitchen before the fryer is tagged out for service.",
+          "احتوى نظام الشفاط الحريق، وعُزل الجهاز، وتفحص فرقة الإطفاء المطبخ قبل وضع بطاقة على القلاية وإخراجها من الخدمة للصيانة.",
         ],
         riskEnd: [
           "The pan is unstable, oil spills over the rim and the fire spreads across the floor. Moving burning oil is one of the most common causes of serious kitchen burns.",
@@ -628,8 +741,8 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "Correct order for a cooking-oil fire?",
         ar: "الترتيب الصحيح لحريق زيت الطهي؟",
         correct: [
-          "Stop the water → raise the alarm → clear the kitchen → turn off the heat if safe → smother with a blanket or wet-chemical extinguisher if trained.",
-          "أوقف الماء ← أطلق الإنذار ← أخلِ المطبخ ← أطفئ الحرارة إذا كان آمناً ← أخنق بالبطانية أو الطفاية الكيميائية إذا كنت مدرباً.",
+          "Stop water → raise the alarm and clear the kitchen → activate fixed hood suppression if safe → isolate heat → use Class K only after fixed suppression and only if trained.",
+          "أوقف الماء ← أطلق الإنذار وأخلِ المطبخ ← فعّل نظام الشفاط الثابت إن كان آمناً ← افصل الحرارة ← استخدم طفاية K بعد النظام الثابت وبواسطة مدرّب فقط.",
         ],
         wrong: [
           ["Throw water → then cover the pan → then call the fire service.", "ألقِ الماء ← ثم غطِّ المقلاة ← ثم اتصل بالإطفاء."],
@@ -637,8 +750,8 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       debrief: [
-        "Cooking-oil fires are Class K. Water is the single most dangerous response. The correct medium is a wet-chemical extinguisher or a fire blanket, applied from the side with the heat off. If you are not trained, clear the room and call the fire service.",
-        "حرائق زيت الطهي من الفئة K. الماء هو أخطر استجابة على الإطلاق. الوسيط الصحيح هو طفاية كيميائية رطبة أو بطانية حريق، تُستخدم من الجانب مع إطفاء الحرارة. إذا لم تكن مدرباً، أخلِ الغرفة واتصل بالإطفاء.",
+        "Cooking-oil fires are Class K. Stop water, raise the alarm, clear the kitchen, activate the fixed hood system and isolate heat if safe. Use the Class K wet-chemical extinguisher only after fixed suppression has activated, only if trained, and according to its label. Otherwise withdraw and call the fire service.",
+        "حرائق زيت الطهي من الفئة K. أوقف الماء وأطلق الإنذار وأخلِ المطبخ وفعّل نظام الشفاط الثابت وافصل الحرارة إن كان ذلك آمناً. لا تستخدم طفاية K الكيميائية الرطبة إلا بعد عمل النظام الثابت، وبواسطة مدرّب ووفق ملصق الطفاية. وإلا فانسحب واتصل بالإطفاء.",
       ],
     },
   },
@@ -694,6 +807,23 @@ const SCENARIOS: ScenarioSpec[] = [
         riskNote: [
           "The forklift enters the smoke, the driver loses the aisle line and strikes the racking. Now there is a fire, a blocked exit and a machine in the middle of it.",
           "تدخل الرافعة الشوكية إلى الدخان، فيفقد السائق خط الممر ويرتطم بالأرفف. أصبح لدينا حريق ومخرج مسدود وآلة في المنتصف.",
+        ],
+      },
+      extinguisher: {
+        en: "The fire involves paper/wood packaging (Class A) and is still small. Which extinguisher is suitable?",
+        ar: "الحريق يشمل ورق/خشب (فئة A) وما زال صغيراً. أي طفاية مناسبة؟",
+        correct: [
+          "Water or approved ABC dry powder extinguisher for a small Class A fire, used by trained staff only with a clear exit.",
+          "طفاية ماء أو مسحوق جاف ABC معتمد لحريق فئة A صغير، بواسطة شخص مدرّب فقط مع وجود مخرج واضح خلفه.",
+        ],
+        wrong: [
+          ["CO2 is the best choice for deep-seated paper/wood fire.", "CO2 هو الخيار الأفضل لحريق ورق/خشب متعمق."],
+          ["Wet chemical (Class K) extinguisher.", "طفاية كيميائية رطبة (فئة K)."],
+          ["Any extinguisher is fine; type does not matter.", "أي طفاية مناسبة؛ النوع لا يهم."],
+        ],
+        note: [
+          "Class A (paper/wood) is controlled with water cooling or approved ABC powder when small and contained. The user must be trained and keep an exit behind them.",
+          "حرائق الفئة A (ورق/خشب) تُكافح بالماء للتبريد أو مسحوق ABC المعتمد عندما تكون صغيرة ومحصورة. يجب أن يكون المستخدم مدرباً ويحافظ على مخرج خلفه.",
         ],
       },
       action2: {
@@ -792,6 +922,23 @@ const SCENARIOS: ScenarioSpec[] = [
           "يصل الماء إلى اللوحة المكهربة. ينتقل التيار عبر النفاثة، وتقوس اللوحة، ويتعرض الفني الحامل للطفاية لصعقة كهربائية.",
         ],
       },
+      extinguisher: {
+        en: "The panel is still energized. Which extinguisher/response is correct for the trainee?",
+        ar: "اللوحة ما زالت مكهربة. ما الطفاية/الاستجابة الصحيحة للمتدرب؟",
+        correct: [
+          "Do not use water. Keep clear and let authorized personnel isolate power; only a suitable non-conductive extinguisher (e.g. CO2/clean agent) is used after isolation by trained responders.",
+          "لا تستخدم الماء. ابتعد ودع المختص المخول يعزل التيار؛ ولا تُستخدم إلا طفاية غير موصلة مناسبة (مثل CO2/عامل نظيف) بعد العزل وبواسطة مستجيبين مدربين.",
+        ],
+        wrong: [
+          ["Water extinguisher on the energized panel.", "طفاية ماء على اللوحة المكهربة."],
+          ["Foam extinguisher directly into the live panel.", "طفاية رغوة مباشرة داخل اللوحة الحية."],
+          ["Any extinguisher is fine as long as you stand close.", "أي طفاية مناسبة ما دمت قريباً."],
+        ],
+        note: [
+          "Energized electrical fires require isolation first. Water/foam conduct electricity; non-conductive agents (CO2/clean agent) are for trained responders after isolation.",
+          "حرائق الكهرباء المكهربة تتطلب العزل أولاً. الماء/الرغوة موصلان للكهرباء؛ والعوامل غير الموصلة (CO2/عامل نظيف) للمستجيبين المدربين بعد العزل.",
+        ],
+      },
       action2: {
         en: "The board is isolated and the fire is small. A CO2 extinguisher is nearby. What is correct?",
         ar: "اللوحة مفصولة والحريق صغير. طفاية CO2 قريبة. ما الصحيح؟",
@@ -888,6 +1035,23 @@ const SCENARIOS: ScenarioSpec[] = [
           "الصمام ساخن وتحت الضغط. يرشّ الزيت على ذراعك ويشتعل، ويتبع الحريق الرذاذ نحو المشغلين.",
         ],
       },
+      extinguisher: {
+        en: "A small hydraulic oil fire has started (flammable liquid, Class B). Which extinguisher is suitable if trained and it is safe?",
+        ar: "بدأ حريق زيت هيدروليكي صغير (سائل مشتعل فئة B). ما الطفاية المناسبة إذا كنت مدرباً وكان الوضع آمناً؟",
+        correct: [
+          "ABC/BC dry chemical or foam extinguisher suitable for Class B flammable liquid fires, only if the source is being isolated and exit is clear.",
+          "طفاية مسحوق جاف ABC/BC أو رغوة مناسبة لحرائق السوائل المشتعلة فئة B، فقط إذا كان يتم عزل المصدر والمخرج واضحاً.",
+        ],
+        wrong: [
+          ["Water jet extinguisher on burning oil.", "طفاية ماء بدفق مباشر على الزيت المشتعل."],
+          ["Class K wet chemical (for cooking oil only) as the best choice here.", "طفاية كيميائية رطبة فئة K (لزيت الطهي فقط) كأفضل خيار هنا."],
+          ["Use any extinguisher while standing in the oil leak.", "استخدم أي طفاية وأنت تقف داخل تسرب الزيت."],
+        ],
+        note: [
+          "Hydraulic oil is a Class B flammable liquid: use ABC/BC dry chemical or foam. Isolate the source first; do not use water jet and do not stand in the spill.",
+          "زيت الهيدروليك سائل مشتعل فئة B: استخدم مسحوق ABC/BC أو رغوة. اعزل المصدر أولاً؛ لا تستخدم ماءً بدفق مباشر ولا تقف داخل التسرب.",
+        ],
+      },
       action2: {
         en: "The line is stopped but the hydraulic unit is still hot. A dry-powder extinguisher is available. What is correct?",
         ar: "الخط متوقف لكن الوحدة الهيدروليكية ما زالت ساخنة. طفاية بودرة جافة متوفرة. ما الصحيح؟",
@@ -938,7 +1102,7 @@ const ROOMS: Array<{ code: string; name: string; nameAr: string; description: st
   {
     code: "TRANSFORMER_YARD",
     name: "Electrical Transformer Yard",
-    nameAr: "غرفة المحولات الكهربائية",
+    nameAr: "ساحة المحولات الكهربائية",
     description: "Oil-filled transformer, live compound and cable trench.",
     descriptionAr: "محول زيتي ومنطقة مكهربة وخندق كابلات.",
     scenario: "ELECTRICAL_TRANSFORMER_FIRE",
@@ -963,16 +1127,16 @@ const ROOMS: Array<{ code: string; name: string; nameAr: string; description: st
     code: "GAS_STATION",
     name: "Gas Station Fire Room",
     nameAr: "محطة البنزين",
-    description: "Fuel leak, ignition and escalation risks.",
-    descriptionAr: "تسرب الوقود والاشتعال ومخاطر الانتشار.",
+    description: "Fuel dispenser, leaking hose, vapour ignition and remote emergency isolation.",
+    descriptionAr: "مضخات الوقود وتسرب الخرطوم واشتغال الأبخرة والعزل الطارئ عن بُعد.",
     scenario: "GASOLINE_FIRE",
   },
   {
     code: "BUILDING",
-    name: "Building Fire Room",
-    nameAr: "غرفة المبنى",
-    description: "Office and corridor smoke, room fire and exits.",
-    descriptionAr: "دخان الممرات وحريق الغرفة ومخارج الطوارئ.",
+    name: "Wooden Archive Room",
+    nameAr: "غرفة الأرشيف الخشبية",
+    description: "Paper and wood fire, smoke movement, and clear exit routes.",
+    descriptionAr: "حريق الورق والخشب وحركة الدخان ومسارات الخروج الآمنة.",
     scenario: "WOODEN_ROOM_FIRE",
   },
   {
@@ -994,14 +1158,15 @@ const ROOMS: Array<{ code: string; name: string; nameAr: string; description: st
 ];
 
 
-// ── Realism media (licensed stock, composed with ffmpeg) ───────────────────
-// Every clip is built from CC0 / free-licence sources; see public/media/SOURCES.md
-// The alarm loop is the same for all rooms. Fire and "safe" clips give each
-// stage a changing, believable scene that reacts to the trainee's decision.
+// ── Scenario-specific incident media ──────────────────────────────────────
+// Generated phase clips and licensed alarm sources are documented in SOURCES.md.
+// Each room has its own generated incident clips for observation, escalation,
+// and control. Alarm audio stays separate so the trainee triggers it manually.
 
 interface RealismMedia {
-  fire: string;
-  safe: string;
+  observe: string;
+  escalate: string;
+  controlled: string;
   audio: string;
   credit: string;
   license: string;
@@ -1010,56 +1175,63 @@ interface RealismMedia {
 
 const REALISM: Record<string, RealismMedia> = {
   ELECTRICAL_TRANSFORMER_FIRE: {
-    fire: '/media/rooms/transformer/transformer-fire.mp4',
-    safe: '/media/rooms/transformer/transformer-safe.mp4',
+    observe: '/media/incident-scenes/transformer-observe.mp4',
+    escalate: '/media/incident-scenes/transformer-escalate.mp4',
+    controlled: '/media/incident-scenes/transformer-controlled.mp4',
     audio: '/media/audio/alarm.mp3',
     credit: 'Wikimedia Commons (CC0) + Mixkit Free (flames/smoke/alarm)',
     license: 'CC0 / Mixkit Free Licence',
     sourceUrl: 'https://commons.wikimedia.org / https://mixkit.co/free-stock-video/',
   },
   WOODEN_ROOM_FIRE: {
-    fire: '/media/rooms/building/building-fire.mp4',
-    safe: '/media/rooms/building/building-safe.mp4',
+    observe: '/media/incident-scenes/wooden-room-observe.mp4',
+    escalate: '/media/incident-scenes/wooden-room-escalate.mp4',
+    controlled: '/media/incident-scenes/wooden-room-controlled.mp4',
     audio: '/media/audio/alarm.mp3',
     credit: 'Mixkit Free (smoke, flames, alarm)',
     license: 'Mixkit Free Licence',
     sourceUrl: 'https://mixkit.co/free-stock-video/',
   },
   GASOLINE_FIRE: {
-    fire: '/media/rooms/gas-station/gas-station-fire.mp4',
-    safe: '/media/rooms/building/building-safe.mp4',
+    observe: '/media/incident-scenes/gas-station-observe.mp4',
+    escalate: '/media/incident-scenes/gas-station-escalate.mp4',
+    controlled: '/media/incident-scenes/gas-station-controlled.mp4',
     audio: '/media/audio/alarm.mp3',
     credit: 'Mixkit Free (industrial, flames, smoke, alarm)',
     license: 'Mixkit Free Licence',
     sourceUrl: 'https://mixkit.co/free-stock-video/',
   },
   KITCHEN_OIL_FIRE: {
-    fire: '/media/rooms/kitchen/kitchen-fire.mp4',
-    safe: '/media/rooms/building/building-safe.mp4',
+    observe: '/media/incident-scenes/kitchen-observe.mp4',
+    escalate: '/media/incident-scenes/kitchen-escalate.mp4',
+    controlled: '/media/incident-scenes/kitchen-controlled.mp4',
     audio: '/media/audio/alarm.mp3',
     credit: 'Mixkit Free (flames, white smoke, alarm)',
     license: 'Mixkit Free Licence',
     sourceUrl: 'https://mixkit.co/free-stock-video/',
   },
   WAREHOUSE_FIRE: {
-    fire: '/media/rooms/warehouse/warehouse-fire.mp4',
-    safe: '/media/rooms/building/building-safe.mp4',
+    observe: '/media/incident-scenes/warehouse-observe.mp4',
+    escalate: '/media/incident-scenes/warehouse-escalate.mp4',
+    controlled: '/media/incident-scenes/warehouse-controlled.mp4',
     audio: '/media/audio/alarm.mp3',
     credit: 'Mixkit Free (black smoke, flames, alarm)',
     license: 'Mixkit Free Licence',
     sourceUrl: 'https://mixkit.co/free-stock-video/',
   },
   ELECTRICAL_PANEL_FIRE: {
-    fire: '/media/rooms/electrical-panel/electrical-panel-fire.mp4',
-    safe: '/media/rooms/building/building-safe.mp4',
+    observe: '/media/incident-scenes/electrical-panel-observe.mp4',
+    escalate: '/media/incident-scenes/electrical-panel-escalate.mp4',
+    controlled: '/media/incident-scenes/electrical-panel-controlled.mp4',
     audio: '/media/audio/alarm.mp3',
     credit: 'Mixkit Free (flames close-up, white smoke, alarm)',
     license: 'Mixkit Free Licence',
     sourceUrl: 'https://mixkit.co/free-stock-video/',
   },
   INDUSTRIAL_EQUIPMENT_FIRE: {
-    fire: '/media/rooms/industrial/industrial-fire.mp4',
-    safe: '/media/rooms/building/building-safe.mp4',
+    observe: '/media/incident-scenes/industrial-observe.mp4',
+    escalate: '/media/incident-scenes/industrial-escalate.mp4',
+    controlled: '/media/incident-scenes/industrial-controlled.mp4',
     audio: '/media/audio/alarm.mp3',
     credit: 'Mixkit Free (industrial, flames, smoke, alarm)',
     license: 'Mixkit Free Licence',
@@ -1099,46 +1271,71 @@ async function ensureMedia(
 // attempts. Frozen attempt snapshots are never rewritten — only the live
 // scenario definition gets its media, so past results stay untouched.
 async function seedRealismMedia(adminId: string) {
+  const isSeedManagedUrl = (url: string | null | undefined) =>
+    !url || url.startsWith('/media/incident-scenes/') || url.startsWith('/media/rooms/') || url === '/media/audio/alarm.mp3';
+
   for (const spec of SCENARIOS) {
     const media = REALISM[spec.code];
     if (!media) continue;
     const scenario = await db.fireScenario.findUnique({ where: { code: spec.code } });
     if (!scenario) continue;
 
-    const fireId = await ensureMedia(scenario.id, adminId, media.fire, 'VIDEO', 'Real fire footage', 'لقطة حريق واقعية', media);
-    const safeId = await ensureMedia(scenario.id, adminId, media.safe, 'VIDEO', 'Secured scene', 'مشهد بعد التأمين', media);
+    const generated: RealismMedia = {
+      ...media,
+      credit: 'AI-generated scene with Segmind SSD-1B; rendered camera motion',
+      license: 'AI-generated; model weights Segmind SSD-1B are Apache-2.0',
+      sourceUrl: 'https://huggingface.co/segmind/SSD-1B',
+    };
+    const observeId = await ensureMedia(scenario.id, adminId, media.observe, 'VIDEO', 'Equipment ignition scene', 'بداية الحريق من المعدة', generated);
+    const escalateId = await ensureMedia(scenario.id, adminId, media.escalate, 'VIDEO', 'Incident escalation scene', 'تفاقم الحادثة داخل الموقع', generated);
+    const controlledId = await ensureMedia(scenario.id, adminId, media.controlled, 'VIDEO', 'Controlled incident scene', 'الموقع بعد السيطرة على الحريق', generated);
     const audioId = await ensureMedia(scenario.id, adminId, media.audio, 'AUDIO', 'Fire alarm', 'إنذار الحريق', media);
 
     await db.fireScenario.update({
       where: { id: scenario.id },
-      data: { sceneVideoUrl: media.fire },
+      data: {
+        sceneVideoUrl: isSeedManagedUrl(scenario.sceneVideoUrl) ? media.observe : scenario.sceneVideoUrl,
+      },
     });
 
-    const stages = await db.scenarioStage.findMany({ where: { scenarioId: scenario.id } });
+    const stages = await db.scenarioStage.findMany({
+      where: { scenarioId: scenario.id },
+      include: { media: true, audio: true },
+    });
     for (const stage of stages) {
-      const safeStage = ['SAFE_PATH', 'SAFE_END', 'DEBRIEF'].includes(stage.key);
+      const stageMediaId = ['SAFE_END', 'DEBRIEF'].includes(stage.key)
+        ? controlledId
+        : ['RISK_PATH', 'RISK_END'].includes(stage.key)
+          ? escalateId
+          : observeId;
       await db.scenarioStage.update({
         where: { id: stage.id },
         data: {
-          mediaId: safeStage ? safeId : fireId,
-          audioMediaId: safeStage ? null : audioId,
+          mediaId: isSeedManagedUrl(stage.media?.url) ? stageMediaId : stage.mediaId,
+          audioMediaId: isSeedManagedUrl(stage.audio?.url)
+            ? ['SAFE_END', 'DEBRIEF'].includes(stage.key) ? null : audioId
+            : stage.audioMediaId,
         },
       });
 
       const answers = await db.scenarioAnswer.findMany({
         where: { question: { stageId: stage.id } },
+        include: { outcomeMedia: true },
       });
       for (const answer of answers) {
         const risk = answer.nextStageKey === 'RISK_PATH' || answer.nextStageKey === 'RISK_END';
         const safe = answer.nextStageKey === 'SAFE_PATH' || answer.nextStageKey === 'SAFE_END';
-        if (risk) {
-          await db.scenarioAnswer.update({ where: { id: answer.id }, data: { outcomeMediaId: fireId } });
-        } else if (safe) {
-          await db.scenarioAnswer.update({ where: { id: answer.id }, data: { outcomeMediaId: safeId } });
+        if (risk && isSeedManagedUrl(answer.outcomeMedia?.url)) {
+          await db.scenarioAnswer.update({ where: { id: answer.id }, data: { outcomeMediaId: escalateId } });
+        } else if (safe && isSeedManagedUrl(answer.outcomeMedia?.url)) {
+          await db.scenarioAnswer.update({
+            where: { id: answer.id },
+            data: { outcomeMediaId: answer.nextStageKey === 'SAFE_END' ? controlledId : observeId },
+          });
         }
       }
     }
-    console.log(`  media ${spec.code}: fire + safe + alarm attached`);
+    console.log(`  media ${spec.code}: observe + escalate + controlled scenes + alarm attached`);
   }
 }
 
@@ -1167,6 +1364,152 @@ const metaData = (spec: ScenarioSpec, roomId: string | null): Prisma.FireScenari
   scene: spec.scene,
 });
 
+/** Refresh built-in v1 scenario copy in place; active attempts use frozen snapshots. */
+async function syncBuiltInScenarioStages(scenarioId: string, spec: ScenarioSpec) {
+  const existingStages = await db.scenarioStage.findMany({
+    where: { scenarioId },
+    include: { questions: { orderBy: { order: 'asc' }, include: { answers: { orderBy: { order: 'asc' } } } } },
+  });
+  const byKey = new Map(existingStages.map((stage) => [stage.key, stage]));
+
+  for (const [order, stage] of buildStages(spec.flow).entries()) {
+    const current = byKey.get(stage.key);
+    if (!current) {
+      // Add missing built-in stage (keeps existing attempts/snapshots untouched; new attempts use updated scenario).
+      const created = await db.scenarioStage.create({
+        data: {
+          scenarioId,
+          key: stage.key,
+          order,
+          title: stage.en,
+          titleAr: stage.ar,
+          narrative: stage.narrative,
+          narrativeAr: stage.narrativeAr,
+          isDecision: Boolean(stage.decision),
+          atmosphere: stage.atmosphere ?? 'NONE',
+          nextStageKey: stage.next ?? null,
+        },
+      });
+      if (stage.question) {
+        await db.scenarioQuestion.create({
+          data: {
+            stageId: created.id,
+            type: stage.question.type as never,
+            text: stage.question.en,
+            textAr: stage.question.ar,
+            points: stage.question.points,
+            order: 0,
+            answers: {
+              create: stage.question.answers.map((answer, answerOrder) => ({
+                text: answer.en,
+                textAr: answer.ar,
+                order: answerOrder,
+                isCorrect: Boolean(answer.correct),
+                scoreDelta: answer.score,
+                isCritical: Boolean(answer.critical),
+                nextStageKey: answer.next,
+                consequence: answer.consequence ?? null,
+                consequenceAr: answer.consequenceAr ?? null,
+                isUnsafe: Boolean(answer.unsafe),
+              })),
+            },
+          },
+        });
+      }
+      continue;
+    }
+    await db.scenarioStage.update({
+      where: { id: current.id },
+      data: {
+        order,
+        title: stage.en,
+        titleAr: stage.ar,
+        narrative: stage.narrative,
+        narrativeAr: stage.narrativeAr,
+        isDecision: Boolean(stage.decision),
+        atmosphere: stage.atmosphere ?? 'NONE',
+        nextStageKey: stage.next ?? null,
+      },
+    });
+
+    if (!stage.question) continue;
+    const question = current.questions[0];
+    if (!question) {
+      await db.scenarioQuestion.create({
+        data: {
+          stageId: current.id,
+          type: stage.question.type as never,
+          text: stage.question.en,
+          textAr: stage.question.ar,
+          points: stage.question.points,
+          order: 0,
+          answers: {
+            create: stage.question.answers.map((answer, answerOrder) => ({
+              text: answer.en,
+              textAr: answer.ar,
+              order: answerOrder,
+              isCorrect: Boolean(answer.correct),
+              scoreDelta: answer.score,
+              isCritical: Boolean(answer.critical),
+              nextStageKey: answer.next,
+              consequence: answer.consequence ?? null,
+              consequenceAr: answer.consequenceAr ?? null,
+              isUnsafe: Boolean(answer.unsafe),
+            })),
+          },
+        },
+      });
+      continue;
+    }
+    await db.scenarioQuestion.update({
+      where: { id: question.id },
+      data: {
+        type: stage.question.type as never,
+        text: stage.question.en,
+        textAr: stage.question.ar,
+        points: stage.question.points,
+        order: 0,
+      },
+    });
+    for (const [answerOrder, answer] of stage.question.answers.entries()) {
+      const currentAnswer = question.answers[answerOrder];
+      if (!currentAnswer) {
+        await db.scenarioAnswer.create({
+          data: {
+            questionId: question.id,
+            text: answer.en,
+            textAr: answer.ar,
+            order: answerOrder,
+            isCorrect: Boolean(answer.correct),
+            scoreDelta: answer.score,
+            isCritical: Boolean(answer.critical),
+            nextStageKey: answer.next,
+            consequence: answer.consequence ?? null,
+            consequenceAr: answer.consequenceAr ?? null,
+            isUnsafe: Boolean(answer.unsafe),
+          },
+        });
+        continue;
+      }
+      await db.scenarioAnswer.update({
+        where: { id: currentAnswer.id },
+        data: {
+          text: answer.en,
+          textAr: answer.ar,
+          order: answerOrder,
+          isCorrect: Boolean(answer.correct),
+          scoreDelta: answer.score,
+          isCritical: Boolean(answer.critical),
+          nextStageKey: answer.next,
+          consequence: answer.consequence ?? null,
+          consequenceAr: answer.consequenceAr ?? null,
+          isUnsafe: Boolean(answer.unsafe),
+        },
+      });
+    }
+  }
+}
+
 async function seedScenario(
   spec: ScenarioSpec,
   refNumber: string,
@@ -1189,8 +1532,12 @@ async function seedScenario(
         refNumber: existing.refNumber,
         status: existing.status,
         isActive: existing.isActive,
+        version: existing.version,
       },
     });
+    if (existing.version === 1 && spec.published) {
+      await syncBuiltInScenarioStages(existing.id, spec);
+    }
     console.log(`  ~ ${spec.code} kept (has attempts)`);
     return existing.id;
   }
@@ -1280,20 +1627,62 @@ async function reconcile(entityType: string, base: number) {
 async function main() {
   console.log("Seeding GCC LAB Fire Simulator …");
 
-  const passwordHash = await hashPassword("GCCLab@2026");
+  const demoPassword = process.env.DEMO_ACCOUNT_PASSWORD ?? (process.env.NODE_ENV === "production" ? "" : "GCCLab@2026");
+  if (demoPassword.length < 16) {
+    throw new Error("Set DEMO_ACCOUNT_PASSWORD to at least 16 characters before seeding demo accounts in production");
+  }
+  const defaultPasswordHash = await hashPassword(demoPassword);
+  const defaultAdminEmail = "admin@gcclab.com";
+  const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  let adminEmail = configuredAdminEmail || defaultAdminEmail;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+    throw new Error("ADMIN_EMAIL must be a valid email address");
+  }
 
-  const users: Array<{ email: string; fullName: string; role: "ADMIN" | "TRAINER" | "REVIEWER" }> = [
-    { email: "admin@gcclab.com", fullName: "ياسر الزهراني", role: "ADMIN" },
-    { email: "trainer@gcclab.com", fullName: "Mahmoud Darwish", role: "TRAINER" },
-    { email: "reviewer@gcclab.com", fullName: "Sara Al-Mutairi", role: "REVIEWER" },
+  let existingAdmin = await db.user.findUnique({ where: { email: adminEmail } });
+  if (!existingAdmin && !configuredAdminEmail) {
+    // Keep an admin email changed from the UI when the seed is run again.
+    existingAdmin = await db.user.findFirst({
+      where: { role: "ADMIN", fullName: "ياسر الزهراني" },
+      orderBy: { createdAt: "asc" },
+    });
+    if (existingAdmin) adminEmail = existingAdmin.email;
+  } else if (!existingAdmin && configuredAdminEmail && adminEmail !== defaultAdminEmail) {
+    // Migrate the original seeded administrator to the configured email in place.
+    const legacyAdmin = await db.user.findUnique({ where: { email: defaultAdminEmail } });
+    if (legacyAdmin?.role === "ADMIN" && legacyAdmin.fullName === "ياسر الزهراني") {
+      existingAdmin = await db.user.update({ where: { id: legacyAdmin.id }, data: { email: adminEmail } });
+    }
+  }
+  if (existingAdmin && existingAdmin.role !== "ADMIN") {
+    throw new Error("ADMIN_EMAIL is already assigned to a non-administrator account");
+  }
+
+  const adminPasswordOverride = process.env.ADMIN_ACCOUNT_PASSWORD;
+  if (adminPasswordOverride && adminPasswordOverride.length < 8) {
+    throw new Error("ADMIN_ACCOUNT_PASSWORD must be at least 8 characters");
+  }
+  const adminPasswordHash = adminPasswordOverride
+    ? await hashPassword(adminPasswordOverride)
+    : existingAdmin?.passwordHash ?? defaultPasswordHash;
+
+  const users: Array<{
+    email: string;
+    fullName: string;
+    role: "ADMIN" | "TRAINER" | "REVIEWER";
+    passwordHash: string;
+  }> = [
+    { email: adminEmail, fullName: "ياسر الزهراني", role: "ADMIN", passwordHash: adminPasswordHash },
+    { email: "trainer@gcclab.com", fullName: "Mahmoud Darwish", role: "TRAINER", passwordHash: defaultPasswordHash },
+    { email: "reviewer@gcclab.com", fullName: "Sara Al-Mutairi", role: "REVIEWER", passwordHash: defaultPasswordHash },
   ];
 
   const userRows = new Map<string, string>();
   for (const user of users) {
     const row = await db.user.upsert({
       where: { email: user.email },
-      create: { ...user, passwordHash, locale: "ar" },
-      update: { fullName: user.fullName, role: user.role, passwordHash, isActive: true },
+      create: { ...user, locale: "ar" },
+      update: { fullName: user.fullName, role: user.role, passwordHash: user.passwordHash, isActive: true },
     });
     userRows.set(user.email, row.id);
     console.log(`  user ${user.email} (${user.role})`);
@@ -1311,7 +1700,7 @@ async function main() {
     update: { name: "GCC Electrical Testing Laboratory", nameAr: "مختبر الخليج للاختبارات الكهربائية" },
   });
 
-  const adminId = userRows.get("admin@gcclab.com")!;
+  const adminId = userRows.get(adminEmail)!;
   const reviewerId = userRows.get("reviewer@gcclab.com")!;
 
   const roomIds = new Map<string, string>();
@@ -1353,7 +1742,7 @@ async function main() {
   await reconcile("ASSIGNMENT", 0);
 
   console.log("Seed complete.");
-  console.log("Staff accounts: admin@ / trainer@ / reviewer@gcclab.com — password GCCLab@2026");
+  console.log(`Staff accounts: ${adminEmail} / trainer@gcclab.com / reviewer@gcclab.com — administrator password is preserved unless ADMIN_ACCOUNT_PASSWORD is set`);
   console.log("Trainees never sign in: they register at /simulate and choose an open room.");
   console.log("Legacy per-trainee links remain available to administrators only.");
 }
