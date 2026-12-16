@@ -15,6 +15,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  Trash2,
   UserCog,
   Users,
 } from "lucide-react";
@@ -327,6 +328,27 @@ export function AdminClient({
     }
   }
 
+  async function deleteUser(user: AdminUser) {
+    if (
+      !window.confirm(
+        t(
+          `Delete the account ${user.email}? This cannot be undone.`,
+          `حذف حساب ${user.email}؟ لا يمكن التراجع عن الحذف.`,
+        ),
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      await api.delete(`/api/admin/users/${user.id}`);
+      flash(t("Account deleted.", "تم حذف الحساب."));
+      await load();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : t("Could not delete the account.", "تعذر حذف الحساب."));
+    }
+  }
+
   async function saveTrainee() {
     setDialogBusy(true);
     setDialogError(null);
@@ -350,6 +372,36 @@ export function AdminClient({
       await load();
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : t("Could not update the trainee.", "تعذر تحديث المتدرب."));
+    }
+  }
+
+  async function deleteTrainee(trainee: TraineeRow) {
+    if (
+      !window.confirm(
+        t(
+          `Delete the trainee ${trainee.fullName} (${trainee.employeeId})? This cannot be undone.`,
+          `حذف المتدرب ${trainee.fullName} (${trainee.employeeId})؟ لا يمكن التراجع عن الحذف.`,
+        ),
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      await api.delete(`/api/admin/trainees/${trainee.id}`);
+      flash(t("Trainee deleted.", "تم حذف المتدرب."));
+      await load();
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError && cause.code === "HAS_ATTEMPTS"
+          ? t(
+              "This trainee still has test records. Delete them from Results first.",
+              "هذا المتدرب لديه سجلات اختبار. احذف السجلات من صفحة النتائج أولاً.",
+            )
+          : cause instanceof ApiError
+            ? cause.message
+            : t("Could not delete the trainee.", "تعذر حذف المتدرب."),
+      );
     }
   }
 
@@ -544,6 +596,20 @@ export function AdminClient({
                               <Pencil className="h-3.5 w-3.5" />
                               {t("Edit", "تعديل")}
                             </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => deleteUser(user)}
+                              disabled={user.id === currentUserId}
+                              title={
+                                user.id === currentUserId
+                                  ? t("You cannot delete your own account", "لا يمكنك حذف حسابك الحالي")
+                                  : undefined
+                              }
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              {t("Delete", "حذف")}
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -602,7 +668,12 @@ export function AdminClient({
                             {trainee.isActive ? t("Active", "نشط") : t("Disabled", "معطّل")}
                           </button>
                         </td>
-                        <td className="px-4 py-3" />
+                        <td className="px-4 py-3 text-end">
+                          <Button size="sm" variant="danger" onClick={() => deleteTrainee(trainee)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {t("Delete", "حذف")}
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

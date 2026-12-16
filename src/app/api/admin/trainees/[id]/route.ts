@@ -64,3 +64,42 @@ export async function PATCH(request: Request, ctx: Ctx) {
     return ok(updated);
   });
 }
+
+export async function DELETE(_request: Request, ctx: Ctx) {
+  return handle(async () => {
+    const auth = await requireUser();
+    if ("response" in auth) return auth.response;
+    if (auth.user.role !== "ADMIN") return fail("Administrator only", 403, "FORBIDDEN");
+
+    const { id } = await ctx.params;
+    const target = await db.trainee.findUnique({ where: { id } });
+    if (!target) return fail("Trainee not found", 404, "NOT_FOUND");
+
+    // Attempts keep a required link to their trainee, so they must be removed
+    // from the results page first. Assignments cascade automatically.
+    const attempts = await db.simulationAttempt.count({ where: { traineeId: id } });
+    if (attempts > 0) {
+      return fail(
+        `This trainee has ${attempts} test record(s). Delete those records from Results first.`,
+        409,
+        "HAS_ATTEMPTS",
+      );
+    }
+
+    await db.trainee.delete({ where: { id } });
+
+    await db.auditLog.create({
+      data: {
+        userId: auth.user.id,
+        userName: auth.user.fullName,
+        action: "DELETE",
+        entity: "TRAINEE",
+        entityId: target.id,
+        entityRef: target.employeeId,
+        description: `Deleted trainee ${target.fullName} (${target.employeeId})`,
+      },
+    });
+
+    return ok({ id: target.id });
+  });
+}

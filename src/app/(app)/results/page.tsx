@@ -10,6 +10,7 @@ import {
   Filter,
   Search,
   ShieldAlert,
+  Trash2,
   Users,
 } from "lucide-react";
 import {
@@ -107,6 +108,8 @@ export default function ResultsPage() {
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [query, setQuery] = useState("");
   const [scenarioFilter, setScenarioFilter] = useState("ALL");
@@ -183,6 +186,53 @@ export default function ResultsPage() {
     return `/api/simulations/results?${params.toString()}`;
   }
 
+  async function deleteAttempt(row: AttemptRow) {
+    if (
+      !window.confirm(
+        t(
+          `Delete the test record ${row.refNumber}? This cannot be undone.`,
+          `حذف سجل الاختبار ${row.refNumber}؟ لا يمكن التراجع عن الحذف.`,
+        ),
+      )
+    ) {
+      return;
+    }
+    setDeleting(row.id);
+    setError(null);
+    try {
+      await api.delete(`/api/simulations/attempts/${row.id}`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Could not delete the record.", "تعذر حذف السجل."));
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  async function deleteFiltered() {
+    if (filtered.length === 0) return;
+    if (
+      !window.confirm(
+        t(
+          `Delete ${filtered.length} shown record(s)? This cannot be undone.`,
+          `حذف ${filtered.length} سجلاً معروضاً؟ لا يمكن التراجع عن الحذف.`,
+        ),
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    setError(null);
+    try {
+      await api.delete("/api/simulations/attempts", { ids: filtered.map((row) => row.id) });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Could not delete the records.", "تعذر حذف السجلات."));
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function submitAssignment() {
     if (!form.scenarioId || !form.traineeId) {
       setAssignError(t("Choose a scenario and a trainee.", "اختر سيناريو ومتدرباً."));
@@ -218,6 +268,10 @@ export default function ResultsPage() {
         )}
         action={
           <div className="flex gap-2">
+            <Button variant="danger" onClick={deleteFiltered} loading={bulkBusy} disabled={filtered.length === 0}>
+              <Trash2 className="h-4 w-4" />
+              {t("Delete shown", "حذف المعروض")}
+            </Button>
             <a
               href={exportUrl()}
               className="inline-flex items-center gap-2 rounded-xl border border-line px-3.5 py-2.5 text-sm font-semibold text-slate-200 hover:border-ember/50 hover:text-white"
@@ -384,13 +438,23 @@ export default function ResultsPage() {
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-400">{fmtDate(row.submittedAt, lang)}</td>
                       <td className="px-4 py-3 text-end">
-                        <Link
-                          href={`/simulations/results/${row.id}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-ember hover:underline"
-                        >
-                          {t("Report", "التقرير")}
-                          <ExternalLink className="h-3 w-3" />
-                        </Link>
+                        <div className="flex items-center justify-end gap-3">
+                          <Link
+                            href={`/simulations/results/${row.id}`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-ember hover:underline"
+                          >
+                            {t("Report", "التقرير")}
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                          <button
+                            onClick={() => deleteAttempt(row)}
+                            disabled={deleting === row.id}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-rose hover:underline disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            {deleting === row.id ? t("Deleting…", "جارٍ الحذف…") : t("Delete", "حذف")}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

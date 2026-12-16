@@ -28,7 +28,7 @@ export const api = {
   post: <T>(url: string, body?: unknown) => request<T>("POST", url, body ?? {}),
   patch: <T>(url: string, body?: unknown) => request<T>("PATCH", url, body ?? {}),
   put: <T>(url: string, body?: unknown) => request<T>("PUT", url, body ?? {}),
-  delete: <T>(url: string) => request<T>("DELETE", url),
+  delete: <T>(url: string, body?: unknown) => request<T>("DELETE", url, body),
 };
 
 /** Uploads one file through the media endpoint (multipart, not JSON). */

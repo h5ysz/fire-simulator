@@ -101,3 +101,45 @@ export async function PATCH(request: Request, ctx: Ctx) {
     return ok(updated);
   });
 }
+
+export async function DELETE(_request: Request, ctx: Ctx) {
+  return handle(async () => {
+    const auth = await requireUser();
+    if ("response" in auth) return auth.response;
+    if (auth.user.role !== "ADMIN") return fail("Administrator only", 403, "FORBIDDEN");
+
+    const { id } = await ctx.params;
+    if (id === auth.user.id) {
+      return fail("You cannot delete your own account", 409, "SELF_DELETE");
+    }
+
+    const target = await db.user.findUnique({ where: { id } });
+    if (!target) return fail("User not found", 404, "NOT_FOUND");
+
+    // Never lock the simulator out of its last active administrator.
+    if (target.role === "ADMIN" && target.isActive) {
+      const otherAdmins = await db.user.count({
+        where: { role: "ADMIN", isActive: true, id: { not: target.id } },
+      });
+      if (otherAdmins === 0) {
+        return fail("At least one active administrator must remain", 409, "LAST_ADMIN");
+      }
+    }
+
+    await db.user.delete({ where: { id } });
+
+    await db.auditLog.create({
+      data: {
+        userId: auth.user.id,
+        userName: auth.user.fullName,
+        action: "DELETE",
+        entity: "USER",
+        entityId: target.id,
+        entityRef: target.email,
+        description: `Deleted account ${target.email} (${target.role})`,
+      },
+    });
+
+    return ok({ id: target.id });
+  });
+}
