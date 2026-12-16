@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Check,
   DoorOpen,
@@ -132,6 +133,46 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
     }
   }
 
+  async function downloadQr() {
+    const svg = document.querySelector<HTMLDivElement>("[data-trainee-entry-qr] svg");
+    if (!svg) return;
+
+    const serialized = new XMLSerializer().serializeToString(svg);
+    const svgBlob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const svgUrl = URL.createObjectURL(svgBlob);
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      const scale = 4;
+      canvas.width = 132 * scale;
+      canvas.height = 132 * scale;
+      const context = canvas.getContext("2d");
+      if (!context) {
+        URL.revokeObjectURL(svgUrl);
+        return;
+      }
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          URL.revokeObjectURL(svgUrl);
+          return;
+        }
+        const pngUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = pngUrl;
+        link.download = "gcc-lab-trainee-entry-qr.png";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(pngUrl);
+        URL.revokeObjectURL(svgUrl);
+      }, "image/png");
+    };
+    image.src = svgUrl;
+  }
+
   async function copyEntry() {
     const url = `${origin || window.location.origin}/simulate`;
     await navigator.clipboard.writeText(url);
@@ -175,20 +216,39 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
         <Stat label={t("Total attempts", "إجمالي المحاولات")} value={stats.attempts} tone="amber" />
       </div>
 
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <Card className="grid gap-4 p-4 sm:grid-cols-[auto_1fr_auto] sm:items-center qr-entry-card">
+        <div data-trainee-entry-qr className="rounded-xl border border-line-soft bg-white p-3 shadow-sm">
+          <QRCodeSVG
+            value={origin ? `${origin}/simulate` : "/simulate"}
+            size={132}
+            level="M"
+            bgColor="#ffffff"
+            fgColor="#751928"
+            marginSize={2}
+            title={t("GCC LAB fixed trainee entry QR", "باركود دخول المتدربين الثابت لمختبر الخليج")}
+          />
+        </div>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-slate-300">{t("Fixed trainee entry link", "رابط دخول المتدربين الثابت")}</p>
+          <p className="text-xs font-bold text-slate-300">{t("Fixed trainee entry QR and link", "باركود ورابط دخول المتدربين الثابت")}</p>
           <p className="mt-1 truncate text-sm font-mono text-sky" dir="ltr">
             {origin ? `${origin}/simulate` : "/simulate"}
           </p>
           <p className="mt-1 text-[11px] subtle">
-            {t("Share this one link. Trainees register their own details and see only open rooms.", "شارك هذا الرابط واحداً؛ يسجّل المتدربون بياناتهم بأنفسهم ولا يرون إلا الغرف المفتوحة.")}
+            {t("Print or display this QR. Trainees scan it, register their own details, and see only open rooms.", "اطبع الباركود أو اعرضه؛ يمسحه المتدربون، ويسجّلون بياناتهم بأنفسهم، ويرون الغرف المفتوحة فقط.")}
           </p>
         </div>
-        <Button onClick={() => void copyEntry()} variant={copied ? "primary" : "secondary"}>
-          {copied ? <Check className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
-          {copied ? t("Copied", "تم النسخ") : t("Copy link", "نسخ الرابط")}
-        </Button>
+        <div className="flex flex-wrap gap-2 sm:justify-end">
+          <Button onClick={() => void downloadQr()} variant="secondary">
+            {t("Download QR", "تنزيل الباركود")}
+          </Button>
+          <Button onClick={() => window.print()} variant="secondary">
+            {t("Print QR", "طباعة الباركود")}
+          </Button>
+          <Button onClick={() => void copyEntry()} variant={copied ? "primary" : "secondary"}>
+            {copied ? <Check className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
+            {copied ? t("Copied", "تم النسخ") : t("Copy link", "نسخ الرابط")}
+          </Button>
+        </div>
       </Card>
 
       {error && <p className="rounded-xl bg-rose/10 p-3 text-sm text-rose">{error}</p>}
