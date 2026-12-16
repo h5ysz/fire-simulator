@@ -22,33 +22,49 @@ enum UserRole {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
+  id           String    @id @default(uuid())
+  email        String    @unique
   passwordHash String
   fullName     String
-  role         UserRole @default(TRAINEE)
-  locale       String   @default("ar")
-  isActive     Boolean  @default(true)
+  role         UserRole  @default(TRAINEE)
+  locale       String    @default("ar")
+  isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  passwordResetTokens PasswordResetToken[]
 }
 
 model Company {
-  id        String    @id @default(uuid())
-  refNumber String    @unique
+  id        String   @id @default(uuid())
+  refNumber String   @unique
   name      String
   nameAr    String?
   contact   String?
   email     String?
   phone     String?
-  isActive  Boolean   @default(true)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  trainees   Trainee[]
+  trainees    Trainee[]
   assignments SimulationAssignment[]
-  attempts   SimulationAttempt[]
+  attempts    SimulationAttempt[]
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Trainee {
@@ -63,7 +79,7 @@ model Trainee {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  company     Company?                @relation(fields: [companyId], references: [id])
+  company     Company?               @relation(fields: [companyId], references: [id])
   assignments SimulationAssignment[]
   attempts    SimulationAttempt[]
 
@@ -176,7 +192,7 @@ model FireScenario {
   updatedBy           String?
   deletedAt           DateTime?
 
-  room        SimulationRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  room        SimulationRoom?        @relation(fields: [roomId], references: [id], onDelete: SetNull)
   media       ScenarioMedia[]
   stages      ScenarioStage[]
   assignments SimulationAssignment[]
@@ -207,9 +223,9 @@ model ScenarioMedia {
   updatedAt     DateTime          @updatedAt
   createdBy     String?
 
-  scenario    FireScenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
-  stages      ScenarioStage[]  @relation("StageMedia")
-  audioStages ScenarioStage[]  @relation("StageAudio")
+  scenario       FireScenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  stages         ScenarioStage[]  @relation("StageMedia")
+  audioStages    ScenarioStage[]  @relation("StageAudio")
   outcomeAnswers ScenarioAnswer[] @relation("AnswerOutcomeMedia")
 
   @@index([scenarioId])
@@ -282,7 +298,7 @@ model ScenarioAnswer {
   updatedAt      DateTime @updatedAt
 
   question     ScenarioQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  outcomeMedia ScenarioMedia?  @relation("AnswerOutcomeMedia", fields: [outcomeMediaId], references: [id], onDelete: SetNull)
+  outcomeMedia ScenarioMedia?   @relation("AnswerOutcomeMedia", fields: [outcomeMediaId], references: [id], onDelete: SetNull)
 
   @@index([questionId])
 }
@@ -347,19 +363,19 @@ model SimulationTestLink {
 }
 
 model SimulationAssignment {
-  id           String           @id @default(uuid())
-  refNumber    String           @unique // ASG-000001
-  scenarioId   String
-  traineeId    String
-  companyId    String?
-  courseName   String?
-  mode         SimulationMode   @default(ASSESSMENT)
-  status       AssignmentStatus @default(ASSIGNED)
-  dueAt        DateTime?
-  assignedBy   String?
-  notes        String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  id         String           @id @default(uuid())
+  refNumber  String           @unique // ASG-000001
+  scenarioId String
+  traineeId  String
+  companyId  String?
+  courseName String?
+  mode       SimulationMode   @default(ASSESSMENT)
+  status     AssignmentStatus @default(ASSIGNED)
+  dueAt      DateTime?
+  assignedBy String?
+  notes      String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 
   scenario FireScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
   trainee  Trainee      @relation(fields: [traineeId], references: [id], onDelete: Cascade)
@@ -371,58 +387,58 @@ model SimulationAssignment {
 }
 
 model SimulationAttempt {
-  id              String           @id @default(uuid())
-  refNumber       String           @unique // SIMA-000001
-  scenarioId      String
-  scenarioVersion Int
-  roomId          String?
-  publicSessionId String?
-  assignmentId    String?
-  traineeId       String?
-  companyId       String?
+  id                String           @id @default(uuid())
+  refNumber         String           @unique // SIMA-000001
+  scenarioId        String
+  scenarioVersion   Int
+  roomId            String?
+  publicSessionId   String?
+  assignmentId      String?
+  traineeId         String?
+  companyId         String?
   // Snapshot fields keep the printable report accurate even if the trainee or
   // company record changes later.
-  traineeName     String?
-  employeeId      String?
-  nationalId      String? // trainee ID / residency number, from the test link
-  companyName     String?
-  courseName      String?
-  examNo          String?
-  mode            SimulationMode
-  status          SimulationStatus @default(ASSIGNED)
-  attemptNumber   Int              @default(1)
-  maxAttempts     Int              @default(1)
+  traineeName       String?
+  employeeId        String?
+  nationalId        String? // trainee ID / residency number, from the test link
+  companyName       String?
+  courseName        String?
+  examNo            String?
+  mode              SimulationMode
+  status            SimulationStatus @default(ASSIGNED)
+  attemptNumber     Int              @default(1)
+  maxAttempts       Int              @default(1)
   attemptApprovedBy String?
-  currentStageKey String?
-  stagePath       String? // JSON array of visited stage keys
-  answers         String? // JSON array of graded decision summaries, server-only
+  currentStageKey   String?
+  stagePath         String? // JSON array of visited stage keys
+  answers           String? // JSON array of graded decision summaries, server-only
   // Frozen copy of the published scenario graph at start time. Grading and
   // branching always read from here, never from the live authoring tables.
-  snapshot        String?
-  score           Int?
-  maxScore        Int?
-  scorePercent    Int?
-  passed          Boolean?
-  criticalFail    Boolean          @default(false)
-  isPreview       Boolean          @default(false)
-  isPublic        Boolean          @default(false) // started from a tokenised test link
-  startedAt       DateTime?
-  submittedAt     DateTime?
-  deadline        DateTime?
-  durationSec     Int?
-  timedOut        Boolean          @default(false)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  createdBy       String?
+  snapshot          String?
+  score             Int?
+  maxScore          Int?
+  scorePercent      Int?
+  passed            Boolean?
+  criticalFail      Boolean          @default(false)
+  isPreview         Boolean          @default(false)
+  isPublic          Boolean          @default(false) // started from a tokenised test link
+  startedAt         DateTime?
+  submittedAt       DateTime?
+  deadline          DateTime?
+  durationSec       Int?
+  timedOut          Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  createdBy         String?
 
   scenario      FireScenario          @relation(fields: [scenarioId], references: [id])
   room          SimulationRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
   publicSession PublicTraineeSession? @relation(fields: [publicSessionId], references: [id], onDelete: SetNull)
-  trainee   Trainee?             @relation(fields: [traineeId], references: [id])
-  company   Company?             @relation(fields: [companyId], references: [id])
-  responses SimulationResponse[]
-  result    SimulationResult?
-  testLink  SimulationTestLink?
+  trainee       Trainee?              @relation(fields: [traineeId], references: [id])
+  company       Company?              @relation(fields: [companyId], references: [id])
+  responses     SimulationResponse[]
+  result        SimulationResult?
+  testLink      SimulationTestLink?
 
   @@index([scenarioId])
   @@index([status])
@@ -431,20 +447,20 @@ model SimulationAttempt {
 }
 
 model SimulationResponse {
-  id                String   @id @default(uuid())
-  attemptId         String
-  stageKey          String
-  stageId           String
-  questionId        String
-  questionType      String
-  answerIds         String // JSON array
-  answerText        String?
-  isCorrect         Boolean
-  isCritical        Boolean  @default(false)
-  pointsAwarded     Int
-  maxPoints         Int      @default(0)
-  responseTimeSec   Int?
-  createdAt         DateTime @default(now())
+  id              String   @id @default(uuid())
+  attemptId       String
+  stageKey        String
+  stageId         String
+  questionId      String
+  questionType    String
+  answerIds       String // JSON array
+  answerText      String?
+  isCorrect       Boolean
+  isCritical      Boolean  @default(false)
+  pointsAwarded   Int
+  maxPoints       Int      @default(0)
+  responseTimeSec Int?
+  createdAt       DateTime @default(now())
 
   attempt SimulationAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 
@@ -453,12 +469,12 @@ model SimulationResponse {
 }
 
 model SimulationResult {
-  id             String   @id @default(uuid())
-  attemptId      String   @unique
+  id             String    @id @default(uuid())
+  attemptId      String    @unique
   scorePercent   Int
   passed         Boolean
   grade          String // EXCELLENT | VERY_GOOD | GOOD | PASS | FAIL
-  criticalFail   Boolean  @default(false)
+  criticalFail   Boolean   @default(false)
   criticalErrors String? // JSON array of flagged stage keys
   competencies   String? // JSON object
   strengths      String? // JSON array
@@ -466,7 +482,7 @@ model SimulationResult {
   reviewedBy     String?
   reviewedAt     DateTime?
   comments       String?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   attempt SimulationAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 }
@@ -474,17 +490,17 @@ model SimulationResult {
 // ─── Traceability ───────────────────────────────────────────────────────────
 
 model AuditLog {
-  id           String   @id @default(uuid())
-  userId       String?
-  userName     String?
-  action       String // CREATE | UPDATE | DELETE | APPROVE | REJECT | PUBLISH
-  entity       String
-  entityId     String
-  entityRef    String?
-  description  String
+  id            String   @id @default(uuid())
+  userId        String?
+  userName      String?
+  action        String // CREATE | UPDATE | DELETE | APPROVE | REJECT | PUBLISH
+  entity        String
+  entityId      String
+  entityRef     String?
+  description   String
   descriptionAr String?
-  reason       String?
-  createdAt    DateTime @default(now())
+  reason        String?
+  createdAt     DateTime @default(now())
 
   @@index([entity, entityId])
   @@index([createdAt])

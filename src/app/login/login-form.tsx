@@ -177,6 +177,14 @@ export function LoginForm() {
             </Button>
           </form>
 
+          <button
+            type="button"
+            onClick={() => window.location.assign("/forgot-password")}
+            className="mt-4 block w-full text-center text-xs font-semibold text-burgundy hover:text-burgundy-deep"
+          >
+            {t("Forgot password?", "نسيت كلمة المرور؟")}
+          </button>
+
           {process.env.NODE_ENV !== "production" && <div className="mt-7 rounded-xl border border-line-soft bg-panel/60 p-3 text-[11px] leading-relaxed text-slate-400">
             <p className="font-semibold text-slate-300">{t("Local sign-in", "تسجيل الدخول المحلي")}</p>
             <p className="mt-1">{t("Use the staff credentials configured for this installation.", "استخدم بيانات الموظف المهيأة لهذا النظام.")}</p>
