@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { LockKeyhole } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { LabLogo } from "@/components/brand/lab-logo";
 import { Button, Input, Label } from "@/components/ui";
 import { useI18n } from "@/lib/i18n/context";
@@ -14,6 +14,8 @@ export default function ResetPasswordPage() {
   const token = search.get("token") ?? "";
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -66,14 +68,16 @@ export default function ResetPasswordPage() {
               <Label htmlFor="new-password">{t("New password", "كلمة المرور الجديدة")}</Label>
               <div className="relative">
                 <LockKeyhole className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 start-3" />
-                <Input id="new-password" type="password" dir="ltr" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} className="ps-9" />
+                <Input id="new-password" type={showPassword ? "text" : "password"} dir="ltr" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} className="px-9" />
+                <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy" aria-label={showPassword ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
               </div>
             </div>
             <div className="mt-4">
               <Label htmlFor="confirm-password">{t("Confirm password", "تأكيد كلمة المرور")}</Label>
               <div className="relative">
                 <LockKeyhole className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 start-3" />
-                <Input id="confirm-password" type="password" dir="ltr" minLength={8} required value={confirm} onChange={(event) => setConfirm(event.target.value)} className="ps-9" />
+                <Input id="confirm-password" type={showConfirm ? "text" : "password"} dir="ltr" minLength={8} required value={confirm} onChange={(event) => setConfirm(event.target.value)} className="px-9" />
+                <button type="button" onClick={() => setShowConfirm((visible) => !visible)} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy" aria-label={showConfirm ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}>{showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
               </div>
             </div>
             {!token && <p className="mt-3 text-xs text-rose">{t("Missing reset link.", "رابط إعادة التعيين مفقود.")}</p>}

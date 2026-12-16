@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Eye,
+  EyeOff,
   History,
   KeyRound,
   Pencil,
@@ -159,6 +161,9 @@ export function AdminClient({
   const [passwordResetDialog, setPasswordResetDialog] = useState<AdminUser | null>(null);
   const [passwordResetValue, setPasswordResetValue] = useState("");
   const [passwordResetConfirm, setPasswordResetConfirm] = useState("");
+  const [showUserPassword, setShowUserPassword] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -225,6 +230,7 @@ export function AdminClient({
 
   function openNewUser() {
     setUserForm({ fullName: "", email: "", role: "TRAINER", password: "", locale: "ar", isActive: true });
+    setShowUserPassword(false);
     setDialogError(null);
     setUserDialog("new");
   }
@@ -233,6 +239,8 @@ export function AdminClient({
     setPasswordResetDialog(user);
     setPasswordResetValue("");
     setPasswordResetConfirm("");
+    setShowResetPassword(false);
+    setShowResetConfirm(false);
     setDialogError(null);
   }
 
@@ -245,6 +253,7 @@ export function AdminClient({
       locale: user.locale,
       isActive: user.isActive,
     });
+    setShowUserPassword(false);
     setDialogError(null);
     setUserDialog(user);
   }
@@ -844,13 +853,24 @@ export function AdminClient({
                 ? t("Password (min 8 characters)", "كلمة المرور (8 أحرف على الأقل)")
                 : t("New password (leave empty to keep)", "كلمة مرور جديدة (اتركها فارغة للإبقاء)")}
             </Label>
-            <Input
-              type="password"
-              dir="ltr"
-              value={userForm.password}
-              onChange={(event) => setUserForm((current) => ({ ...current, password: event.target.value }))}
-              placeholder="••••••••"
-            />
+            <div className="relative">
+              <Input
+                type={showUserPassword ? "text" : "password"}
+                dir="ltr"
+                value={userForm.password}
+                onChange={(event) => setUserForm((current) => ({ ...current, password: event.target.value }))}
+                placeholder="••••••••"
+                className="px-9"
+              />
+              <button
+                type="button"
+                onClick={() => setShowUserPassword((visible) => !visible)}
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy"
+                aria-label={showUserPassword ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}
+              >
+                {showUserPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
           {userDialog !== "new" && (
             <label className="flex items-center gap-2 rounded-lg border border-line-soft px-3 py-2 text-xs text-slate-300">
@@ -890,11 +910,17 @@ export function AdminClient({
             </div>
             <div>
               <Label>{t("New password (min 8 characters)", "كلمة المرور الجديدة (8 أحرف على الأقل)")}</Label>
-              <Input type="password" dir="ltr" value={passwordResetValue} onChange={(event) => setPasswordResetValue(event.target.value)} />
+              <div className="relative">
+                <Input type={showResetPassword ? "text" : "password"} dir="ltr" className="px-9" value={passwordResetValue} onChange={(event) => setPasswordResetValue(event.target.value)} />
+                <button type="button" onClick={() => setShowResetPassword((visible) => !visible)} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy" aria-label={showResetPassword ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}>{showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+              </div>
             </div>
             <div>
               <Label>{t("Confirm password", "تأكيد كلمة المرور")}</Label>
-              <Input type="password" dir="ltr" value={passwordResetConfirm} onChange={(event) => setPasswordResetConfirm(event.target.value)} />
+              <div className="relative">
+                <Input type={showResetConfirm ? "text" : "password"} dir="ltr" className="px-9" value={passwordResetConfirm} onChange={(event) => setPasswordResetConfirm(event.target.value)} />
+                <button type="button" onClick={() => setShowResetConfirm((visible) => !visible)} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy" aria-label={showResetConfirm ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}>{showResetConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+              </div>
             </div>
             {dialogError && <div className="rounded-lg border border-rose/35 bg-rose/10 px-3 py-2 text-xs text-rose">{dialogError}</div>}
             <div className="flex justify-end gap-2">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LockKeyhole, CheckCircle2 } from "lucide-react";
+import { LockKeyhole, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { Card, SectionTitle, Button, Input, Label } from "@/components/ui";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -10,6 +10,9 @@ export default function ChangePasswordPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -73,21 +76,24 @@ export default function ChangePasswordPage() {
             <Label htmlFor="current-password">{t("Current password", "كلمة المرور الحالية")}</Label>
             <div className="relative">
               <LockKeyhole className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 start-3" />
-              <Input id="current-password" type="password" dir="ltr" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className="ps-9" />
+              <Input id="current-password" type={showCurrent ? "text" : "password"} dir="ltr" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className="px-9" />
+              <button type="button" onClick={() => setShowCurrent((visible) => !visible)} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy" aria-label={showCurrent ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}>{showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
             </div>
           </div>
           <div>
             <Label htmlFor="self-new-password">{t("New password", "كلمة المرور الجديدة")}</Label>
             <div className="relative">
               <LockKeyhole className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 start-3" />
-              <Input id="self-new-password" type="password" dir="ltr" minLength={8} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="ps-9" />
+              <Input id="self-new-password" type={showNew ? "text" : "password"} dir="ltr" minLength={8} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="px-9" />
+              <button type="button" onClick={() => setShowNew((visible) => !visible)} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy" aria-label={showNew ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}>{showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
             </div>
           </div>
           <div>
             <Label htmlFor="self-confirm-password">{t("Confirm new password", "تأكيد كلمة المرور الجديدة")}</Label>
             <div className="relative">
               <LockKeyhole className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 start-3" />
-              <Input id="self-confirm-password" type="password" dir="ltr" minLength={8} required value={confirm} onChange={(event) => setConfirm(event.target.value)} className="ps-9" />
+              <Input id="self-confirm-password" type={showConfirm ? "text" : "password"} dir="ltr" minLength={8} required value={confirm} onChange={(event) => setConfirm(event.target.value)} className="px-9" />
+              <button type="button" onClick={() => setShowConfirm((visible) => !visible)} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-burgundy" aria-label={showConfirm ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}>{showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
             </div>
           </div>
           {error && <p className="text-xs text-rose">{error}</p>}
