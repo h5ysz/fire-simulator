@@ -1,6 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { Simulator3DProps } from "./simulator-3d";
+
+export type {
+  Simulator3DEndReason,
+  Simulator3DFinishPayload,
+  Simulator3DMode,
+  Simulator3DProps,
+} from "./simulator-3d";
 
 // Three.js is client-only; keep it out of the server bundle and load it
 // only on routes that actually run the 3D simulator.
@@ -10,12 +18,16 @@ const Simulator3D = dynamic(
     ssr: false,
     loading: () => (
       <div className="flex h-[calc(100dvh-8.5rem)] min-h-[560px] w-full items-center justify-center rounded-2xl bg-black text-white">
-        جارٍ تحميل المحاكي ثلاثي الأبعاد…
+        جارٍ تحميل المحاكي ثلاثي الأبعاد… · Loading the 3D simulator…
       </div>
     ),
   },
 );
 
-export function Simulator3DLoader({ scenarioCode }: { scenarioCode?: string }) {
-  return <Simulator3D scenarioCode={scenarioCode} />;
+/**
+ * Defaults to mode="assessment": one attempt, no retry, onFinish once.
+ * Staff tooling must opt into mode="preview" explicitly to get restart.
+ */
+export function Simulator3DLoader(props: Simulator3DProps) {
+  return <Simulator3D {...props} />;
 }

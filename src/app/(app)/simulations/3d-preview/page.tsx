@@ -20,7 +20,9 @@ export default function Simulator3DPreviewPage() {
           نسخة تجريبية للمعاينة · Preview
         </span>
       </div>
-      <Simulator3DLoader scenarioCode="KITCHEN_OIL_FIRE" />
+      {/* Staff preview: restart allowed, nothing recorded. Trainees get
+          the default assessment mode — one attempt, no retry. */}
+      <Simulator3DLoader scenarioCode="KITCHEN_OIL_FIRE" mode="preview" />
     </main>
   );
 }

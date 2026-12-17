@@ -713,7 +713,45 @@ function freshGame(): GameState {
   };
 }
 
-export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCode?: string }) {
+/**
+ * "assessment" (default, trainee): ONE attempt only. No restart/retry
+ * anywhere in the UI or keyboard; ending submits the result via
+ * onFinish exactly once. A retry exists only if the trainer/admin
+ * reopens the test from the site (new/reopened test link).
+ * "preview" (staff only): clearly labelled, restart allowed for
+ * testing, result is not recorded.
+ */
+export type Simulator3DMode = "assessment" | "preview";
+
+export type Simulator3DEndReason =
+  | "fire_out"
+  | "timeout"
+  | "ended_early"
+  | "extinguisher_empty";
+
+export interface Simulator3DFinishPayload {
+  scenarioCode: string;
+  mode: Simulator3DMode;
+  endedBy: Simulator3DEndReason;
+  /** Full event log — the server re-scores this; never trust the client score. */
+  events: Sim3dEvent[];
+  /** Client-side outcome for immediate display; server recomputes on submit. */
+  outcome: Sim3dScoreOutcome;
+}
+
+export interface Simulator3DProps {
+  scenarioCode?: string;
+  mode?: Simulator3DMode;
+  /** Fires exactly once when the attempt ends (any ending). */
+  onFinish?: (payload: Simulator3DFinishPayload) => void;
+}
+
+export function Simulator3D({
+  scenarioCode = "KITCHEN_OIL_FIRE",
+  mode = "assessment",
+  onFinish,
+}: Simulator3DProps) {
+  const isAssessment = mode === "assessment";
   const { t, isAr } = useI18n();
   const room: Sim3dRoomConfig =
     getSim3dRoom(scenarioCode) ?? (getSim3dRoom("KITCHEN_OIL_FIRE") as Sim3dRoomConfig);
@@ -726,6 +764,10 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
   const [qualitySetting, setQualitySetting] = useState<QualitySetting>("auto");
   const qualitySettingRef = useRef<QualitySetting>("auto");
   const [showRubric, setShowRubric] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  const finishNotifiedRef = useRef(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [runId, setRunId] = useState(0);
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
@@ -765,18 +807,33 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
   );
 
   const finish = useCallback(
-    (type: "fire_out" | "timeout" | "ended_early" | "extinguisher_empty") => {
+    (type: Simulator3DEndReason) => {
       const game = gameRef.current;
       if (game.finished) return;
       game.finished = true;
       game.squeezing = false;
       game.keys.clear();
+      setConfirmEnd(false);
       if (document.pointerLockElement) document.exitPointerLock();
       const scored = emit(type);
       setOutcome(scored);
       setHud((h) => ({ ...h, finished: true, spraying: false, score: scored.score }));
+      // Submit exactly once, whatever the ending (fire out, timeout,
+      // empty, or End test). The runner posts the event log and the
+      // server re-scores it; this guard plus game.finished above make
+      // a second submission from this mount impossible.
+      if (!finishNotifiedRef.current) {
+        finishNotifiedRef.current = true;
+        onFinishRef.current?.({
+          scenarioCode: room.scenarioCode,
+          mode,
+          endedBy: type,
+          events: [...game.events],
+          outcome: scored,
+        });
+      }
     },
-    [emit],
+    [emit, mode, room.scenarioCode],
   );
   const finishRef = useRef(finish);
   finishRef.current = finish;
@@ -875,12 +932,18 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
     }));
   }, [t]);
 
+  // Staff preview only. In assessment mode this is a no-op even if
+  // called programmatically — the trainee gets one attempt, and a
+  // retry must be reopened by the trainer from the site.
   const restart = useCallback(() => {
+    if (mode !== "preview") return;
     gameRef.current = freshGame();
+    finishNotifiedRef.current = false;
+    setConfirmEnd(false);
     setOutcome(null);
     setHud({ ...INITIAL_HUD, tier: hud.tier });
     setRunId((id) => id + 1);
-  }, [hud.tier]);
+  }, [hud.tier, mode]);
 
   const changeQuality = useCallback((setting: QualitySetting) => {
     setQualitySetting(setting);
@@ -1445,7 +1508,7 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
       )}
 
       {/* Desktop: click to capture the mouse (pointer lock). Esc releases
-          it, then HUD buttons (incl. End training) are clickable again. */}
+          it, then HUD buttons (incl. the end button) are clickable again. */}
       {hud.started && !hud.finished && isDesktop && !pointerLocked && (
         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4">
           <button
@@ -1500,7 +1563,9 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
                 {hud.finished
                   ? outcome?.fireOut
                     ? t("Fire extinguished", "تم الإطفاء")
-                    : t("Ended", "انتهى التدريب")
+                    : isAssessment
+                      ? t("Test ended", "انتهى الاختبار")
+                      : t("Preview ended", "انتهت المعاينة")
                   : hud.started
                     ? t("Fire in progress", "الحريق مستمر")
                     : t("Not started", "لم يبدأ")}
@@ -1543,10 +1608,10 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
         {hud.started && !hud.finished && (
           <button
             type="button"
-            onClick={() => finish("ended_early")}
+            onClick={() => (isAssessment ? setConfirmEnd(true) : finish("ended_early"))}
             className="mt-3 w-full rounded-lg border border-red-300/50 bg-red-500/20 px-3 py-2 text-sm font-bold text-red-100 hover:bg-red-500/35"
           >
-            {t("End training", "إنهاء التدريب")}
+            {isAssessment ? t("End test", "إنهاء الاختبار") : t("End preview", "إنهاء المعاينة")}
           </button>
         )}
       </div>
@@ -1694,11 +1759,28 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
                 ))}
               </ul>
             </div>
+            {isAssessment ? (
+              <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-bold leading-6 text-amber-900">
+                <AlertTriangle className="mt-1 h-4 w-4 shrink-0" />
+                {t(
+                  "You have one attempt only. Ending the test submits your result, and there is no retry.",
+                  "لديك محاولة واحدة فقط. إنهاء الاختبار يُرسل نتيجتك، ولا توجد إعادة.",
+                )}
+              </p>
+            ) : (
+              <p className="mt-3 flex items-start gap-2 rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm font-bold leading-6 text-sky-900">
+                <Info className="mt-1 h-4 w-4 shrink-0" />
+                {t(
+                  "Staff preview — restart is allowed here for testing and no result is recorded. Trainees get one attempt with no retry.",
+                  "معاينة للموظفين — الإعادة متاحة هنا للتجربة ولا تُحفظ أي نتيجة. المتدرب له محاولة واحدة دون إعادة.",
+                )}
+              </p>
+            )}
             <p className="mt-3 flex items-start gap-2 text-sm leading-6">
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
               {t(
-                "Computer: click the scene to capture the mouse (cursor hides), move the mouse to look/aim, WASD/arrows to walk, E lift extinguisher, 1 pin, 2 hose, 4 gas valve, hold Space or the left mouse button to spray. Press Esc to release the mouse — then the on-screen buttons, including End training, are clickable again. Phone: joystick to walk, drag to look, on-screen buttons.",
-                "الكمبيوتر: انقر على المشهد لالتقاط الفأرة (يختفي المؤشر)، حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD أو الأسهم، E لرفع الطفاية، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة أو زر الفأرة الأيسر للرش. اضغط Esc لتحرير الفأرة — عندها تعود أزرار الشاشة قابلة للنقر، ومنها إنهاء التدريب. الجوال: عصا التحكم للحركة، اسحب للنظر، والأزرار على الشاشة.",
+                "Computer: click the scene to capture the mouse (cursor hides), move the mouse to look/aim, WASD/arrows to walk, E lift extinguisher, 1 pin, 2 hose, 4 gas valve, hold Space or the left mouse button to spray. Press Esc to release the mouse — then the on-screen buttons, including the end button, are clickable again. Phone: joystick to walk, drag to look, on-screen buttons.",
+                "الكمبيوتر: انقر على المشهد لالتقاط الفأرة (يختفي المؤشر)، حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD أو الأسهم، E لرفع الطفاية، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة أو زر الفأرة الأيسر للرش. اضغط Esc لتحرير الفأرة — عندها تعود أزرار الشاشة قابلة للنقر، ومنها زر الإنهاء. الجوال: عصا التحكم للحركة، اسحب للنظر، والأزرار على الشاشة.",
               )}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -1707,7 +1789,7 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
                 onClick={startRun}
                 className="min-h-12 flex-1 rounded-xl bg-ember px-5 text-base font-extrabold text-white hover:brightness-110"
               >
-                {t("Start test", "بدء الاختبار")}
+                {isAssessment ? t("Start test", "بدء الاختبار") : t("Start preview", "بدء المعاينة")}
               </button>
               <button
                 type="button"
@@ -1770,20 +1852,68 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
                 <span dir="ltr">{outcome.score} / 100</span>
               </li>
             </ul>
+            {isAssessment && (
+              <p className="mt-4 rounded-xl bg-burgundy-pale p-3 text-sm font-bold leading-6">
+                {t(
+                  "Your result has been recorded. This was your one attempt.",
+                  "تم تسجيل نتيجتك. هذه كانت محاولتك الوحيدة.",
+                )}
+              </p>
+            )}
             <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={restart}
-                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-ember px-5 font-extrabold text-white hover:brightness-110"
-              >
-                <RotateCcw className="h-5 w-5" /> {t("Retry", "إعادة المحاولة")}
-              </button>
+              {!isAssessment && (
+                <button
+                  type="button"
+                  onClick={restart}
+                  className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-ember px-5 font-extrabold text-white hover:brightness-110"
+                >
+                  <RotateCcw className="h-5 w-5" /> {t("Restart preview", "إعادة للمعاينة")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowRubric(true)}
                 className="min-h-12 rounded-xl border border-line px-4 font-bold hover:bg-burgundy-pale"
               >
                 {t("How scoring works", "طريقة احتساب الدرجات")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* End-test confirmation — assessment only, no way back after. */}
+      {confirmEnd && isAssessment && hud.started && !hud.finished && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl"
+          >
+            <h2 className="flex items-center gap-2 text-lg font-extrabold">
+              <AlertTriangle className="h-6 w-6 text-amber-600" />
+              {t("End the test now? You cannot retry.", "إنهاء الاختبار الآن؟ لن تتمكن من الإعادة.")}
+            </h2>
+            <p className="mt-2 text-sm leading-6">
+              {t(
+                "Your result will be submitted as it stands. The timer keeps running until you confirm.",
+                "ستُرسل نتيجتك كما هي الآن. الوقت مستمر حتى تؤكد الإنهاء.",
+              )}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmEnd(false)}
+                className="min-h-12 flex-1 rounded-xl border border-line px-4 font-extrabold hover:bg-burgundy-pale"
+              >
+                {t("Cancel — keep going", "إلغاء — أكمل الاختبار")}
+              </button>
+              <button
+                type="button"
+                onClick={() => finish("ended_early")}
+                className="min-h-12 flex-1 rounded-xl bg-red-700 px-4 font-extrabold text-white hover:bg-red-600"
+              >
+                {t("End test", "إنهاء الاختبار")}
               </button>
             </div>
           </div>
