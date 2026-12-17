@@ -17,7 +17,7 @@ export default function Simulator3DPreviewPage() {
           </p>
         </div>
         <span className="rounded-full bg-amber/15 px-3 py-1 text-xs font-bold text-amber">
-          نسخة تجريبية للمعاينة
+          نسخة تجريبية للمعاينة · Preview
         </span>
       </div>
       <Simulator3DLoader scenarioCode="KITCHEN_OIL_FIRE" />
