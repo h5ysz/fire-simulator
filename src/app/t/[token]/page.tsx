@@ -16,6 +16,8 @@ import { PublicShell } from "@/components/public-shell";
 import { SceneStage } from "@/components/scene/scene-stage";
 import { Badge } from "@/components/ui";
 import { StartTestButton } from "./start-test-button";
+import { getSim3dRoom } from "@/components/sim3d/room-config";
+import { SIM3D_PASS_SCORE } from "@/lib/simulations/sim3d-scoring";
 
 const DIFFICULTY: Record<string, { en: string; ar: string }> = {
   EASY: { en: "Easy", ar: "سهل" },
@@ -64,6 +66,15 @@ export default async function PublicTestPage({ params }: { params: Promise<{ tok
       </PublicShell>
     );
   }
+
+  // Implemented 3D rooms run a fixed-length scenario with the simulator
+  // rubric; show those rules, not the legacy question-flow values.
+  const sim3dRoom = getSim3dRoom(scenario.code);
+  const isSim3d = Boolean(sim3dRoom?.implemented);
+  const displayMinutes = isSim3d
+    ? Math.round((sim3dRoom?.scenarioSeconds ?? 180) / 60)
+    : scenario.durationMinutes;
+  const displayPassScore = isSim3d ? SIM3D_PASS_SCORE : scenario.passScore;
 
   const resumable = link.status === "STARTED" && link.attempt?.status === "IN_PROGRESS";
   const difficulty = DIFFICULTY[scenario.difficulty] ?? { en: scenario.difficulty, ar: scenario.difficulty };
@@ -117,11 +128,11 @@ export default async function PublicTestPage({ params }: { params: Promise<{ tok
             <div className="mt-4 grid gap-2 text-xs text-slate-400 sm:grid-cols-3">
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-line-soft px-2.5 py-2">
                 <Clock className="h-3.5 w-3.5 text-ember" />
-                {scenario.durationMinutes} {t("minutes", "دقيقة")}
+                {displayMinutes} {t("minutes", "دقيقة")}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-line-soft px-2.5 py-2">
                 <Target className="h-3.5 w-3.5 text-ember" />
-                {t("Pass", "النجاح")} {scenario.passScore}%
+                {t("Pass", "النجاح")} {displayPassScore}%
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-line-soft px-2.5 py-2">
                 <ShieldCheck className="h-3.5 w-3.5 text-ember" />
