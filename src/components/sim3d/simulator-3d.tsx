@@ -6,7 +6,8 @@
 // walk -> lift extinguisher off its WALL BRACKET -> pin -> hose ->
 // squeeze -> sweep, with live deductions from sim3d-scoring.ts.
 // Works on mobile (touch joystick + drag look) and computer
-// (WASD/arrows + mouse drag look + buttons/shortcuts), with scalable
+// (FPS pointer-lock mouse-look + WASD/arrows + buttons/shortcuts;
+// drag-look remains as fallback if pointer lock is unavailable), with scalable
 // graphics quality (auto / عالية / متوازنة / خفيفة) so an RTX-class PC
 // gets the rich scene and phones stay smooth.
 
@@ -203,9 +204,15 @@ function signTexture(lines: string[], bg: string, fg: string): THREE.CanvasTextu
     ctx.strokeRect(8, 8, w - 16, h - 16);
     ctx.fillStyle = fg;
     ctx.textAlign = "center";
+    const lineHeight = Math.min(62, (h - 118) / lines.length);
     lines.forEach((line, i) => {
-      ctx.font = `bold ${i === 0 ? 54 : 34}px Tahoma, sans-serif`;
-      ctx.fillText(line, w / 2, 96 + i * 62);
+      let size = i === 0 ? 54 : 34;
+      ctx.font = `bold ${size}px Tahoma, sans-serif`;
+      while (ctx.measureText(line).width > w - 28 && size > 14) {
+        size -= 2;
+        ctx.font = `bold ${size}px Tahoma, sans-serif`;
+      }
+      ctx.fillText(line, w / 2, 34 + lineHeight * (i + 0.72));
     });
     // Down arrow pointing at the bracket below the sign.
     ctx.beginPath();
@@ -531,7 +538,7 @@ function buildKitchen(): SceneRefs {
   const extSign = new THREE.Mesh(
     new THREE.PlaneGeometry(0.42, 0.52),
     new THREE.MeshBasicMaterial({
-      map: signTexture(["طفاية", "كيميائية رطبة", "زيوت الطهي F/K"], "#b4232a", "#ffffff"),
+      map: signTexture(["طفاية", "كيميائية رطبة", "زيوت الطهي F/K", "FIRE EXTINGUISHER", "Wet Chemical F/K"], "#b4232a", "#ffffff"),
     }),
   );
   extSign.rotation.y = -Math.PI / 2;
@@ -559,7 +566,7 @@ function buildKitchen(): SceneRefs {
   scene.add(valveWheel);
   const valveSign = new THREE.Mesh(
     new THREE.PlaneGeometry(0.34, 0.2),
-    new THREE.MeshBasicMaterial({ map: signTexture(["محبس الغاز"], "#8a6100", "#ffffff") }),
+    new THREE.MeshBasicMaterial({ map: signTexture(["محبس الغاز", "GAS VALVE"], "#8a6100", "#ffffff") }),
   );
   valveSign.position.set(valvePos.x, 1.58, -2.96);
   scene.add(valveSign);
@@ -711,6 +718,12 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
   const [panelOpen, setPanelOpen] = useState(true);
   const [runId, setRunId] = useState(0);
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  // Desktop FPS control: pointer lock hides the cursor and mouse
+  // movement looks/aims. `isDesktop` = fine pointer (mouse) device.
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [lockFailed, setLockFailed] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Wide-but-controlled FOV for peripheral awareness (fire, extinguisher,
   // alarm, exit): ~80° desktop landscape, ~75° mobile, slider 65-95°.
   const [fov, setFov] = useState(80);
@@ -746,6 +759,8 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
       if (game.finished) return;
       game.finished = true;
       game.squeezing = false;
+      game.keys.clear();
+      if (document.pointerLockElement) document.exitPointerLock();
       const scored = emit(type);
       setOutcome(scored);
       setHud((h) => ({ ...h, finished: true, spraying: false, score: scored.score }));
@@ -862,6 +877,25 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
     if (setting !== "auto") applyQualityRef.current?.(setting);
   }, []);
 
+  const requestPointerLock = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || document.pointerLockElement === canvas) return;
+    try {
+      const result = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      result?.catch(() => setLockFailed(true));
+    } catch {
+      setLockFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(pointer: fine)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   // ── Three.js scene + game loop ──
   useEffect(() => {
     const mount = mountRef.current;
@@ -875,6 +909,7 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     mount.appendChild(renderer.domElement);
+    canvasRef.current = renderer.domElement;
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;";
 
     if (!fovTouchedRef.current) {
@@ -923,14 +958,59 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
 
-    // Drag to look (mouse + touch).
+    // ── Desktop FPS control: Pointer Lock mouse-look ──
+    // Clicking the canvas captures/hides the cursor; mouse movement
+    // (movementX/Y) rotates the view; Esc releases (browser default)
+    // and the on-screen prompt reappears to re-lock. Drag-look stays
+    // as the touch control and as fallback if pointer lock fails.
+    const isLocked = () => document.pointerLockElement === renderer.domElement;
+    const onLockChange = () => {
+      const locked = isLocked();
+      setPointerLocked(locked);
+      if (locked) setLockFailed(false);
+      if (!locked) {
+        game.keys.clear();
+        squeezeEnd();
+      }
+    };
+    const onLockError = () => setLockFailed(true);
+    document.addEventListener("pointerlockchange", onLockChange);
+    document.addEventListener("pointerlockerror", onLockError);
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isLocked()) return;
+      game.yaw -= e.movementX * 0.0022;
+      game.pitch = THREE.MathUtils.clamp(game.pitch - e.movementY * 0.0022, -1.15, 1.15);
+    };
+    document.addEventListener("mousemove", onMouseMove);
+
+    // Hold left mouse button to squeeze while pointer-locked. The click
+    // that requests the lock fires before lock is acquired, so it never
+    // triggers a squeeze.
+    const onMouseDown = (e: MouseEvent) => {
+      if (isLocked() && e.button === 0) squeezeStart();
+    };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 0 && game.squeezing) squeezeEnd();
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("mouseup", onMouseUp);
+
+    // Drag to look (touch, and mouse fallback when not pointer-locked).
     let dragging: { id: number; x: number; y: number } | null = null;
     const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "mouse" && game.started && !game.finished && !isLocked()) {
+        requestPointerLock();
+      }
       dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      renderer.domElement.setPointerCapture(e.pointerId);
+      try {
+        renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        /* pointer capture is best-effort */
+      }
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!dragging || dragging.id !== e.pointerId) return;
+      if (isLocked() || !dragging || dragging.id !== e.pointerId) return;
       game.yaw -= (e.clientX - dragging.x) * 0.0036;
       game.pitch = THREE.MathUtils.clamp(game.pitch - (e.clientY - dragging.y) * 0.0036, -1.15, 1.15);
       dragging.x = e.clientX;
@@ -944,12 +1024,38 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
     renderer.domElement.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("pointercancel", onPointerUp);
 
+    // Keyboard: use e.code (physical key position) so WASD works even
+    // with an Arabic keyboard layout active, where e.key is not "w/a/s/d".
+    const KEY_BY_CODE: Record<string, string> = {
+      KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyE: "e",
+      ArrowUp: "arrowup", ArrowDown: "arrowdown",
+      ArrowLeft: "arrowleft", ArrowRight: "arrowright",
+      Space: " ", Digit1: "1", Digit2: "2", Digit3: "3", Digit4: "4",
+      Numpad1: "1", Numpad2: "2", Numpad3: "3", Numpad4: "4",
+    };
+    const keyOf = (e: KeyboardEvent) => KEY_BY_CODE[e.code] ?? e.key.toLowerCase();
+    const isTyping = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      return (
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      );
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) e.preventDefault();
-      if (e.repeat) return;
+      if (isTyping(e)) return;
+      const key = keyOf(e);
+      if (
+        game.started &&
+        !game.finished &&
+        ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)
+      ) {
+        e.preventDefault();
+      }
       game.keys.add(key);
-      if (!game.started || game.finished) return;
+      if (e.repeat || !game.started || game.finished) return;
       if (key === "e") liftExtinguisher();
       else if (key === "1") pullPin();
       else if (key === "2") grabHose();
@@ -957,12 +1063,17 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
       else if (key === "4") isolateHeat();
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
+      const key = keyOf(e);
       game.keys.delete(key);
       if (key === "3" || key === " ") squeezeEnd();
     };
+    const onBlur = () => {
+      game.keys.clear();
+      squeezeEnd();
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
 
     // Particle seeds.
     const seed = (points: THREE.Points) => {
@@ -1021,8 +1132,11 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
           const cos = Math.cos(game.yaw);
           const prevX = game.pos.x;
           const prevZ = game.pos.z;
-          game.pos.x += ((mx * cos - mz * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
-          game.pos.z += ((-mz * cos - mx * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
+          // Forward (W, mz=-1) must move along the camera's facing
+          // direction (-sin yaw, -cos yaw); right (D, mx=+1) along
+          // (cos yaw, -sin yaw). mz is "backward-positive".
+          game.pos.x += ((mx * cos + mz * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
+          game.pos.z += ((mz * cos - mx * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
           game.pos.x = THREE.MathUtils.clamp(game.pos.x, -2.85, 2.9);
           game.pos.z = THREE.MathUtils.clamp(game.pos.z, -2.05, 3.15);
           const inCounter = game.pos.z < -2.02 && game.pos.x < 1.35;
@@ -1215,6 +1329,14 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
       observer.disconnect();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("pointerlockchange", onLockChange);
+      document.removeEventListener("pointerlockerror", onLockError);
+      document.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("mouseup", onMouseUp);
+      if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+      if (canvasRef.current === renderer.domElement) canvasRef.current = null;
       renderer.dispose();
       refs.scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
@@ -1256,6 +1378,42 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
           <div className="h-5 w-5 rounded-full border-2 border-white/70" />
           <div className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
         </div>
+      )}
+
+      {/* Desktop: click to capture the mouse (pointer lock). Esc releases
+          it, then HUD buttons (incl. End training) are clickable again. */}
+      {hud.started && !hud.finished && isDesktop && !pointerLocked && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4">
+          <button
+            type="button"
+            onClick={requestPointerLock}
+            className="pointer-events-auto flex max-w-md flex-col items-center gap-1.5 rounded-2xl border border-white/25 bg-black/75 px-6 py-4 text-center text-white shadow-2xl backdrop-blur transition hover:bg-black/85"
+          >
+            <MousePointer2 className="h-7 w-7" />
+            <span className="text-lg font-extrabold">
+              {t("Click to control", "انقر للتحكم")}
+            </span>
+            <span className="text-sm leading-6 text-white/85">
+              {lockFailed
+                ? t(
+                    "Mouse capture was blocked — click again, or drag to look and use WASD to walk.",
+                    "تعذّر التقاط الفأرة — انقر مرة أخرى، أو اسحب للنظر واستخدم WASD للمشي.",
+                  )
+                : t(
+                    "The cursor will hide: move the mouse to look/aim, WASD to walk. Press Esc to release the mouse.",
+                    "سيختفي المؤشر: حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD. اضغط Esc لتحرير الفأرة.",
+                  )}
+            </span>
+          </button>
+        </div>
+      )}
+      {hud.started && !hud.finished && isDesktop && pointerLocked && (
+        <p className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white/85 backdrop-blur">
+          {t(
+            "WASD walk • E lift • 1 pin • 2 hose • 4 gas valve • hold Space / left mouse to spray • Esc releases mouse",
+            "WASD للمشي • E للرفع • 1 للمسمار • 2 للخرطوم • 4 لمحبس الغاز • اضغط مطولًا Space أو زر الفأرة الأيسر للرش • Esc لتحرير الفأرة",
+          )}
+        </p>
       )}
 
       {/* Trainer panel */}
@@ -1390,8 +1548,8 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
         )}
       </div>
 
-      {/* Joystick (touch) */}
-      {hud.started && !hud.finished && (
+      {/* Joystick (touch devices only — desktop uses WASD + pointer lock) */}
+      {hud.started && !hud.finished && !isDesktop && (
         <div
           className="absolute bottom-5 start-5 z-20 flex h-28 w-28 touch-none items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur"
           onPointerDown={(e) => {
@@ -1475,8 +1633,8 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
             <p className="mt-3 flex items-start gap-2 text-sm leading-6">
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
               {t(
-                "Computer: WASD/arrows to walk, drag mouse to look, E lift, 1 pin, 2 hose, 4 gas valve, hold Space to spray. Phone: joystick to walk, drag to look, on-screen buttons.",
-                "الكمبيوتر: WASD أو الأسهم للحركة، اسحب بالفأرة للنظر، E للرفع، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة للرش. الجوال: عصا التحكم للحركة، اسحب للنظر، والأزرار على الشاشة.",
+                "Computer: click the scene to capture the mouse (cursor hides), move the mouse to look/aim, WASD/arrows to walk, E lift extinguisher, 1 pin, 2 hose, 4 gas valve, hold Space or the left mouse button to spray. Press Esc to release the mouse — then the on-screen buttons, including End training, are clickable again. Phone: joystick to walk, drag to look, on-screen buttons.",
+                "الكمبيوتر: انقر على المشهد لالتقاط الفأرة (يختفي المؤشر)، حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD أو الأسهم، E لرفع الطفاية، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة أو زر الفأرة الأيسر للرش. اضغط Esc لتحرير الفأرة — عندها تعود أزرار الشاشة قابلة للنقر، ومنها إنهاء التدريب. الجوال: عصا التحكم للحركة، اسحب للنظر، والأزرار على الشاشة.",
               )}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
