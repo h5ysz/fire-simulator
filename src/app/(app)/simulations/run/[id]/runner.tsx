@@ -26,6 +26,8 @@ import { SceneStage } from "@/components/scene/scene-stage";
 import { api, ApiError } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/context";
 import { cn } from "@/lib/utils";
+import { getSim3dRoom } from "@/components/sim3d/room-config";
+import { Sim3dRunner } from "@/components/sim3d/sim3d-runner";
 
 // ── Types (mirror the server payloads). isCorrect is sent only for staff
 //    previews and finished attempts; real trainees never receive it. ────────
@@ -125,14 +127,7 @@ interface AnswerResponse {
 
 // ── Runner ────────────────────────────────────────────────────────────────
 
-export function Runner({
-  attemptId,
-  initial,
-  publicToken,
-  apiBase,
-  resultHref,
-  exitHref,
-}: {
+interface RunnerProps {
   attemptId: string;
   initial: RunnerState;
   publicToken?: string;
@@ -140,7 +135,46 @@ export function Runner({
   apiBase?: string;
   resultHref?: string;
   exitHref?: string;
-}) {
+}
+
+/**
+ * Implemented 3D rooms (kitchen first) run the interactive simulator in
+ * assessment mode; every other scenario keeps the legacy stage/question
+ * flow exactly as before.
+ */
+export function Runner(props: RunnerProps) {
+  const room = getSim3dRoom(props.initial.scenario.code);
+  if (room?.implemented) {
+    const attemptApi =
+      props.apiBase ??
+      (props.publicToken
+        ? `/api/public/t/${props.publicToken}`
+        : `/api/simulations/attempts/${props.attemptId}`);
+    const resultPath =
+      props.resultHref ??
+      (props.publicToken
+        ? `/t/${props.publicToken}/result`
+        : `/simulations/results/${props.attemptId}`);
+    return (
+      <Sim3dRunner
+        scenarioCode={props.initial.scenario.code}
+        attemptApi={attemptApi}
+        resultPath={resultPath}
+        preview={props.initial.attempt.preview}
+      />
+    );
+  }
+  return <LegacyRunner {...props} />;
+}
+
+function LegacyRunner({
+  attemptId,
+  initial,
+  publicToken,
+  apiBase,
+  resultHref,
+  exitHref,
+}: RunnerProps) {
   const { t, isAr } = useI18n();
   const router = useRouter();
   const attemptApi =

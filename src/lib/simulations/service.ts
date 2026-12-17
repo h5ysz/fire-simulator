@@ -13,6 +13,16 @@ import { nextRefNumber } from "@/lib/api/ref-number";
 import { gradeResponses, scoreQuestion, COMPETENCY_BY_TYPE, type Grade } from "./grading";
 import { resolveNextStageKey } from "./branching";
 import { safeJsonArray, safeJsonObject } from "./scenario";
+import {
+  buildSim3dResult,
+  buildSim3dStartMarker,
+  decideSim3dStartClaim,
+  readSim3dStartClaim,
+  SIM3D_UNCLAIMED_ANSWERS,
+  validateSim3dSubmission,
+  Sim3dValidationError,
+} from "./sim3d-submit";
+import { getSim3dRoom } from "@/components/sim3d/room-config";
 
 export class ServiceError extends Error {
   status: number;
@@ -188,6 +198,23 @@ function toSnapshot(scenario: FullScenario, preview: boolean): Snapshot {
   };
 }
 
+/**
+ * Attempt wall-clock deadline. Implemented 3D rooms run a fixed-length
+ * scenario (kitchen: 180s), so their window is the scenario time plus
+ * reading/submit grace — not the legacy question-flow durationMinutes.
+ * This bounds refresh-restart practice inside a one-attempt test: the
+ * clock starts when the attempt is created and never resets.
+ */
+export const SIM3D_DEADLINE_GRACE_SECONDS = 120;
+
+function attemptDeadline(scenario: { code: string; durationMinutes: number }): Date {
+  const room = getSim3dRoom(scenario.code);
+  if (room?.implemented) {
+    return new Date(Date.now() + (room.scenarioSeconds + SIM3D_DEADLINE_GRACE_SECONDS) * 1000);
+  }
+  return new Date(Date.now() + scenario.durationMinutes * 60_000);
+}
+
 function readSnapshot(attempt: { snapshot: string | null }): Snapshot {
   const snapshot = safeJsonObject<Snapshot | null>(attempt.snapshot, null);
   if (!snapshot || !Array.isArray(snapshot.stages) || snapshot.stages.length === 0) {
@@ -323,7 +350,7 @@ export async function startAttempt(params: {
 
   const snapshot = toSnapshot(scenario, preview);
   const firstStage = snapshot.stages[0];
-  const deadline = new Date(Date.now() + scenario.durationMinutes * 60_000);
+  const deadline = attemptDeadline(scenario);
   const refNumber = await nextRefNumber("SIMULATION_ATTEMPT");
 
   const attempt = await db.simulationAttempt.create({
@@ -388,7 +415,7 @@ export async function startLinkedAttempt(link: {
 
   const snapshot = toSnapshot(scenario, false);
   const firstStage = snapshot.stages[0];
-  const deadline = new Date(Date.now() + scenario.durationMinutes * 60_000);
+  const deadline = attemptDeadline(scenario);
   const refNumber = await nextRefNumber("SIMULATION_ATTEMPT");
 
   const attempt = await db.simulationAttempt.create({
@@ -574,7 +601,7 @@ export async function startPublicRoomAttempt(params: {
       stagePath: JSON.stringify([firstStage.key]),
       snapshot: JSON.stringify(snapshot),
       startedAt: new Date(),
-      deadline: new Date(Date.now() + scenario.durationMinutes * 60_000),
+      deadline: attemptDeadline(scenario),
       isPreview: false,
       isPublic: true,
     },
@@ -916,6 +943,176 @@ export async function finishAttempt(attemptId: string) {
   }
   const result = await finalizeAttempt(attemptId);
   return { resultId: result?.id ?? null, alreadyFinished: false };
+}
+
+/**
+ * Claims the single start of a 3D assessment attempt. The first mount
+ * wins an atomic conditional update (IN_PROGRESS, not preview, answers
+ * still unclaimed) that writes the start marker into the existing
+ * answers JSON — no schema change. A refresh, reopen or second tab
+ * finds the marker and is told the attempt already started, so the
+ * client never mounts a fresh playable scene. Staff preview attempts
+ * claim nothing and record nothing.
+ */
+export async function claimSim3dStart(attemptId: string) {
+  const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+
+  const snapshot = readSnapshot(attempt);
+  const room = getSim3dRoom(snapshot.scenario.code);
+  const decide = (row: typeof attempt) =>
+    decideSim3dStartClaim({
+      status: row.status,
+      isPreview: row.isPreview,
+      answers: row.answers,
+      implemented: Boolean(room?.implemented),
+      deadline: row.deadline,
+      now: new Date(),
+    });
+
+  const decision = decide(attempt);
+  if (decision.action === "reject") {
+    throw new ServiceError(decision.message, decision.code, decision.status);
+  }
+  if (decision.action === "preview") return { claimed: true, preview: true };
+  if (decision.action === "already_finished") {
+    return { claimed: false, alreadyFinished: true };
+  }
+  if (decision.action === "already_started" || decision.action === "expired") {
+    return { claimed: false, alreadyStarted: true, reason: decision.action };
+  }
+
+  // Atomic claim: exactly one concurrent mount matches the unclaimed
+  // answers values; every other mount updates zero rows.
+  const claimed = await db.simulationAttempt.updateMany({
+    where: {
+      id: attempt.id,
+      status: "IN_PROGRESS",
+      isPreview: false,
+      OR: SIM3D_UNCLAIMED_ANSWERS.map((answers) => ({ answers })),
+    },
+    data: { answers: buildSim3dStartMarker(snapshot.scenario.code, new Date()) },
+  });
+  if (claimed.count === 1) return { claimed: true };
+
+  // Lost the race (or the attempt changed under us): report the fresh
+  // state instead of granting a scene.
+  const fresh = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!fresh) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  const freshDecision = decide(fresh);
+  if (freshDecision.action === "already_finished") {
+    return { claimed: false, alreadyFinished: true };
+  }
+  return { claimed: false, alreadyStarted: true, reason: "already_started" as const };
+}
+
+/**
+ * Submits a 3D simulator run (implemented rooms only, kitchen first).
+ * The client sends only the event log + endedBy; the score is always
+ * recomputed here from the log. One attempt: the attempt row is claimed
+ * atomically (IN_PROGRESS → SUBMITTED) inside the same transaction that
+ * writes the result, so a double-submit — double click, retry after a
+ * network error, or a second tab — returns the already-stored result
+ * instead of overwriting it.
+ */
+export async function submitSim3dAttempt(attemptId: string, body: unknown) {
+  const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+
+  if (attempt.status === "SUBMITTED" || attempt.status === "GRADED") {
+    const existing = await db.simulationResult.findUnique({ where: { attemptId } });
+    return { resultId: existing?.id ?? null, alreadyFinished: true };
+  }
+  if (attempt.status !== "IN_PROGRESS") {
+    throw new ServiceError("Attempt is not in progress", "NOT_ACTIVE", 409);
+  }
+  if (attempt.isPreview) {
+    throw new ServiceError("Preview attempts are not recorded", "PREVIEW_NOT_RECORDED", 409);
+  }
+
+  const snapshot = readSnapshot(attempt);
+  const room = getSim3dRoom(snapshot.scenario.code);
+  if (!room?.implemented) {
+    throw new ServiceError(
+      "This scenario does not use the 3D simulator",
+      "SIM3D_NOT_IMPLEMENTED",
+      409,
+    );
+  }
+
+  let submission;
+  try {
+    submission = validateSim3dSubmission(body, { scenarioSeconds: room.scenarioSeconds });
+  } catch (error) {
+    if (error instanceof Sim3dValidationError) {
+      throw new ServiceError(error.message, error.code, error.status);
+    }
+    throw error;
+  }
+
+  // A log submitted long after the wall-clock deadline (e.g. refreshed
+  // and practised, then submitted) is recorded but cannot pass. The
+  // grace covers a slow network on a legitimately finished run.
+  const forceTimedOut = Boolean(
+    attempt.deadline && Date.now() > attempt.deadline.getTime() + 60_000,
+  );
+  const mapping = buildSim3dResult(submission, {
+    scenarioCode: snapshot.scenario.code,
+    scenarioSeconds: room.scenarioSeconds,
+    // Kitchen-type rooms: heat/gas isolation is a scored step. The room
+    // config's pre-steps declare it; the engine already emits the event.
+    requiresHeatIsolation: snapshot.scenario.code === "KITCHEN_OIL_FIRE",
+    forceTimedOut,
+    startClaimedAt: readSim3dStartClaim(attempt.answers)?.claimedAt ?? null,
+  });
+
+  try {
+    const result = await db.$transaction(async (tx) => {
+      const claimed = await tx.simulationAttempt.updateMany({
+        where: { id: attempt.id, status: "IN_PROGRESS" },
+        data: {
+          status: "SUBMITTED",
+          score: mapping.attempt.score,
+          maxScore: mapping.attempt.maxScore,
+          scorePercent: mapping.attempt.scorePercent,
+          passed: mapping.attempt.passed,
+          criticalFail: mapping.attempt.criticalFail,
+          timedOut: mapping.attempt.timedOut,
+          durationSec: mapping.attempt.durationSec,
+          answers: mapping.attempt.answers,
+          submittedAt: new Date(),
+          currentStageKey: null,
+        },
+      });
+      if (claimed.count === 0) return null; // lost the race; handled below
+      const created = await tx.simulationResult.create({
+        data: { attemptId: attempt.id, ...mapping.result },
+      });
+      await tx.simulationTestLink.updateMany({
+        where: { attemptId: attempt.id },
+        data: { status: "COMPLETED" },
+      });
+      return created;
+    });
+
+    if (!result) {
+      const existing = await db.simulationResult.findUnique({ where: { attemptId } });
+      return { resultId: existing?.id ?? null, alreadyFinished: true };
+    }
+    return {
+      resultId: result.id,
+      alreadyFinished: false,
+      score: mapping.outcome.score,
+      passed: mapping.outcome.passed,
+    };
+  } catch (error) {
+    // Unique attemptId on SimulationResult: a concurrent submit won.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const existing = await db.simulationResult.findUnique({ where: { attemptId } });
+      return { resultId: existing?.id ?? null, alreadyFinished: true };
+    }
+    throw error;
+  }
 }
 
 export async function getResult(attemptId: string) {
