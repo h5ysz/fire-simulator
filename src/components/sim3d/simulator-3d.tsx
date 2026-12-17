@@ -449,8 +449,11 @@ function buildKitchen(): SceneRefs {
   box(scene, 1.0, 0.08, 0.62, -1.3, 1.98, -2.66, steelMat, true);
   box(scene, 0.44, 1.0, 0.4, -1.3, 2.55, -2.8, steelMat);
 
-  // The burning oil pan on the front-right burner.
-  const fireBase = new THREE.Vector3(-1.08, 1.0, -2.5);
+  // The burning oil pan on the front-right burner. fireBase is the
+  // centre of the oil surface inside the pan (pan top radius 0.21 m,
+  // rim at y≈1.02): every flame, smoke and ember element originates
+  // here and rises above the pan only — never beside the stove.
+  const fireBase = new THREE.Vector3(-1.08, 1.022, -2.5);
   const pan = new THREE.Mesh(
     new THREE.CylinderGeometry(0.21, 0.17, 0.07, 28),
     new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.4, metalness: 0.7 }),
@@ -463,7 +466,7 @@ function buildKitchen(): SceneRefs {
     new THREE.MeshStandardMaterial({ color: 0x5a2c08, roughness: 0.15, emissive: 0x903c00, emissiveIntensity: 0.55 }),
   );
   oil.rotation.x = -Math.PI / 2;
-  oil.position.set(fireBase.x, 1.022, fireBase.z);
+  oil.position.set(fireBase.x, fireBase.y, fireBase.z);
   scene.add(oil);
   const panHandle = box(scene, 0.3, 0.025, 0.045, fireBase.x + 0.33, 1.0, fireBase.z, blackMat);
   panHandle.rotation.y = -0.35;
@@ -475,7 +478,7 @@ function buildKitchen(): SceneRefs {
     }),
   );
   blanket.rotation.x = -Math.PI / 2;
-  blanket.position.set(fireBase.x, 1.03, fireBase.z);
+  blanket.position.set(fireBase.x, fireBase.y + 0.008, fireBase.z);
   blanket.scale.setScalar(0.2);
   scene.add(blanket);
 
@@ -582,7 +585,8 @@ function buildKitchen(): SceneRefs {
   fill.position.set(-3, 2.4, 3);
   scene.add(fill);
   const fireLight = new THREE.PointLight(0xff7a22, 30, 9, 1.7);
-  fireLight.position.set(fireBase.x, 1.55, fireBase.z + 0.25);
+  // Centred directly above the pan so the glow reads as the pan fire.
+  fireLight.position.set(fireBase.x, fireBase.y + 0.43, fireBase.z);
   scene.add(fireLight);
 
   // Flames: crossed shader planes billboarding around Y.
@@ -598,12 +602,15 @@ function buildKitchen(): SceneRefs {
     side: THREE.DoubleSide,
   });
   for (let i = 0; i < 3; i += 1) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.25), flameMat);
-    plane.position.y = 0.55;
+    // Plane width matches the pan diameter (0.42 m) so the shader body
+    // (~92% of plane width at the base) stays inside the pan rim, and
+    // the plane bottom sits exactly on the oil surface.
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.85), flameMat);
+    plane.position.y = 0.425;
     plane.rotation.y = (Math.PI / 3) * i;
     flameGroup.add(plane);
   }
-  flameGroup.position.set(fireBase.x, 1.02, fireBase.z);
+  flameGroup.position.set(fireBase.x, fireBase.y, fireBase.z);
   scene.add(flameGroup);
 
   const makePoints = (count: number, color: number, size: number, opacity: number, additive = false) => {
@@ -619,7 +626,7 @@ function buildKitchen(): SceneRefs {
     scene.add(points);
     return points;
   };
-  const smoke = makePoints(420, 0x4a423e, 0.16, 0.34);
+  const smoke = makePoints(420, 0x4a423e, 0.13, 0.34);
   const embers = makePoints(260, 0xffa63d, 0.022, 0.95, true);
   // Fine wet-chemical mist (not a dry-powder cloud).
   const spray = makePoints(900, 0xf6efdc, 0.035, 0.55);
@@ -1156,10 +1163,12 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
           const closest = camera.position.clone().addScaledVector(aimDir, along);
           return closest.distanceTo(center);
         };
-        const baseCenter = refs.fireBase.clone().add(new THREE.Vector3(0, 0.1, 0));
-        const topCenter = refs.fireBase.clone().add(new THREE.Vector3(0, 0.78, 0));
-        const aimingBase = rayDistTo(baseCenter) < 0.46;
-        const aimingTop = !aimingBase && rayDistTo(topCenter) < 0.46;
+        // Aim targets match the visible pan fire: base = oil surface in
+        // the pan, top = flame tips directly above it (~0.85 m tall).
+        const baseCenter = refs.fireBase.clone().add(new THREE.Vector3(0, 0.08, 0));
+        const topCenter = refs.fireBase.clone().add(new THREE.Vector3(0, 0.62, 0));
+        const aimingBase = rayDistTo(baseCenter) < 0.3;
+        const aimingTop = !aimingBase && rayDistTo(topCenter) < 0.34;
 
         const discharging =
           game.squeezing && game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
@@ -1294,22 +1303,28 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
       refs.flameUniforms.uTime.value = tNow;
       refs.flameUniforms.uIntensity.value = game.intensity;
       refs.flameGroup.visible = game.intensity > 0.01;
-      refs.flameGroup.scale.setScalar(0.45 + game.intensity * 0.75);
+      // Shrink mostly in height as the fire dies; width never exceeds
+      // the pan diameter (scale 1 = 0.44 m plane over the 0.42 m pan).
+      const flameWidth = 0.72 + game.intensity * 0.28;
+      refs.flameGroup.scale.set(flameWidth, 0.35 + game.intensity * 0.65, flameWidth);
       refs.flameGroup.rotation.y = Math.atan2(camera.position.x - refs.fireBase.x, camera.position.z - refs.fireBase.z);
       refs.fireLight.intensity = game.intensity * (26 + Math.sin(tNow * 11) * 5 + Math.sin(tNow * 23.7) * 4);
       const blanketMat = refs.blanket.material as THREE.MeshStandardMaterial;
       blanketMat.opacity = game.blanketAmt * 0.92;
-      refs.blanket.scale.setScalar(0.2 + game.blanketAmt * 0.85);
+      // Blanket radius caps at 0.19 m — the oil surface, inside the rim.
+      refs.blanket.scale.setScalar(0.2 + game.blanketAmt * 0.75);
 
       const updateRising = (points: THREE.Points, seeds: number[], speed: number, spread: number, top: number) => {
         const pos = points.geometry.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < pos.count; i += 1) {
           const phase = (seeds[i] + tNow * speed * (0.6 + seeds[(i * 5) % pos.count])) % 1;
+          // Spawn inside the pan (offset ≤ ~0.07 m from its centre) and
+          // widen only as the plume rises above the stove.
           pos.setXYZ(
             i,
-            refs.fireBase.x + (seeds[(i * 3) % pos.count] - 0.5) * spread * (0.4 + phase),
-            1.05 + phase * top,
-            refs.fireBase.z + (seeds[(i * 11) % pos.count] - 0.5) * spread * (0.4 + phase),
+            refs.fireBase.x + (seeds[(i * 3) % pos.count] - 0.5) * spread * (0.35 + phase),
+            refs.fireBase.y + 0.03 + phase * top,
+            refs.fireBase.z + (seeds[(i * 11) % pos.count] - 0.5) * spread * (0.35 + phase),
           );
         }
         pos.needsUpdate = true;
@@ -1317,8 +1332,8 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
         points.geometry.setDrawRange(0, Math.floor(pos.count * q.particles * Math.max(0.08, game.intensity)));
         points.visible = game.intensity > 0.02;
       };
-      updateRising(refs.smoke, smokeSeed, 0.16, 0.55, 1.9);
-      updateRising(refs.embers, emberSeed, 0.5, 0.4, 1.35);
+      updateRising(refs.smoke, smokeSeed, 0.16, 0.38, 1.55);
+      updateRising(refs.embers, emberSeed, 0.5, 0.26, 0.85);
 
       renderer.render(refs.scene, camera);
     };
