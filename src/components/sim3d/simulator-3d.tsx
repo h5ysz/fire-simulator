@@ -63,6 +63,7 @@ interface HudState {
   nearBracket: boolean;
   nearValve: boolean;
   spraying: boolean;
+  aimEffective: boolean;
   message: string | null;
   lastDeduction: string | null;
   tier: QualityTier;
@@ -82,6 +83,7 @@ const INITIAL_HUD: HudState = {
   nearBracket: false,
   nearValve: false,
   spraying: false,
+  aimEffective: false,
   message: null,
   lastDeduction: null,
   tier: "balanced",
@@ -675,6 +677,7 @@ interface GameState {
   noSweepEmitted: boolean;
   flareWarned: boolean;
   deductionCount: number;
+  aimEffective: boolean;
 }
 
 function freshGame(): GameState {
@@ -706,6 +709,7 @@ function freshGame(): GameState {
     noSweepEmitted: false,
     flareWarned: false,
     deductionCount: 0,
+    aimEffective: false,
   };
 }
 
@@ -1156,6 +1160,13 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
         }
 
         const distToFire = Math.hypot(game.pos.x - refs.fireBase.x, game.pos.z - refs.fireBase.z);
+        // One aim system: the crosshair sits at the exact canvas centre,
+        // so the aim ray is the camera's forward direction. Sync the
+        // camera transform first so the ray matches what is on screen
+        // this frame (not last frame's).
+        camera.position.set(game.pos.x, game.pos.y, game.pos.z);
+        camera.rotation.set(game.pitch, game.yaw, 0);
+        camera.updateMatrixWorld();
         camera.getWorldDirection(aimDir);
         const rayDistTo = (center: THREE.Vector3) => {
           toBase.copy(center).sub(camera.position);
@@ -1165,14 +1176,25 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
         };
         // Aim targets match the visible pan fire: base = oil surface in
         // the pan, top = flame tips directly above it (~0.85 m tall).
+        // Radius grows slightly with distance (same angular tolerance),
+        // so putting the + on the pan always registers.
         const baseCenter = refs.fireBase.clone().add(new THREE.Vector3(0, 0.08, 0));
         const topCenter = refs.fireBase.clone().add(new THREE.Vector3(0, 0.62, 0));
-        const aimingBase = rayDistTo(baseCenter) < 0.3;
-        const aimingTop = !aimingBase && rayDistTo(topCenter) < 0.34;
+        const baseRayDist = rayDistTo(baseCenter);
+        const baseRadius = Math.max(0.36, distToFire * 0.17);
+        const aimingBase = baseRayDist < baseRadius;
+        const aimingTop = !aimingBase && rayDistTo(topCenter) < Math.max(0.36, distToFire * 0.17);
+        // Hit quality falls off toward the edge of the base target.
+        const aimQuality = THREE.MathUtils.clamp(1 - baseRayDist / (baseRadius * 1.6), 0.35, 1);
+        // Effective range: too-close is a scored warning (safeDistanceM),
+        // not a hard zero — the agent still lands if the trainee is close.
+        const inRange = distToFire <= 3.8 && distToFire >= 0.45;
 
         const discharging =
           game.squeezing && game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
-        const effective = discharging && aimingBase && distToFire <= 4.4 && distToFire >= 0.9;
+        const effective = discharging && aimingBase && inRange;
+        game.aimEffective =
+          aimingBase && inRange && game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed;
 
         if (discharging) {
           game.fill = Math.max(0, game.fill - dt * 3.4);
@@ -1204,9 +1226,12 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
           game.sweepMinYaw = Math.min(game.sweepMinYaw, game.yaw);
           game.sweepMaxYaw = Math.max(game.sweepMaxYaw, game.yaw);
           const sweepRange = game.sweepMaxYaw - game.sweepMinYaw;
-          const sweepFactor = THREE.MathUtils.clamp(sweepRange / 0.35, 0.25, 1);
-          game.intensity -= dt * 0.085 * sweepFactor;
-          game.blanketAmt = Math.min(1, game.blanketAmt + dt * 0.16 * sweepFactor);
+          // Sweeping across the pan (~0.18 rad at fighting distance)
+          // gives full effect; holding still still works, just slower
+          // (and earns the no-sweep deduction below).
+          const sweepFactor = THREE.MathUtils.clamp(0.55 + sweepRange / 0.4, 0.55, 1);
+          game.intensity -= dt * 0.17 * aimQuality * sweepFactor;
+          game.blanketAmt = Math.min(1, game.blanketAmt + dt * 0.24 * aimQuality * sweepFactor);
           if (
             !game.noSweepEmitted &&
             game.effectiveTime - game.sweepWindowStart > 3.5 &&
@@ -1223,7 +1248,7 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
         } else if (game.intensity > 0.03 && game.intensity < 0.92) {
           // Flare-back if you stop early (slower once heat is isolated).
           const before = game.intensity;
-          game.intensity = Math.min(0.92, game.intensity + dt * (game.heatIsolated ? 0.007 : 0.02));
+          game.intensity = Math.min(0.92, game.intensity + dt * (game.heatIsolated ? 0.005 : 0.012));
           if (!game.flareWarned && game.intensity - before > 0 && game.blanketAmt > 0.15) {
             game.flareWarned = true;
             say(
@@ -1247,15 +1272,26 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
         refs.spray.visible = discharging;
         if (discharging) {
           refs.viewNozzle.getWorldPosition(nozzleWorld);
+          // The stream converges on the point under the crosshair: the
+          // target is on the camera-centre ray, at the pan's distance
+          // when aiming at the fire, else at full throw. (Previously
+          // particles flew parallel from the offset nozzle with a heavy
+          // gravity drop, so the visible stream landed left/below the +.)
+          const throwDist = aimingBase || aimingTop
+            ? THREE.MathUtils.clamp(camera.position.distanceTo(baseCenter), 0.6, 3.6)
+            : 3.4;
+          const targetX = camera.position.x + aimDir.x * throwDist;
+          const targetY = camera.position.y + aimDir.y * throwDist;
+          const targetZ = camera.position.z + aimDir.z * throwDist;
           const pos = refs.spray.geometry.attributes.position as THREE.BufferAttribute;
           for (let i = 0; i < pos.count; i += 1) {
             const phase = (spraySeed[i] + tNow * 1.9) % 1;
-            const spread = 0.02 + phase * 0.16;
+            const spread = 0.015 + phase * 0.13;
             const a = spraySeed[(i * 7) % pos.count] * Math.PI * 2;
-            const px = nozzleWorld.x + aimDir.x * phase * 3.1 + Math.cos(a) * spread * (spraySeed[i] - 0.5);
-            const py = nozzleWorld.y + aimDir.y * phase * 3.1 + Math.sin(a) * spread * 0.6 - phase * phase * 0.55;
-            const pz = nozzleWorld.z + aimDir.z * phase * 3.1 + Math.sin(a) * spread * (spraySeed[(i * 3) % pos.count] - 0.5);
-            pos.setXYZ(i, px, Math.max(0.92, py), pz);
+            const px = nozzleWorld.x + (targetX - nozzleWorld.x) * phase + Math.cos(a) * spread * (spraySeed[i] - 0.5);
+            const py = nozzleWorld.y + (targetY - nozzleWorld.y) * phase + Math.sin(a) * spread * 0.6 - phase * phase * 0.07;
+            const pz = nozzleWorld.z + (targetZ - nozzleWorld.z) * phase + Math.sin(a) * spread * (spraySeed[(i * 3) % pos.count] - 0.5);
+            pos.setXYZ(i, px, Math.max(0.05, py), pz);
           }
           pos.needsUpdate = true;
           const q = QUALITY[tier];
@@ -1271,6 +1307,7 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
             fill: Math.round(game.fill),
             fireIntensity: game.intensity,
             spraying: discharging,
+            aimEffective: game.aimEffective,
             nearBracket:
               Math.hypot(game.pos.x - refs.bracketPos.x, game.pos.z - refs.bracketPos.z) < 1.6,
             nearValve:
@@ -1389,9 +1426,21 @@ export function Simulator3D({ scenarioCode = "KITCHEN_OIL_FIRE" }: { scenarioCod
 
       {/* Crosshair */}
       {hud.started && !hud.finished && (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 text-white/85">
-          <div className="h-5 w-5 rounded-full border-2 border-white/70" />
-          <div className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+          {/* Turns green when the + is on the base of the fire in range,
+              so the trainee can see the aim point is registering. */}
+          <div
+            className={cn(
+              "h-5 w-5 rounded-full border-2 transition-colors",
+              hud.aimEffective ? "border-emerald-300" : "border-white/70",
+            )}
+          />
+          <div
+            className={cn(
+              "absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors",
+              hud.aimEffective ? "bg-emerald-300" : "bg-white",
+            )}
+          />
         </div>
       )}
 
