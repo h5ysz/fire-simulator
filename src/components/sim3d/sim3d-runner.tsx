@@ -46,12 +46,15 @@ export function Sim3dRunner({
   scenarioCode,
   attemptApi,
   resultPath,
+  exitPath = "/simulations",
   preview,
 }: {
   scenarioCode: string;
   /** e.g. /api/public/t/<token> — start/submit go to `${attemptApi}/sim3d-*`. */
   attemptApi: string;
   resultPath: string;
+  /** Where Exit goes before the attempt finishes (intro screen). */
+  exitPath?: string;
   /** Staff preview attempt: restart allowed in-simulator, nothing recorded. */
   preview: boolean;
 }) {
@@ -313,15 +316,23 @@ export function Sim3dRunner({
           preview
             ? undefined // simulator default: back to /simulations
             : () => {
-                // Exit never loses the result and never retries: if the
-                // submit is still pending/failed, (re)send it — success
-                // navigates to the report; if already stored, go now.
-                if (submitState === "done") {
+                // Exit must always leave. Before finishing (intro
+                // screen) there is no result to submit — go straight
+                // to the exit destination. After finishing, exit
+                // never loses the result: if stored, go to the
+                // report; if submit pending/failed, (re)send it and
+                // its success navigates to the report.
+                if (!payloadRef.current) {
+                  router.push(exitPath);
+                  router.refresh();
+                } else if (submitState === "done") {
                   router.push(resultPath);
                   router.refresh();
-                } else {
+                } else if (!inFlightRef.current) {
                   void submit();
                 }
+                // else: submit already in flight — its success
+                // navigation to the report is the exit.
               }
         }
       />
