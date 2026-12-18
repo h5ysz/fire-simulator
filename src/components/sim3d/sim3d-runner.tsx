@@ -200,7 +200,10 @@ export function Sim3dRunner({
   if (phase === "questions") {
     const allAnswered = questions.every((q) => answers[q.id]);
     return (
-      <div className="flex justify-center p-4">
+      // dark-scene-ui: this panel is intentionally near-black, so its
+      // text-white must stay white — the light brand theme otherwise
+      // remaps text-white to burgundy-deep (unreadable on black).
+      <div className="dark-scene-ui flex justify-center p-4">
         <div className="w-full max-w-2xl border border-white/[.28] bg-[rgba(12,11,13,.94)] px-6 py-6 text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
           <h2 className="text-center text-[clamp(24px,5.5vw,32px)] font-black">
             {t("Knowledge questions", "الأسئلة المعرفية")}
