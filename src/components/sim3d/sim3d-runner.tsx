@@ -201,6 +201,21 @@ export function Sim3dRunner({
         scenarioCode={scenarioCode}
         mode={preview ? "preview" : "assessment"}
         onFinish={onFinish}
+        onExit={
+          preview
+            ? undefined // simulator default: back to /simulations
+            : () => {
+                // Exit never loses the result and never retries: if the
+                // submit is still pending/failed, (re)send it — success
+                // navigates to the report; if already stored, go now.
+                if (submitState === "done") {
+                  router.push(resultPath);
+                  router.refresh();
+                } else {
+                  void submit();
+                }
+              }
+        }
       />
 
       {submitState !== "playing" && (
