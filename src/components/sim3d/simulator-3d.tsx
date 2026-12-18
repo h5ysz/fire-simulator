@@ -12,6 +12,7 @@
 // gets the rich scene and phones stay smooth.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import * as THREE from "three";
 import {
   AlertTriangle,
@@ -21,6 +22,7 @@ import {
   Gauge,
   Hand,
   Info,
+  LogOut,
   MousePointer2,
   Move,
   RotateCcw,
@@ -141,29 +143,73 @@ function woodFloorTexture(): THREE.CanvasTexture {
 
 function tileTexture(): THREE.CanvasTexture {
   const texture = canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = "#cfd6d2";
+    ctx.fillStyle = "#6f675c";
     ctx.fillRect(0, 0, w, h);
     const n = 4;
     for (let x = 0; x < n; x += 1) {
       for (let y = 0; y < n; y += 1) {
-        ctx.fillStyle = `hsl(160, 8%, ${80 + Math.random() * 7}%)`;
+        const tone = 0.9 + Math.random() * 0.18;
+        ctx.fillStyle = `rgb(${Math.round(160 * tone)},${Math.round(150 * tone)},${Math.round(134 * tone)})`;
         ctx.fillRect((x * w) / n + 2, (y * h) / n + 2, w / n - 4, h / n - 4);
       }
     }
   });
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(6, 2);
+  texture.repeat.set(4, 1.4);
+  return texture;
+}
+
+/** Warm plaster wall texture (prototype palette). */
+function wallTexture(): THREE.CanvasTexture {
+  const texture = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#bfae97";
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i += 1) {
+      ctx.fillStyle = `rgba(120,100,75,${Math.random() * 0.09})`;
+      ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+  });
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 1.5);
+  return texture;
+}
+
+/** Light marble countertop texture (prototype palette). */
+function marbleTexture(): THREE.CanvasTexture {
+  const texture = canvasTexture(512, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#e9e4da";
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i += 1) {
+      ctx.strokeStyle = `rgba(120,112,100,${0.12 + Math.random() * 0.25})`;
+      ctx.lineWidth = 0.7 + Math.random() * 1.8;
+      ctx.beginPath();
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + 80, y + 40, x + 180, y + 70, x + 300, y + 90);
+      ctx.stroke();
+    }
+  });
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 1);
   return texture;
 }
 
 /** Arabic wet-chemical label wrapped on the extinguisher body. */
 function extinguisherLabelTexture(): THREE.CanvasTexture {
-  return canvasTexture(512, 512, (ctx, w, h) => {
+  const texture = canvasTexture(512, 512, (ctx, w, h) => {
     ctx.fillStyle = "#f5f2ea";
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "#b4232a";
     ctx.fillRect(0, 0, w, 86);
+    // Keep all artwork in the front-facing centre of the wrap so text
+    // does not curve away around the sides of the cylinder.
+    ctx.translate(w / 2, 0);
+    ctx.scale(0.58, 1);
+    ctx.translate(-w / 2, 0);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 44px Tahoma, sans-serif";
     ctx.textAlign = "center";
@@ -195,6 +241,11 @@ function extinguisherLabelTexture(): THREE.CanvasTexture {
     ctx.fillText("WET CHEMICAL • CLASS F/K", w / 2, 392);
     ctx.fillText("لا تستخدم الماء على الزيت المشتعل", w / 2, 442);
   });
+  // Cylinder side UVs present the texture mirrored from outside;
+  // flip U so the Arabic/English label reads correctly.
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.repeat.x = -1;
+  return texture;
 }
 
 function signTexture(lines: string[], bg: string, fg: string): THREE.CanvasTexture {
@@ -364,13 +415,16 @@ const FLAME_FRAGMENT = `
     vec2 uv = vUv;
     float n = noise(vec2(uv.x * 5.0, uv.y * 3.0 - uTime * 2.6))
             + 0.5 * noise(vec2(uv.x * 11.0, uv.y * 6.0 - uTime * 4.2));
-    float width = 0.46 * (1.0 - uv.y * 0.78) * (0.55 + 0.45 * uIntensity);
-    float body = smoothstep(width, width * 0.25, abs(uv.x - 0.5) + (n - 0.75) * 0.16);
-    float shape = body * smoothstep(1.0, 0.55, uv.y + (n - 0.75) * 0.35) * uIntensity;
+    float width = 0.46 * (1.0 - uv.y * 0.72) * (0.6 + 0.4 * uIntensity);
+    // NOTE: smoothstep edges must be ascending — reversed edges are
+    // undefined behaviour in GLSL and made the flames vanish on some GPUs.
+    float body = 1.0 - smoothstep(width * 0.2, width, abs(uv.x - 0.5) + (n - 0.75) * 0.14);
+    float rise = 1.0 - smoothstep(0.45, 1.0, uv.y + (n - 0.75) * 0.32);
+    float shape = body * rise * (0.35 + 0.65 * uIntensity);
     if (shape < 0.02) discard;
-    vec3 col = mix(vec3(0.85, 0.16, 0.02), vec3(1.0, 0.55, 0.08), shape);
-    col = mix(col, vec3(1.0, 0.9, 0.45), pow(shape, 3.0));
-    gl_FragColor = vec4(col * (1.4 + shape), shape * 0.92);
+    vec3 col = mix(vec3(0.9, 0.2, 0.02), vec3(1.0, 0.58, 0.08), shape);
+    col = mix(col, vec3(1.0, 0.92, 0.5), pow(shape, 2.5));
+    gl_FragColor = vec4(col * (2.0 + shape * 1.2), min(1.0, shape * 1.15));
   }
 `;
 
@@ -390,88 +444,130 @@ function box(
 }
 
 function buildKitchen(): SceneRefs {
+  // Layout, dimensions, palette and dressing ported from the approved
+  // standalone prototype (mhky-khtbr-ltfy) so trainees see the same
+  // kitchen: 8.4 x 7.6 m room, L-shaped dark cabinetry with marble
+  // counters along the back + right walls, wide steel stove at x=-0.7,
+  // fridge and exit door on the LEFT wall, extinguisher wall-mounted
+  // beside the exit, window with blinds on the right wall.
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1a1210);
-  scene.fog = new THREE.FogExp2(0x241612, 0.045);
+  scene.background = new THREE.Color(0x17110d);
+  scene.fog = new THREE.Fog(0x1a120c, 9, 20);
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8c9b8, roughness: 0.95 });
-  const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x2e3438, roughness: 0.55, metalness: 0.15 });
-  const counterMat = new THREE.MeshStandardMaterial({ color: 0xe6ded2, roughness: 0.25, metalness: 0.05 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xb9bec4, roughness: 0.3, metalness: 0.85 });
-  const blackMat = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.6 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.95 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xe6ded0, roughness: 0.95 });
+  const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.55, metalness: 0.08 });
+  const cabFaceMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.48, metalness: 0.08 });
+  const counterMat = new THREE.MeshStandardMaterial({ map: marbleTexture(), roughness: 0.28, metalness: 0.05 });
+  const tileMat = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.35 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xb9bec6, roughness: 0.32, metalness: 0.55 });
+  const steelDarkMat = new THREE.MeshStandardMaterial({ color: 0x6d727b, roughness: 0.42, metalness: 0.5 });
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.5, metalness: 0.3 });
+  const glassDarkMat = new THREE.MeshStandardMaterial({ color: 0x0d1014, roughness: 0.18, metalness: 0.6 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc9a24d, roughness: 0.32, metalness: 0.6 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf2efe9, roughness: 0.5 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.32, metalness: 0.25 });
+  const mat = (color: number, roughness = 0.75, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const cyl = (
+    rt: number, rb: number, h: number, material: THREE.Material,
+    x: number, y: number, z: number, seg = 28,
+  ) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
 
-  // Floor, walls, ceiling.
+  // Floor + rug, walls, ceiling (prototype dimensions).
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.6, 6.8),
-    new THREE.MeshStandardMaterial({ map: woodFloorTexture(), roughness: 0.7 }),
+    new THREE.PlaneGeometry(8.4, 7.6),
+    new THREE.MeshStandardMaterial({ map: woodFloorTexture(), roughness: 0.62, metalness: 0.05 }),
   );
   floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0, 0.1);
   floor.receiveShadow = true;
   scene.add(floor);
-  const backWall = box(scene, 6.6, 3.1, 0.15, 0, 1.55, -3.05, wallMat);
-  backWall.receiveShadow = true;
-  box(scene, 0.15, 3.1, 6.8, -3.28, 1.55, 0.2, wallMat);
-  box(scene, 0.15, 3.1, 6.8, 3.28, 1.55, 0.2, wallMat);
-  box(scene, 6.6, 3.1, 0.15, 0, 1.55, 3.55, wallMat);
-  box(scene, 6.6, 0.12, 6.8, 0, 3.12, 0.2, new THREE.MeshStandardMaterial({ color: 0xe8e0d2, roughness: 1 }));
-  // Tiled backsplash behind the stove run.
-  const splash = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.4, 1.5),
-    new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.35 }),
-  );
-  splash.position.set(-0.9, 1.65, -2.96);
+  box(scene, 2.6, 0.015, 1.1, -0.4, 0.008, -1.35, mat(0x46302a, 0.95));
+  box(scene, 8.4, 3.2, 0.15, 0, 1.6, -3.28, wallMat);
+  box(scene, 0.15, 3.2, 7.6, -4.05, 1.6, 0.1, wallMat);
+  box(scene, 0.15, 3.2, 7.6, 4.05, 1.6, 0.1, wallMat);
+  box(scene, 8.4, 0.15, 7.6, 0, 3.18, 0.1, ceilMat);
+  box(scene, 8.4, 3.2, 0.15, 0, 1.6, 3.95, wallMat);
+  // Tiled backsplash: full back wall + right run.
+  const splash = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 0.95), tileMat);
+  splash.position.set(-0.2, 1.42, -3.19);
+  splash.receiveShadow = true;
   scene.add(splash);
+  const splash2 = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 0.95), tileMat);
+  splash2.rotation.y = -Math.PI / 2;
+  splash2.position.set(3.96, 1.42, -1.3);
+  scene.add(splash2);
 
-  // Base cabinets + countertop along the back wall, stove in the middle.
-  box(scene, 4.4, 0.86, 0.62, -0.9, 0.43, -2.66, cabinetMat, true);
-  box(scene, 4.5, 0.05, 0.68, -0.9, 0.885, -2.66, counterMat, true);
-  for (let i = 0; i < 5; i += 1) {
-    const x = -2.75 + i * 0.92;
-    box(scene, 0.8, 0.68, 0.03, x, 0.42, -2.34, new THREE.MeshStandardMaterial({ color: 0x363e44, roughness: 0.5 }));
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), steelMat);
-    knob.position.set(x + 0.3, 0.68, -2.31);
+  // L-shaped base cabinets + marble counters (back run + right run).
+  box(scene, 7.1, 0.86, 0.68, -0.4, 0.45, -2.86, cabinetMat, true);
+  box(scene, 7.24, 0.055, 0.76, -0.4, 0.905, -2.84, counterMat, true);
+  box(scene, 7.1, 0.1, 0.6, -0.4, 0.05, -2.9, blackMat);
+  box(scene, 0.68, 0.86, 3.9, 3.58, 0.45, -1.25, cabinetMat, true);
+  box(scene, 0.76, 0.055, 4.04, 3.56, 0.905, -1.25, counterMat, true);
+  box(scene, 0.6, 0.1, 3.9, 3.62, 0.05, -1.25, blackMat);
+  // Cabinet doors, drawer fronts and brass knobs.
+  for (let i = 0; i < 8; i += 1) {
+    const x = -3.55 + i * 0.88;
+    if (x > -1.45 && x < 0.05) continue; // stove bay
+    box(scene, 0.76, 0.68, 0.03, x, 0.47, -2.51, cabFaceMat);
+    box(scene, 0.76, 0.1, 0.03, x, 0.83, -2.51, cabFaceMat);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 12), brassMat);
+    knob.position.set(x + 0.28, 0.72, -2.48);
     scene.add(knob);
-  }
-  // Oven front + hob.
-  box(scene, 0.86, 0.62, 0.04, -1.3, 0.42, -2.33, steelMat);
-  box(scene, 0.7, 0.42, 0.02, -1.3, 0.42, -2.3, new THREE.MeshStandardMaterial({ color: 0x10151c, roughness: 0.15, metalness: 0.4 }));
-  box(scene, 0.9, 0.03, 0.6, -1.3, 0.925, -2.66, blackMat);
-  for (const [bx, bz] of [[-1.52, -2.82], [-1.08, -2.82], [-1.52, -2.5], [-1.08, -2.5]] as const) {
-    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.02, 20), blackMat);
-    burner.position.set(bx, 0.95, bz);
-    scene.add(burner);
   }
   for (let i = 0; i < 4; i += 1) {
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 14), blackMat);
-    knob.rotation.x = Math.PI / 2;
-    knob.position.set(-1.58 + i * 0.19, 0.8, -2.31);
+    const z = -2.7 + i * 0.95;
+    box(scene, 0.03, 0.68, 0.8, 3.23, 0.47, z, cabFaceMat);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 12), brassMat);
+    knob.position.set(3.2, 0.72, z + 0.3);
     scene.add(knob);
   }
-  // Range hood.
-  box(scene, 1.0, 0.08, 0.62, -1.3, 1.98, -2.66, steelMat, true);
-  box(scene, 0.44, 1.0, 0.4, -1.3, 2.55, -2.8, steelMat);
 
-  // The burning oil pan on the front-right burner. fireBase is the
-  // centre of the oil surface inside the pan (pan top radius 0.21 m,
-  // rim at y≈1.02): every flame, smoke and ember element originates
-  // here and rises above the pan only — never beside the stove.
-  const fireBase = new THREE.Vector3(-1.08, 1.022, -2.5);
-  const pan = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.21, 0.17, 0.07, 28),
-    new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.4, metalness: 0.7 }),
-  );
-  pan.position.set(fireBase.x, 0.985, fireBase.z);
+  // Wide steel stove + oven at x=-0.7 (prototype).
+  box(scene, 1.24, 0.86, 0.7, -0.7, 0.45, -2.85, steelDarkMat, true);
+  box(scene, 1.1, 0.52, 0.03, -0.7, 0.42, -2.49, glassDarkMat);
+  const ovenBar = cyl(0.018, 0.018, 1.05, steelMat, -0.7, 0.74, -2.44);
+  ovenBar.rotation.z = Math.PI / 2;
+  box(scene, 1.24, 0.05, 0.72, -0.7, 0.915, -2.85, blackMat); // cooktop
+  for (const [bx, bz] of [[-0.98, -3.02], [-0.42, -3.02], [-0.98, -2.68], [-0.42, -2.68]] as const) {
+    cyl(0.11, 0.12, 0.018, blackMat, bx, 0.95, bz);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.008, 8, 28), steelDarkMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(bx, 0.962, bz);
+    scene.add(ring);
+  }
+  for (let i = 0; i < 5; i += 1) {
+    const knob = cyl(0.032, 0.036, 0.035, blackMat, -1.12 + i * 0.21, 0.845, -2.48);
+    knob.rotation.x = Math.PI / 2;
+  }
+
+  // The burning oil pan on the front-left burner. fireBase is the
+  // centre of the oil surface inside the pan: every flame, smoke and
+  // ember element originates here and rises above the pan only.
+  const fireBase = new THREE.Vector3(-0.82, 1.01, -2.72);
+  const pan = cyl(0.21, 0.165, 0.055, blackMat, fireBase.x, 0.985, fireBase.z, 36);
   pan.castShadow = true;
-  scene.add(pan);
+  cyl(0.195, 0.195, 0.012, mat(0x3a2410, 0.35, 0.2), fireBase.x, 1.008, fireBase.z, 36);
   const oil = new THREE.Mesh(
     new THREE.CircleGeometry(0.19, 28),
     new THREE.MeshStandardMaterial({ color: 0x5a2c08, roughness: 0.15, emissive: 0x903c00, emissiveIntensity: 0.55 }),
   );
   oil.rotation.x = -Math.PI / 2;
-  oil.position.set(fireBase.x, fireBase.y, fireBase.z);
+  oil.position.set(fireBase.x, fireBase.y + 0.004, fireBase.z);
   scene.add(oil);
-  const panHandle = box(scene, 0.3, 0.025, 0.045, fireBase.x + 0.33, 1.0, fireBase.z, blackMat);
-  panHandle.rotation.y = -0.35;
+  const panHandle = box(scene, 0.34, 0.025, 0.045, -0.52, 1.0, -2.56, blackMat);
+  panHandle.rotation.y = -0.6;
+  // Second pot on the back-right burner.
+  cyl(0.14, 0.13, 0.16, steelMat, -0.4, 1.03, -3.04, 30);
+  cyl(0.145, 0.145, 0.02, steelDarkMat, -0.4, 1.12, -3.04, 30);
   // Saponification blanket that grows over the oil as mist lands effectively.
   const blanket = new THREE.Mesh(
     new THREE.CircleGeometry(0.2, 28),
@@ -480,64 +576,129 @@ function buildKitchen(): SceneRefs {
     }),
   );
   blanket.rotation.x = -Math.PI / 2;
-  blanket.position.set(fireBase.x, fireBase.y + 0.008, fireBase.z);
+  blanket.position.set(fireBase.x, fireBase.y + 0.01, fireBase.z);
   blanket.scale.setScalar(0.2);
   scene.add(blanket);
 
-  // Kettle, bottles, coffee machine, fridge — set dressing.
-  const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.2, 20), steelMat);
-  kettle.position.set(-2.35, 1.01, -2.66);
-  kettle.castShadow = true;
-  scene.add(kettle);
-  for (let i = 0; i < 3; i += 1) {
-    const bottle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.04, 0.3, 12),
-      new THREE.MeshStandardMaterial({ color: 0x2c4a22, roughness: 0.2, metalness: 0.1 }),
-    );
-    bottle.position.set(-0.25 + i * 0.12, 1.06, -2.85);
-    scene.add(bottle);
-  }
-  box(scene, 0.34, 0.42, 0.4, 0.75, 1.12, -2.7, steelMat, true);
-  box(scene, 0.26, 0.16, 0.05, 0.75, 1.02, -2.48, blackMat);
-  box(scene, 0.85, 1.95, 0.72, -2.8, 0.98, -1.55, steelMat, true);
-  box(scene, 0.03, 0.7, 0.04, -2.4, 1.25, -1.35, blackMat);
-  // Right-hand counter run.
-  box(scene, 0.62, 0.86, 2.6, 2.9, 0.43, -1.7, cabinetMat, true);
-  box(scene, 0.68, 0.05, 2.7, 2.9, 0.885, -1.7, counterMat, true);
-  box(scene, 0.5, 0.34, 0.36, 2.9, 1.08, -2.55, blackMat, true); // microwave
-  // Upper cabinets.
-  box(scene, 1.7, 0.95, 0.38, -2.35, 2.35, -2.8, cabinetMat, true);
-  box(scene, 1.1, 0.95, 0.38, 0.45, 2.35, -2.8, cabinetMat, true);
+  // Sloped steel range hood (prototype).
+  box(scene, 1.3, 0.09, 0.62, -0.7, 2.02, -2.88, steelMat, true);
+  const hoodSlope = box(scene, 1.05, 0.5, 0.5, -0.7, 2.3, -2.95, steelMat, true);
+  hoodSlope.rotation.x = 0.18;
+  box(scene, 0.55, 0.65, 0.45, -0.7, 2.85, -3.0, steelDarkMat);
 
-  // Exit door on the right wall + green running-man style sign.
-  const door = box(scene, 0.06, 2.1, 0.95, 3.18, 1.05, 2.55, new THREE.MeshStandardMaterial({ color: 0x6b4a30, roughness: 0.7 }));
+  // Upper cabinets with door faces + warm under-cabinet light strips.
+  const upper = (x: number, w: number) => {
+    box(scene, w, 1.0, 0.38, x, 2.42, -3.0, cabinetMat, true);
+    box(scene, w / 2 - 0.06, 0.9, 0.025, x - w / 4, 2.42, -2.8, cabFaceMat);
+    box(scene, w / 2 - 0.06, 0.9, 0.025, x + w / 4, 2.42, -2.8, cabFaceMat);
+    box(scene, w, 0.035, 0.4, x, 1.905, -3.0, blackMat);
+    box(scene, 1.7, 0.02, 0.05, x, 1.9, -2.86, new THREE.MeshBasicMaterial({ color: 0xffe2b0 }));
+  };
+  upper(-2.75, 2.2);
+  upper(1.55, 2.5);
+
+  // Sink + gooseneck faucet on the left counter.
+  box(scene, 0.95, 0.04, 0.5, -2.6, 0.92, -2.85, steelDarkMat);
+  box(scene, 0.85, 0.16, 0.42, -2.6, 0.85, -2.85, steelMat);
+  const faucetCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-2.6, 0.93, -3.08), new THREE.Vector3(-2.6, 1.28, -3.08),
+    new THREE.Vector3(-2.6, 1.36, -2.92), new THREE.Vector3(-2.6, 1.22, -2.86),
+  ]);
+  const faucet = new THREE.Mesh(new THREE.TubeGeometry(faucetCurve, 20, 0.022, 10), steelMat);
+  faucet.castShadow = true;
+  scene.add(faucet);
+  cyl(0.05, 0.06, 0.05, steelMat, -2.6, 0.95, -3.08);
+
+  // Bottles right of the stove, cutting board, knife block, fruit bowl, kettle.
+  for (const [bx, bottleMat] of [[0.72, mat(0x2e4023, 0.25, 0.1)], [0.92, mat(0x2e4023, 0.25, 0.1)], [1.12, mat(0x5c3a14, 0.25, 0.1)]] as const) {
+    cyl(0.055, 0.06, 0.34, bottleMat, bx, 1.1, -3.05, 18);
+    cyl(0.016, 0.03, 0.13, bottleMat, bx, 1.33, -3.05, 14);
+    cyl(0.018, 0.018, 0.03, blackMat, bx, 1.405, -3.05, 12);
+  }
+  const board = box(scene, 0.42, 0.025, 0.28, -1.85, 0.945, -2.8, mat(0xb0834f, 0.8));
+  board.rotation.y = 0.25;
+  box(scene, 0.16, 0.3, 0.24, 1.7, 1.08, -3.02, mat(0x6e4a2a, 0.8));
+  cyl(0.19, 0.1, 0.09, whiteMat, 2.25, 0.975, -2.85, 28);
+  for (const [fx, fy, fz, fc] of [[2.16, 1.05, -2.9, 0xd94f1e], [2.33, 1.05, -2.82, 0xe8a41c], [2.25, 1.11, -2.86, 0xc22e1e]] as const) {
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.055, 18, 14), mat(fc, 0.45));
+    fruit.position.set(fx, fy, fz);
+    fruit.castShadow = true;
+    scene.add(fruit);
+  }
+  cyl(0.09, 0.11, 0.22, steelMat, -3.45, 1.04, -2.9, 24);
+  box(scene, 0.03, 0.1, 0.03, -3.45, 1.19, -2.9, blackMat);
+
+  // Coffee machine + canisters on the right counter (prototype).
+  const cm = new THREE.Group();
+  cm.position.set(3.58, 0.93, -2.35);
+  cm.rotation.y = -Math.PI / 2;
+  scene.add(cm);
+  box(cm, 0.42, 0.46, 0.4, 0, 0.23, 0, steelMat, true);
+  box(cm, 0.36, 0.2, 0.03, 0, 0.34, 0.2, blackMat);
+  box(cm, 0.3, 0.03, 0.3, 0, 0.015, 0.08, blackMat);
+  for (const [cx, cz, cc] of [[3.62, -1.62, 0x8a6b48], [3.6, -1.34, 0x4c5a63]] as const) {
+    cyl(0.075, 0.075, 0.3, mat(cc, 0.5, 0.3), cx, 1.08, cz, 22);
+    cyl(0.078, 0.078, 0.035, steelDarkMat, cx, 1.245, cz, 22);
+  }
+  // Microwave + toaster on the right counter, nearer the camera.
+  box(scene, 0.5, 0.34, 0.62, 3.6, 1.1, -0.15, blackMat, true);
+  box(scene, 0.03, 0.26, 0.44, 3.34, 1.1, -0.22, glassDarkMat);
+  box(scene, 0.03, 0.26, 0.1, 3.34, 1.1, 0.1, steelDarkMat);
+  box(scene, 0.26, 0.18, 0.3, 3.62, 1.02, 0.5, steelMat, true);
+  box(scene, 0.16, 0.02, 0.05, 3.62, 1.115, 0.45, blackMat);
+  box(scene, 0.16, 0.02, 0.05, 3.62, 1.115, 0.56, blackMat);
+
+  // French-door fridge on the LEFT wall (prototype).
+  box(scene, 0.85, 1.95, 0.95, -3.55, 0.98, -0.85, steelMat, true);
+  box(scene, 0.03, 0.85, 0.42, -3.11, 1.45, -1.08, steelDarkMat);
+  box(scene, 0.03, 0.85, 0.42, -3.11, 1.45, -0.62, steelDarkMat);
+  cyl(0.014, 0.014, 0.55, blackMat, -3.08, 1.35, -0.88);
+  cyl(0.014, 0.014, 0.55, blackMat, -3.08, 1.35, -0.82);
+  box(scene, 0.02, 0.3, 0.22, -3.11, 1.55, -1.08, blackMat); // dispenser
+
+  // Window with blinds on the right wall; wooden exit door on the left.
+  box(scene, 0.04, 1.15, 1.15, 3.99, 1.85, 1.9, whiteMat);
+  for (let i = 0; i < 9; i += 1) {
+    box(scene, 0.03, 0.07, 1.05, 3.97, 1.38 + i * 0.115, 1.9, mat(0xd9d2c4, 0.8));
+  }
+  const door = box(scene, 0.05, 2.1, 0.95, -4.0, 1.05, 2.3, mat(0x7c5a38, 0.75));
   door.receiveShadow = true;
+  const doorKnob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 12), brassMat);
+  doorKnob.position.set(-3.95, 1.02, 1.95);
+  scene.add(doorKnob);
   const exitSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.62, 0.3),
-    new THREE.MeshBasicMaterial({ map: signTexture(["مخرج", "EXIT"], "#0d7a3e", "#ffffff") }),
+    new THREE.PlaneGeometry(0.78, 0.26),
+    new THREE.MeshBasicMaterial({ map: signTexture(["مخرج  EXIT"], "#0a7a3d", "#ffffff") }),
   );
-  exitSign.rotation.y = -Math.PI / 2;
-  exitSign.position.set(3.18, 2.38, 2.55);
+  exitSign.rotation.y = Math.PI / 2;
+  exitSign.position.set(-3.96, 2.38, 2.3);
   scene.add(exitSign);
 
-  // ── Wall-mounted wet-chemical extinguisher on its bracket, near the
-  //    exit, sign above. Handle height ≈1.45 m. NEVER on the floor. ──
-  const bracketPos = new THREE.Vector3(3.02, 1.45, 1.45);
+  // Ceiling light fixture (prototype).
+  cyl(0.22, 0.28, 0.08, whiteMat, 0, 3.1, -0.4, 30);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 18, 14),
+    new THREE.MeshBasicMaterial({ color: 0xfff3d8 }),
+  );
+  bulb.position.set(0, 3.03, -0.4);
+  bulb.scale.setScalar(0.7);
+  scene.add(bulb);
+
+  // ── Wall-mounted wet-chemical extinguisher on its bracket beside the
+  //    exit door on the left wall, sign above. NEVER on the floor. ──
+  const bracketPos = new THREE.Vector3(-3.78, 1.45, 1.45);
   const bracketMat = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.8 });
-  box(scene, 0.05, 0.62, 0.3, 3.19, 1.12, 1.45, bracketMat); // wall plate
-  box(scene, 0.24, 0.04, 0.26, 3.08, 0.84, 1.45, bracketMat); // bottom cradle shelf
-  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 10, 20, Math.PI), bracketMat);
-  hook.position.set(3.06, 1.47, 1.45);
-  hook.rotation.set(0, Math.PI / 2, Math.PI);
-  scene.add(hook);
+  box(scene, 0.045, 0.62, 0.24, -3.95, 1.14, 1.45, bracketMat); // wall plate
+  box(scene, 0.26, 0.035, 0.26, -3.83, 0.8, 1.45, bracketMat); // bottom support shelf
+  box(scene, 0.24, 0.04, 0.055, -3.85, 1.34, 1.45, bracketMat); // upper hook arm
   const strap = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.012, 8, 28), bracketMat);
   strap.rotation.x = Math.PI / 2;
-  strap.position.set(3.04, 1.18, 1.45);
+  strap.position.set(-3.78, 1.18, 1.45);
   scene.add(strap);
 
   const wallExtinguisher = buildExtinguisher(1.15);
-  wallExtinguisher.position.set(3.04, 0.86, 1.45);
-  wallExtinguisher.rotation.y = -Math.PI / 2; // label faces into the room
+  wallExtinguisher.position.set(-3.78, 0.82, 1.45);
+  wallExtinguisher.rotation.y = Math.PI / 2; // label faces into the room
   scene.add(wallExtinguisher);
 
   const extSign = new THREE.Mesh(
@@ -546,15 +707,22 @@ function buildKitchen(): SceneRefs {
       map: signTexture(["طفاية", "كيميائية رطبة", "زيوت الطهي F/K", "FIRE EXTINGUISHER", "Wet Chemical F/K"], "#b4232a", "#ffffff"),
     }),
   );
-  extSign.rotation.y = -Math.PI / 2;
-  extSign.position.set(3.19, 2.05, 1.45);
+  extSign.rotation.y = Math.PI / 2;
+  extSign.position.set(-3.96, 1.95, 1.45);
   scene.add(extSign);
+  // Manual fire-alarm call point + sounder beside the exit (prototype).
+  box(scene, 0.05, 0.17, 0.17, -3.95, 1.42, 3.05, redMat);
+  box(scene, 0.02, 0.09, 0.09, -3.92, 1.45, 3.05, whiteMat);
+  box(scene, 0.02, 0.03, 0.11, -3.92, 1.34, 3.05, blackMat);
+  const sounder = cyl(0.09, 0.1, 0.05, redMat, -3.94, 2.62, 3.05, 24);
+  sounder.rotation.z = Math.PI / 2;
 
-  // Gas isolation valve on the back wall, reachable from the side of
-  // the stove without reaching over the flames.
-  const valvePos = new THREE.Vector3(0.18, 1.32, -2.9);
+  // Gas isolation valve on the back wall, right of the stove —
+  // reachable from the side without reaching over the flames.
+  // (Deliberate addition beyond the prototype: scored trainer step.)
+  const valvePos = new THREE.Vector3(0.18, 1.32, -3.05);
   const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.5, 12), steelMat);
-  pipe.position.set(valvePos.x, 1.1, -2.94);
+  pipe.position.set(valvePos.x, 1.1, -3.1);
   scene.add(pipe);
   const valveWheel = new THREE.Group();
   const wheel = new THREE.Mesh(
@@ -573,23 +741,31 @@ function buildKitchen(): SceneRefs {
     new THREE.PlaneGeometry(0.34, 0.2),
     new THREE.MeshBasicMaterial({ map: signTexture(["محبس الغاز", "GAS VALVE"], "#8a6100", "#ffffff") }),
   );
-  valveSign.position.set(valvePos.x, 1.58, -2.96);
+  valveSign.position.set(valvePos.x, 1.58, -3.16);
   scene.add(valveSign);
 
-  // Lighting: warm ceiling light + flickering fire light.
-  scene.add(new THREE.AmbientLight(0xffe2c4, 0.55));
-  const ceiling = new THREE.PointLight(0xfff1dd, 22, 12, 1.8);
-  ceiling.position.set(0, 2.85, 0.4);
+  // Lighting: prototype's warm hemisphere + directional ceiling light
+  // + warm fill + flickering fire lights.
+  scene.add(new THREE.HemisphereLight(0xfff2df, 0x2a1d14, 0.5));
+  const ceiling = new THREE.DirectionalLight(0xfff1dd, 1.05);
+  ceiling.position.set(1.5, 4.5, 2.5);
   ceiling.castShadow = true;
-  ceiling.shadow.mapSize.set(1024, 1024);
+  ceiling.shadow.mapSize.set(2048, 2048);
+  ceiling.shadow.camera.left = -5;
+  ceiling.shadow.camera.right = 5;
+  ceiling.shadow.camera.top = 5;
+  ceiling.shadow.camera.bottom = -5;
+  ceiling.shadow.bias = -0.0004;
   scene.add(ceiling);
-  const fill = new THREE.DirectionalLight(0xcfd8e6, 0.35);
-  fill.position.set(-3, 2.4, 3);
+  const fill = new THREE.DirectionalLight(0xffe6c4, 0.32);
+  fill.position.set(-2, 3, 4);
   scene.add(fill);
-  const fireLight = new THREE.PointLight(0xff7a22, 30, 9, 1.7);
-  // Centred directly above the pan so the glow reads as the pan fire.
-  fireLight.position.set(fireBase.x, fireBase.y + 0.43, fireBase.z);
+  const fireLight = new THREE.PointLight(0xff7a1e, 26, 7.5, 1.8);
+  fireLight.position.set(fireBase.x, 1.5, fireBase.z + 0.18);
   scene.add(fireLight);
+  const fireLight2 = new THREE.PointLight(0xffa63e, 9, 6, 1.8);
+  fireLight2.position.set(fireBase.x, 1.28, fireBase.z + 0.42);
+  scene.add(fireLight2);
 
   // Flames: crossed shader planes billboarding around Y.
   const flameUniforms = { uTime: { value: 0 }, uIntensity: { value: 1 } };
@@ -607,12 +783,33 @@ function buildKitchen(): SceneRefs {
     // Plane width matches the pan diameter (0.42 m) so the shader body
     // (~92% of plane width at the base) stays inside the pan rim, and
     // the plane bottom sits exactly on the oil surface.
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.85), flameMat);
-    plane.position.y = 0.425;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 1.05), flameMat);
+    plane.position.y = 0.525;
+    plane.renderOrder = 10;
     plane.rotation.y = (Math.PI / 3) * i;
     flameGroup.add(plane);
   }
   flameGroup.position.set(fireBase.x, fireBase.y, fireBase.z);
+  // Soft additive glow centred on the pan — makes the fire read
+  // instantly from across the room without spreading beyond the pan.
+  const glowTexture = canvasTexture(128, 128, (ctx, w, h) => {
+    const gradient = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+    gradient.addColorStop(0, "rgba(255,190,90,0.9)");
+    gradient.addColorStop(0.4, "rgba(255,120,30,0.45)");
+    gradient.addColorStop(1, "rgba(255,80,10,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const glow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTexture, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }),
+  );
+  glow.scale.set(1.15, 1.15, 1);
+  glow.position.y = 0.32;
+  glow.renderOrder = 9;
+  flameGroup.add(glow);
   scene.add(flameGroup);
 
   const makePoints = (count: number, color: number, size: number, opacity: number, additive = false) => {
@@ -628,15 +825,17 @@ function buildKitchen(): SceneRefs {
     scene.add(points);
     return points;
   };
-  const smoke = makePoints(420, 0x4a423e, 0.13, 0.34);
-  const embers = makePoints(260, 0xffa63d, 0.022, 0.95, true);
+  const smoke = makePoints(420, 0x9a918a, 0.11, 0.2);
+  smoke.renderOrder = 12;
+  const embers = makePoints(260, 0xffb84d, 0.034, 0.95, true);
+  embers.renderOrder = 13;
   // Fine wet-chemical mist (not a dry-powder cloud).
   const spray = makePoints(900, 0xf6efdc, 0.035, 0.55);
   spray.visible = false;
 
   // First-person viewmodel: extinguisher low in frame, nozzle rises
   // once the hose is grabbed.
-  const viewmodel = buildExtinguisher(0.92);
+  const viewmodel = buildExtinguisher(0.8);
   viewmodel.visible = false;
   const viewNozzle = viewmodel.getObjectByName("nozzle") ?? viewmodel;
 
@@ -686,9 +885,9 @@ function freshGame(): GameState {
     finished: false,
     elapsed: 0,
     events: [],
-    pos: new THREE.Vector3(0.4, 1.62, 2.7),
-    yaw: 0.25,
-    pitch: -0.04,
+    pos: new THREE.Vector3(0.95, 1.62, 2.55),
+    yaw: 0.3,
+    pitch: -0.05,
     keys: new Set(),
     joy: { x: 0, y: 0 },
     hasExtinguisher: false,
@@ -744,14 +943,26 @@ export interface Simulator3DProps {
   mode?: Simulator3DMode;
   /** Fires exactly once when the attempt ends (any ending). */
   onFinish?: (payload: Simulator3DFinishPayload) => void;
+  /**
+   * Result-screen «خروج / Exit». Assessment runners pass their
+   * submit-then-report navigation; default (staff preview) returns
+   * to /simulations. Never a retry path.
+   */
+  onExit?: () => void;
 }
 
 export function Simulator3D({
   scenarioCode = "KITCHEN_OIL_FIRE",
   mode = "assessment",
   onFinish,
+  onExit,
 }: Simulator3DProps) {
   const isAssessment = mode === "assessment";
+  const router = useRouter();
+  const handleExit = useCallback(() => {
+    if (onExit) onExit();
+    else router.push("/simulations");
+  }, [onExit, router]);
   const { t, isAr } = useI18n();
   const room: Sim3dRoomConfig =
     getSim3dRoom(scenarioCode) ?? (getSim3dRoom("KITCHEN_OIL_FIRE") as Sim3dRoomConfig);
@@ -764,7 +975,6 @@ export function Simulator3D({
   const [qualitySetting, setQualitySetting] = useState<QualitySetting>("auto");
   const qualitySettingRef = useRef<QualitySetting>("auto");
   const [showRubric, setShowRubric] = useState(false);
-  const [confirmEnd, setConfirmEnd] = useState(false);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
   const finishNotifiedRef = useRef(false);
@@ -813,13 +1023,12 @@ export function Simulator3D({
       game.finished = true;
       game.squeezing = false;
       game.keys.clear();
-      setConfirmEnd(false);
       if (document.pointerLockElement) document.exitPointerLock();
       const scored = emit(type);
       setOutcome(scored);
       setHud((h) => ({ ...h, finished: true, spraying: false, score: scored.score }));
       // Submit exactly once, whatever the ending (fire out, timeout,
-      // empty, or End test). The runner posts the event log and the
+      // empty, or preview end). The runner posts the event log and the
       // server re-scores it; this guard plus game.finished above make
       // a second submission from this mount impossible.
       if (!finishNotifiedRef.current) {
@@ -845,7 +1054,7 @@ export function Simulator3D({
     const game = gameRef.current;
     const refs = sceneRef.current;
     if (!game.started || game.finished || game.hasExtinguisher) return;
-    const dist = Math.hypot(game.pos.x - (refs?.bracketPos.x ?? 3), game.pos.z - (refs?.bracketPos.z ?? 1.45));
+    const dist = Math.hypot(game.pos.x - (refs?.bracketPos.x ?? -3.78), game.pos.z - (refs?.bracketPos.z ?? 1.45));
     if (dist > 1.6) {
       say(t("Go to the wall-mounted extinguisher by the exit and lift it off its bracket.", "توجّه للطفاية المعلّقة على الحامل قرب المخرج وارفعها عنه."));
       return;
@@ -890,7 +1099,7 @@ export function Simulator3D({
     const game = gameRef.current;
     const refs = sceneRef.current;
     if (!game.started || game.finished || game.heatIsolated) return;
-    const dist = Math.hypot(game.pos.x - (refs?.valvePos.x ?? 0.18), game.pos.z - (refs?.valvePos.z ?? -2.9));
+    const dist = Math.hypot(game.pos.x - (refs?.valvePos.x ?? 0.18), game.pos.z - (refs?.valvePos.z ?? -3.05));
     if (dist > 1.8) {
       say(t("The gas isolation valve is on the wall beside the stove — reach it from the side, never over the flames.", "محبس عزل الغاز على الجدار بجانب الموقد — صِله من الجانب، ولا تمد يدك فوق اللهب أبدًا."));
       return;
@@ -939,7 +1148,6 @@ export function Simulator3D({
     if (mode !== "preview") return;
     gameRef.current = freshGame();
     finishNotifiedRef.current = false;
-    setConfirmEnd(false);
     setOutcome(null);
     setHud({ ...INITIAL_HUD, tier: hud.tier });
     setRunId((id) => id + 1);
@@ -993,7 +1201,7 @@ export function Simulator3D({
     }
     const camera = new THREE.PerspectiveCamera(fovRef.current, 1, 0.05, 60);
     camera.rotation.order = "YXZ";
-    refs.viewmodel.position.set(-0.36, -0.46, -0.66);
+    refs.viewmodel.position.set(-0.34, -0.48, -0.7);
     refs.viewmodel.rotation.set(0.12, 0.35, 0.05);
     camera.add(refs.viewmodel);
     refs.scene.add(camera);
@@ -1211,15 +1419,32 @@ export function Simulator3D({
           // (cos yaw, -sin yaw). mz is "backward-positive".
           game.pos.x += ((mx * cos + mz * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
           game.pos.z += ((mz * cos - mx * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
-          game.pos.x = THREE.MathUtils.clamp(game.pos.x, -2.85, 2.9);
-          game.pos.z = THREE.MathUtils.clamp(game.pos.z, -2.05, 3.15);
-          const inCounter = game.pos.z < -2.02 && game.pos.x < 1.35;
-          const inRightCounter = game.pos.x > 2.42 && game.pos.z < -0.25;
-          const inFridge = game.pos.x < -2.28 && game.pos.z > -2.05 && game.pos.z < -1.05;
-          if (inCounter || inRightCounter || inFridge) {
-            game.pos.x = prevX;
-            game.pos.z = prevZ;
+          // Prototype room bounds + AABB colliders (back counter,
+          // right counter, fridge) with push-out, so the trainee can
+          // slide along counters instead of sticking.
+          game.pos.x = THREE.MathUtils.clamp(game.pos.x, -3.72, 3.72);
+          game.pos.z = THREE.MathUtils.clamp(game.pos.z, -2.28, 3.55);
+          const colliders: ReadonlyArray<readonly [number, number, number, number]> = [
+            [-4.0, -3.3, 3.2, -2.32],
+            [2.82, -3.3, 4.0, 0.85],
+            [-4.0, -1.45, -3.0, -0.25],
+          ];
+          for (const c of colliders) {
+            const r = 0.26;
+            if (game.pos.x > c[0] - r && game.pos.x < c[2] + r && game.pos.z > c[1] - r && game.pos.z < c[3] + r) {
+              const dl = Math.abs(game.pos.x - (c[0] - r));
+              const dr = Math.abs(game.pos.x - (c[2] + r));
+              const dt2 = Math.abs(game.pos.z - (c[1] - r));
+              const db = Math.abs(game.pos.z - (c[3] + r));
+              const m = Math.min(dl, dr, dt2, db);
+              if (m === dl) game.pos.x = c[0] - r;
+              else if (m === dr) game.pos.x = c[2] + r;
+              else if (m === dt2) game.pos.z = c[1] - r;
+              else game.pos.z = c[3] + r;
+            }
           }
+          void prevX;
+          void prevZ;
         }
 
         const distToFire = Math.hypot(game.pos.x - refs.fireBase.x, game.pos.z - refs.fireBase.z);
@@ -1391,9 +1616,9 @@ export function Simulator3D({
         camera.updateProjectionMatrix();
       }
       if (refs.viewmodel.visible) {
-        const targetX = game.hoseGrabbed ? -0.3 : -0.36;
+        const targetX = game.hoseGrabbed ? -0.28 : -0.34;
         refs.viewmodel.position.x += (targetX - refs.viewmodel.position.x) * 0.08;
-        refs.viewmodel.position.y = -0.46 + Math.sin(tNow * 1.7) * 0.006;
+        refs.viewmodel.position.y = -0.48 + Math.sin(tNow * 1.7) * 0.006;
         const lever = refs.viewmodel.getObjectByName("squeeze-lever");
         if (lever) lever.rotation.z = game.squeezing && game.pinRemoved ? 0.02 : 0.22;
       }
@@ -1408,7 +1633,7 @@ export function Simulator3D({
       const flameWidth = 0.72 + game.intensity * 0.28;
       refs.flameGroup.scale.set(flameWidth, 0.35 + game.intensity * 0.65, flameWidth);
       refs.flameGroup.rotation.y = Math.atan2(camera.position.x - refs.fireBase.x, camera.position.z - refs.fireBase.z);
-      refs.fireLight.intensity = game.intensity * (26 + Math.sin(tNow * 11) * 5 + Math.sin(tNow * 23.7) * 4);
+      refs.fireLight.intensity = game.intensity * (36 + Math.sin(tNow * 11) * 7 + Math.sin(tNow * 23.7) * 5);
       const blanketMat = refs.blanket.material as THREE.MeshStandardMaterial;
       blanketMat.opacity = game.blanketAmt * 0.92;
       // Blanket radius caps at 0.19 m — the oil surface, inside the rim.
@@ -1481,10 +1706,10 @@ export function Simulator3D({
   };
 
   const actionButton =
-    "pointer-events-auto flex min-h-12 items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-sm font-bold text-white backdrop-blur transition hover:bg-black/85 active:scale-[0.98] border border-white/20";
+    "pointer-events-auto flex min-h-12 items-center gap-2 rounded-xl bg-black/85 px-3 py-2 text-sm font-bold text-white shadow-lg backdrop-blur transition hover:bg-black/95 active:scale-[0.98] border border-white/35";
 
   return (
-    <div className="relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full select-none overflow-hidden rounded-2xl bg-black shadow-xl">
+    <div className="dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-black text-white shadow-xl [text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Crosshair */}
@@ -1495,7 +1720,7 @@ export function Simulator3D({
           <div
             className={cn(
               "h-5 w-5 rounded-full border-2 transition-colors",
-              hud.aimEffective ? "border-emerald-300" : "border-white/70",
+              hud.aimEffective ? "border-emerald-300" : "border-white",
             )}
           />
           <div
@@ -1514,13 +1739,13 @@ export function Simulator3D({
           <button
             type="button"
             onClick={requestPointerLock}
-            className="pointer-events-auto flex max-w-md flex-col items-center gap-1.5 rounded-2xl border border-white/25 bg-black/75 px-6 py-4 text-center text-white shadow-2xl backdrop-blur transition hover:bg-black/85"
+            className="pointer-events-auto flex max-w-md flex-col items-center gap-1.5 rounded-2xl border border-white/35 bg-black/85 px-6 py-4 text-center text-white shadow-2xl backdrop-blur transition hover:bg-black/95"
           >
             <MousePointer2 className="h-7 w-7" />
             <span className="text-lg font-extrabold">
               {t("Click to control", "انقر للتحكم")}
             </span>
-            <span className="text-sm leading-6 text-white/85">
+            <span className="text-sm font-semibold leading-6 text-white">
               {lockFailed
                 ? t(
                     "Mouse capture was blocked — click again, or drag to look and use WASD to walk.",
@@ -1535,7 +1760,7 @@ export function Simulator3D({
         </div>
       )}
       {hud.started && !hud.finished && isDesktop && pointerLocked && (
-        <p className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white/85 backdrop-blur">
+        <p className="pointer-events-none absolute bottom-2 left-1/2 z-10 max-w-[96%] -translate-x-1/2 truncate whitespace-nowrap rounded-full border border-white/25 bg-black/85 px-3 py-1 text-xs font-bold text-white backdrop-blur">
           {t(
             "WASD walk • E lift • 1 pin • 2 hose • 4 gas valve • hold Space / left mouse to spray • Esc releases mouse",
             "WASD للمشي • E للرفع • 1 للمسمار • 2 للخرطوم • 4 لمحبس الغاز • اضغط مطولًا Space أو زر الفأرة الأيسر للرش • Esc لتحرير الفأرة",
@@ -1543,8 +1768,10 @@ export function Simulator3D({
         </p>
       )}
 
-      {/* Trainer panel */}
-      <div className="absolute start-3 top-3 z-20 w-60 max-w-[72vw] rounded-xl border border-white/15 bg-black/72 p-3 text-white backdrop-blur">
+      {/* Trainer panel — intro screen only; it disappears the moment
+          the test/preview starts so play is unobstructed. */}
+      {!hud.started && (
+      <div className="absolute start-2 top-2 z-20 box-border w-56 max-w-[calc(100%-1rem)] rounded-xl border border-white/30 bg-black/85 p-3 text-white shadow-xl backdrop-blur sm:start-3 sm:top-3 sm:w-60">
         <button
           type="button"
           onClick={() => setPanelOpen((open) => !open)}
@@ -1553,12 +1780,12 @@ export function Simulator3D({
           <span className="flex items-center gap-2">
             <Gauge className="h-4 w-4" /> {t("Trainer panel", "لوحة المدرب")}
           </span>
-          <span className="text-xs opacity-70">{panelOpen ? "−" : "+"}</span>
+          <span className="text-xs font-bold text-white/90">{panelOpen ? "−" : "+"}</span>
         </button>
         {panelOpen && (
           <dl className="mt-2 space-y-1.5 text-[13px]">
             <div className="flex justify-between gap-2">
-              <dt className="opacity-75">{t("Scenario status", "حالة السيناريو")}</dt>
+              <dt className="font-semibold text-white/90">{t("Scenario status", "حالة السيناريو")}</dt>
               <dd className="font-bold">
                 {hud.finished
                   ? outcome?.fireOut
@@ -1573,10 +1800,10 @@ export function Simulator3D({
             </div>
             <div>
               <div className="flex justify-between gap-2">
-                <dt className="opacity-75">{t("Extinguisher fill", "نسبة امتلاء الطفاية")}</dt>
+                <dt className="font-semibold text-white/90">{t("Extinguisher fill", "نسبة امتلاء الطفاية")}</dt>
                 <dd className="font-bold" dir="ltr">{hud.fill}%</dd>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded bg-white/20">
+              <div className="mt-1 h-2 overflow-hidden rounded bg-white/30">
                 <div
                   className={cn("h-full transition-all", hud.fill > 30 ? "bg-emerald-400" : "bg-red-400")}
                   style={{ width: `${hud.fill}%` }}
@@ -1584,40 +1811,46 @@ export function Simulator3D({
               </div>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="opacity-75">{t("Scenario time", "وقت السيناريو")}</dt>
+              <dt className="font-semibold text-white/90">{t("Scenario time", "وقت السيناريو")}</dt>
               <dd className="font-bold" dir="ltr">{formatTime(room.scenarioSeconds)}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="flex items-center gap-1 opacity-75">
+              <dt className="flex items-center gap-1 font-semibold text-white/90">
                 <Clock className="h-3.5 w-3.5" /> {t("Elapsed", "الوقت المنقضي")}
               </dt>
               <dd className="font-bold" dir="ltr">{formatTime(hud.elapsed)}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="opacity-75">{t("Current score", "الدرجة الحالية")}</dt>
+              <dt className="font-semibold text-white/90">{t("Current score", "الدرجة الحالية")}</dt>
               <dd className={cn("font-extrabold", hud.score >= 70 ? "text-emerald-300" : "text-red-300")} dir="ltr">
                 {hud.score} / 100
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="opacity-75">{t("Heat/gas isolated", "عزل الحرارة/الغاز")}</dt>
+              <dt className="font-semibold text-white/90">{t("Heat/gas isolated", "عزل الحرارة/الغاز")}</dt>
               <dd className="font-bold">{hud.heatIsolated ? t("Yes", "تم") : t("No", "لا")}</dd>
             </div>
           </dl>
         )}
-        {hud.started && !hud.finished && (
-          <button
-            type="button"
-            onClick={() => (isAssessment ? setConfirmEnd(true) : finish("ended_early"))}
-            className="mt-3 w-full rounded-lg border border-red-300/50 bg-red-500/20 px-3 py-2 text-sm font-bold text-red-100 hover:bg-red-500/35"
-          >
-            {isAssessment ? t("End test", "إنهاء الاختبار") : t("End preview", "إنهاء المعاينة")}
-          </button>
-        )}
       </div>
+      )}
+
+      {/* Staff preview only: small end button for testing convenience.
+          Assessment has NO end button during play (owner decision) —
+          the test ends by fire out / timeout / extinguisher empty,
+          then the result screen's Exit button leaves. */}
+      {!isAssessment && hud.started && !hud.finished && (
+        <button
+          type="button"
+          onClick={() => finish("ended_early")}
+          className="absolute start-2 top-2 z-20 rounded-xl border border-red-200/70 bg-red-700/95 px-4 py-2.5 text-sm font-extrabold text-white shadow-xl backdrop-blur transition hover:bg-red-600 sm:start-3 sm:top-3"
+        >
+          {t("End preview", "إنهاء المعاينة")}
+        </button>
+      )}
 
       {/* Quality selector */}
-      <div className="absolute end-3 top-3 z-20 flex items-center gap-1 rounded-xl border border-white/15 bg-black/72 p-1.5 text-white backdrop-blur">
+      <div className="absolute end-2 top-2 z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1 rounded-xl border border-white/30 bg-black/85 p-1.5 text-white shadow-xl backdrop-blur sm:end-3 sm:top-3">
         <span className="hidden px-1 text-xs font-bold sm:block">{t("Graphics", "الجودة")}</span>
         {(["auto", "high", "balanced", "light"] as QualitySetting[]).map((setting) => (
           <button
@@ -1626,7 +1859,7 @@ export function Simulator3D({
             onClick={() => changeQuality(setting)}
             className={cn(
               "rounded-lg px-2 py-1 text-xs font-bold",
-              qualitySetting === setting ? "bg-white text-black" : "text-white/80 hover:bg-white/15",
+              qualitySetting === setting ? "bg-white text-black" : "font-bold text-white hover:bg-white/25",
             )}
           >
             {setting === "auto"
@@ -1666,12 +1899,12 @@ export function Simulator3D({
       {/* Message + last deduction */}
       <div className="pointer-events-none absolute inset-x-0 bottom-36 z-10 flex flex-col items-center gap-1 px-4 text-center sm:bottom-32">
         {hud.lastDeduction && hud.started && !hud.finished && (
-          <p className="rounded-full bg-red-600/90 px-3 py-1 text-sm font-extrabold text-white">
+          <p className="rounded-full border border-red-200/60 bg-red-700 px-3 py-1 text-sm font-extrabold text-white shadow-lg">
             {hud.lastDeduction}
           </p>
         )}
         {hud.message && hud.started && !hud.finished && (
-          <p className="max-w-xl rounded-full bg-black/70 px-4 py-1.5 text-sm font-semibold text-white backdrop-blur">
+          <p className="max-w-xl rounded-full border border-white/25 bg-black/85 px-4 py-1.5 text-sm font-bold text-white shadow-lg backdrop-blur">
             {hud.message}
           </p>
         )}
@@ -1680,7 +1913,7 @@ export function Simulator3D({
       {/* Joystick (touch devices only — desktop uses WASD + pointer lock) */}
       {hud.started && !hud.finished && !isDesktop && (
         <div
-          className="absolute bottom-5 start-5 z-20 flex h-28 w-28 touch-none items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur"
+          className="absolute bottom-5 start-5 z-20 flex h-28 w-28 touch-none items-center justify-center rounded-full border border-white/40 bg-black/45 backdrop-blur"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             onJoystick(e);
@@ -1692,9 +1925,9 @@ export function Simulator3D({
           onPointerCancel={endJoystick}
           aria-label={t("Move joystick", "عصا التحكم بالحركة")}
         >
-          <Move className="absolute h-5 w-5 text-white/50" />
+          <Move className="absolute h-5 w-5 text-white/80" />
           <div
-            className="h-12 w-12 rounded-full bg-white/35 shadow"
+            className="h-12 w-12 rounded-full border border-white/50 bg-white/45 shadow"
             style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }}
           />
         </div>
@@ -1706,23 +1939,23 @@ export function Simulator3D({
           <button type="button" className={actionButton} onClick={liftExtinguisher}>
             <Hand className="h-4 w-4 shrink-0" />
             {t("Lift extinguisher off bracket", "رفع الطفاية عن الحامل")}
-            <kbd className="ms-auto hidden rounded bg-white/20 px-1 text-[11px] sm:block">E</kbd>
+            <kbd className="ms-auto hidden rounded bg-white/25 px-1 text-[11px] font-bold text-white sm:block">E</kbd>
           </button>
           <button type="button" className={actionButton} onClick={pullPin}>
             {t("Pull safety pin", "سحب مسمار الأمان")}
-            <kbd className="ms-auto hidden rounded bg-white/20 px-1 text-[11px] sm:block">1</kbd>
+            <kbd className="ms-auto hidden rounded bg-white/25 px-1 text-[11px] font-bold text-white sm:block">1</kbd>
           </button>
           <button type="button" className={actionButton} onClick={grabHose}>
             {t("Grab hose & aim", "مسك الخرطوم والتوجيه")}
-            <kbd className="ms-auto hidden rounded bg-white/20 px-1 text-[11px] sm:block">2</kbd>
+            <kbd className="ms-auto hidden rounded bg-white/25 px-1 text-[11px] font-bold text-white sm:block">2</kbd>
           </button>
           <button type="button" className={actionButton} onClick={isolateHeat}>
             {t("Isolate gas / heat", "إغلاق الغاز / مصدر الحرارة")}
-            <kbd className="ms-auto hidden rounded bg-white/20 px-1 text-[11px] sm:block">4</kbd>
+            <kbd className="ms-auto hidden rounded bg-white/25 px-1 text-[11px] font-bold text-white sm:block">4</kbd>
           </button>
           <button
             type="button"
-            className={cn(actionButton, "min-h-14 justify-center bg-red-700/85 text-base hover:bg-red-600/90")}
+            className={cn(actionButton, "min-h-14 justify-center border-red-200/60 bg-red-700 text-base hover:bg-red-600")}
             onPointerDown={(e) => {
               e.preventDefault();
               squeezeStart();
@@ -1734,7 +1967,7 @@ export function Simulator3D({
           >
             <Flame className="h-5 w-5 shrink-0" />
             {t("Hold to squeeze & spray", "اضغط مطولًا للرش")}
-            <kbd className="hidden rounded bg-white/20 px-1 text-[11px] sm:block">Space</kbd>
+            <kbd className="hidden rounded bg-white/25 px-1 text-[11px] font-bold text-white sm:block">Space</kbd>
           </button>
         </div>
       )}
@@ -1742,7 +1975,7 @@ export function Simulator3D({
       {/* Intro overlay */}
       {!hud.started && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]">
-          <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl">
+          <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl [text-shadow:none]">
             <h2 className="flex items-center gap-2 text-xl font-extrabold">
               <Flame className="h-6 w-6 text-ember" />
               {t(room.title.en, room.title.ar)}
@@ -1763,8 +1996,8 @@ export function Simulator3D({
               <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-bold leading-6 text-amber-900">
                 <AlertTriangle className="mt-1 h-4 w-4 shrink-0" />
                 {t(
-                  "You have one attempt only. Ending the test submits your result, and there is no retry.",
-                  "لديك محاولة واحدة فقط. إنهاء الاختبار يُرسل نتيجتك، ولا توجد إعادة.",
+                  "You have one attempt only, and there is no retry.",
+                  "لديك محاولة واحدة فقط، ولا توجد إعادة.",
                 )}
               </p>
             ) : (
@@ -1793,6 +2026,13 @@ export function Simulator3D({
               </button>
               <button
                 type="button"
+                onClick={handleExit}
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-red-700 px-5 font-extrabold text-white shadow-lg hover:bg-red-600"
+              >
+                <LogOut className="h-5 w-5" /> {t("Exit", "خروج")}
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowRubric(true)}
                 className="min-h-12 rounded-xl border border-line px-4 font-bold hover:bg-burgundy-pale"
               >
@@ -1806,10 +2046,10 @@ export function Simulator3D({
       {/* Result overlay */}
       {hud.finished && outcome && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]">
-          <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl">
+          <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl [text-shadow:none]">
             <h2 className="flex items-center gap-2 text-xl font-extrabold">
               {outcome.passed ? (
-                <CheckCircle2 className="h-7 w-7 text-mint" />
+                <CheckCircle2 className="h-7 w-7 text-emerald-700" />
               ) : (
                 <XCircle className="h-7 w-7 text-rose" />
               )}
@@ -1845,7 +2085,7 @@ export function Simulator3D({
                 </li>
               ))}
               {outcome.deductions.length === 0 && (
-                <li className="py-1 text-mint">{t("No deductions — clean run.", "لا خصومات — أداء نظيف.")}</li>
+                <li className="py-1 text-emerald-700">{t("No deductions — clean run.", "لا خصومات — أداء نظيف.")}</li>
               )}
               <li className="flex justify-between py-1 text-base font-extrabold">
                 <span>{t("Final score", "الدرجة النهائية")}</span>
@@ -1882,48 +2122,10 @@ export function Simulator3D({
         </div>
       )}
 
-      {/* End-test confirmation — assessment only, no way back after. */}
-      {confirmEnd && isAssessment && hud.started && !hud.finished && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl"
-          >
-            <h2 className="flex items-center gap-2 text-lg font-extrabold">
-              <AlertTriangle className="h-6 w-6 text-amber-600" />
-              {t("End the test now? You cannot retry.", "إنهاء الاختبار الآن؟ لن تتمكن من الإعادة.")}
-            </h2>
-            <p className="mt-2 text-sm leading-6">
-              {t(
-                "Your result will be submitted as it stands. The timer keeps running until you confirm.",
-                "ستُرسل نتيجتك كما هي الآن. الوقت مستمر حتى تؤكد الإنهاء.",
-              )}
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmEnd(false)}
-                className="min-h-12 flex-1 rounded-xl border border-line px-4 font-extrabold hover:bg-burgundy-pale"
-              >
-                {t("Cancel — keep going", "إلغاء — أكمل الاختبار")}
-              </button>
-              <button
-                type="button"
-                onClick={() => finish("ended_early")}
-                className="min-h-12 flex-1 rounded-xl bg-red-700 px-4 font-extrabold text-white hover:bg-red-600"
-              >
-                {t("End test", "إنهاء الاختبار")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Rubric overlay */}
       {showRubric && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
-          <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl">
+          <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-burgundy-deep shadow-2xl [text-shadow:none]">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold">{t("How scoring works", "طريقة احتساب الدرجات")}</h2>
               <button
