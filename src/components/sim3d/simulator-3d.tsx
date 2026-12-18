@@ -1806,6 +1806,8 @@ interface GameState {
   hoverAction: string | null;
   hoverLabelAr: string | null;
   hoverLabelEn: string | null;
+  lastDirectAt: number;
+  directHeld: boolean;
   bob: number;
   pickupAnim: number;
   pinAnim: number;
@@ -1857,6 +1859,8 @@ function freshGame(isPanel = false): GameState {
     hoverAction: null,
     hoverLabelAr: null,
     hoverLabelEn: null,
+    lastDirectAt: 0,
+    directHeld: false,
     bob: 0,
     pickupAnim: -1,
     pinAnim: -1,
@@ -2649,26 +2653,35 @@ export function Simulator3D({
   }, []);
 
   // Direct object interaction: click/tap the thing itself.
-  // Same actions/events/scoring as keys and buttons.
+  // World objects only (extinguisher, alarm, breaker/valve, panel
+  // door, exit). Pin removal and hose grab are NEVER click actions —
+  // the trainee chooses those steps himself via buttons/keys 1/2,
+  // so step order stays his deliberate decision.
   const directInteract = useCallback(() => {
     const game = gameRef.current;
     if (!game.started || game.finished) return;
+    // One deliberate action per physical click/tap (debounced);
+    // next action needs a full release plus a fresh click.
+    const now = performance.now();
+    if (game.directHeld || now - game.lastDirectAt < 400) return;
+    game.directHeld = true;
+    game.lastDirectAt = now;
     const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
     if (sprayReady) { squeezeStart(); return; }
     switch (game.hoverAction) {
       case "ext:CO2": liftExtinguisher("CO2"); return;
       case "ext:DRY_POWDER_ABC": liftExtinguisher("DRY_POWDER_ABC"); return;
       case "ext:WATER": liftExtinguisher("WATER"); return;
+      case "ext:lift": liftExtinguisher(); return;
       case "alarm": raiseAlarm(); return;
       case "breaker": isolatePower(); return;
+      case "valve": isolateHeat(); return;
       case "panel": openPanel(); return;
       case "exit": withdraw(); return;
       default: break;
     }
-    if (game.hasExtinguisher && !game.pinRemoved) pullPin();
-    else if (game.hasExtinguisher && game.pinRemoved && !game.hoseGrabbed) grabHose();
-    else squeezeStart();
-  }, [grabHose, isolatePower, liftExtinguisher, openPanel, pullPin, raiseAlarm, squeezeStart, withdraw]);
+    squeezeStart();
+  }, [isolateHeat, isolatePower, liftExtinguisher, openPanel, raiseAlarm, squeezeStart, withdraw]);
 
   const startRun = useCallback(() => {
     initAudio();
@@ -2900,7 +2913,7 @@ export function Simulator3D({
       if (isLocked() && e.button === 0) directInteract();
     };
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 0 && game.squeezing) squeezeEnd();
+      if (e.button === 0) { game.directHeld = false; if (game.squeezing) squeezeEnd(); }
     };
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("mouseup", onMouseUp);
@@ -2932,7 +2945,7 @@ export function Simulator3D({
       dragging = null;
       if (e.pointerType === "touch" && tapStart && game.started && !game.finished) {
         const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
-        if (moved < 12 && performance.now() - tapStart.at < 350) directInteract();
+        if (moved < 12 && performance.now() - tapStart.at < 350) { directInteract(); game.directHeld = false; }
       }
       tapStart = null;
     };
@@ -3098,21 +3111,28 @@ export function Simulator3D({
         camera.rotation.set(game.pitch, game.yaw, 0);
         camera.updateMatrixWorld();
         camera.getWorldDirection(aimDir);
-        // Direct-interaction hover: object nearest the crosshair ray.
-        if (refs.isPanel) {
-          const candidates: Array<{ action: string; pos: THREE.Vector3; ar: string; en: string; range: number }> = [
-            ...refs.extUnits.filter((u) => u.group.visible).map((u) => ({
-              action: `ext:${u.type}`,
-              pos: u.pos.clone().add(new THREE.Vector3(0, 0.35, 0)),
-              ar: u.type === "CO2" ? "اختيار CO2" : u.type === "WATER" ? "اختيار الماء" : "اختيار بودرة ABC",
-              en: u.type === "CO2" ? "Choose CO2" : u.type === "WATER" ? "Choose water" : "Choose ABC powder",
-              range: 2.6,
-            })),
-            { action: "alarm", pos: refs.alarmPos, ar: "إطلاق الإنذار", en: "Raise alarm", range: 2.2 },
-            { action: "breaker", pos: refs.valvePos, ar: "عزل القاطع الرئيسي", en: "Isolate main breaker", range: 2.7 },
-            { action: "panel", pos: refs.panelPos, ar: "فتح اللوحة", en: "Open panel", range: 2.0 },
-            { action: "exit", pos: refs.exitPos, ar: "الانسحاب من المخرج", en: "Withdraw via exit", range: 2.2 },
-          ];
+        // Direct-interaction hover: world object nearest the
+        // crosshair ray. Pin/hose are never offered here — those
+        // steps are the trainee's own button/key choice (1/2).
+        {
+          const candidates: Array<{ action: string; pos: THREE.Vector3; ar: string; en: string; range: number }> = refs.isPanel
+            ? [
+                ...refs.extUnits.filter((u) => u.group.visible).map((u) => ({
+                  action: `ext:${u.type}`,
+                  pos: u.pos.clone().add(new THREE.Vector3(0, 0.35, 0)),
+                  ar: u.type === "CO2" ? "اختيار CO2" : u.type === "WATER" ? "اختيار الماء" : "اختيار بودرة ABC",
+                  en: u.type === "CO2" ? "Choose CO2" : u.type === "WATER" ? "Choose water" : "Choose ABC powder",
+                  range: 2.6,
+                })),
+                { action: "alarm", pos: refs.alarmPos, ar: "إطلاق الإنذار", en: "Raise alarm", range: 2.2 },
+                { action: "breaker", pos: refs.valvePos, ar: "عزل القاطع الرئيسي", en: "Isolate main breaker", range: 2.7 },
+                { action: "panel", pos: refs.panelPos, ar: "فتح اللوحة", en: "Open panel", range: 2.0 },
+                { action: "exit", pos: refs.exitPos, ar: "الانسحاب من المخرج", en: "Withdraw via exit", range: 2.2 },
+              ]
+            : [
+                { action: "ext:lift", pos: refs.bracketPos, ar: "حمل الطفاية", en: "Carry the extinguisher", range: 2.6 },
+                { action: "valve", pos: refs.valvePos, ar: "إغلاق محبس الغاز", en: "Close the gas valve", range: 2.6 },
+              ];
           let best: (typeof candidates)[number] | null = null;
           let bestScore = Infinity;
           for (const c of candidates) {
@@ -3127,10 +3147,6 @@ export function Simulator3D({
           const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
           if (best && !sprayReady) {
             game.hoverAction = best.action; game.hoverLabelAr = best.ar; game.hoverLabelEn = best.en;
-          } else if (!sprayReady && game.hasExtinguisher && !game.pinRemoved) {
-            game.hoverAction = null; game.hoverLabelAr = "اسحب المسمار"; game.hoverLabelEn = "Pull the pin";
-          } else if (!sprayReady && game.hasExtinguisher && game.pinRemoved && !game.hoseGrabbed) {
-            game.hoverAction = null; game.hoverLabelAr = "امسك الخرطوم"; game.hoverLabelEn = "Grab the hose";
           } else {
             game.hoverAction = null; game.hoverLabelAr = null; game.hoverLabelEn = null;
           }
@@ -3708,7 +3724,7 @@ export function Simulator3D({
     "ms-1 hidden rounded-[5px] border border-white/50 border-b-[2.5px] bg-white/[.16] px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold leading-none text-white sm:inline-block";
 
   return (
-    <div className="dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl">
+    <div className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", hud.started && !hud.finished && "cursor-none [&_*]:cursor-none")}>
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Heat vignette when too close (prototype #heat) */}
@@ -3728,9 +3744,9 @@ export function Simulator3D({
       )}
       {/* Crosshair — prototype plus sign; green on the flame base */}
       {hud.started && !hud.finished && (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 opacity-90">
-          <div className={cn("absolute left-1/2 top-0 h-full w-[2px] -translate-x-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
-          <div className={cn("absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[30px] w-[30px] -translate-x-1/2 -translate-y-1/2 opacity-100">
+          <div className={cn("absolute left-1/2 top-0 h-full w-[3px] -translate-x-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
+          <div className={cn("absolute left-0 top-1/2 h-[3px] w-full -translate-y-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
           <div className={cn("absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_6px_rgba(0,0,0,.9)]", hud.aimEffective ? "h-[7px] w-[7px] bg-[#4ade80]" : "h-[5px] w-[5px] bg-[#ffb03a]")} />
           {hud.hoverLabel && hud.started && !hud.finished && (
             <div className="absolute left-1/2 top-[calc(50%+26px)] -translate-x-1/2 whitespace-nowrap border border-[#ffcf4d]/80 bg-[rgba(10,10,12,.9)] px-3 py-1 text-[15px] font-black text-white shadow-[0_6px_18px_rgba(0,0,0,.6)]">
