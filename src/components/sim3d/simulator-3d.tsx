@@ -1806,8 +1806,6 @@ interface GameState {
   hoverAction: string | null;
   hoverLabelAr: string | null;
   hoverLabelEn: string | null;
-  lastDirectAt: number;
-  directHeld: boolean;
   bob: number;
   pickupAnim: number;
   pinAnim: number;
@@ -1859,8 +1857,6 @@ function freshGame(isPanel = false): GameState {
     hoverAction: null,
     hoverLabelAr: null,
     hoverLabelEn: null,
-    lastDirectAt: 0,
-    directHeld: false,
     bob: 0,
     pickupAnim: -1,
     pinAnim: -1,
@@ -2657,13 +2653,6 @@ export function Simulator3D({
   const directInteract = useCallback(() => {
     const game = gameRef.current;
     if (!game.started || game.finished) return;
-    // One deliberate action per physical click/tap: never chain
-    // choose -> pin -> hose from one press or while held. The next
-    // step needs a full release plus a fresh click (debounced).
-    const now = performance.now();
-    if (game.directHeld || now - game.lastDirectAt < 400) return;
-    game.directHeld = true;
-    game.lastDirectAt = now;
     const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
     if (sprayReady) { squeezeStart(); return; }
     switch (game.hoverAction) {
@@ -2676,8 +2665,8 @@ export function Simulator3D({
       case "exit": withdraw(); return;
       default: break;
     }
-    if (!game.hoverAction && game.hoverLabelEn === "Pull the pin") pullPin();
-    else if (!game.hoverAction && game.hoverLabelEn === "Grab the hose") grabHose();
+    if (game.hasExtinguisher && !game.pinRemoved) pullPin();
+    else if (game.hasExtinguisher && game.pinRemoved && !game.hoseGrabbed) grabHose();
     else squeezeStart();
   }, [grabHose, isolatePower, liftExtinguisher, openPanel, pullPin, raiseAlarm, squeezeStart, withdraw]);
 
@@ -2911,7 +2900,7 @@ export function Simulator3D({
       if (isLocked() && e.button === 0) directInteract();
     };
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 0) { game.directHeld = false; if (game.squeezing) squeezeEnd(); }
+      if (e.button === 0 && game.squeezing) squeezeEnd();
     };
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("mouseup", onMouseUp);
@@ -2943,7 +2932,7 @@ export function Simulator3D({
       dragging = null;
       if (e.pointerType === "touch" && tapStart && game.started && !game.finished) {
         const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
-        if (moved < 12 && performance.now() - tapStart.at < 350) { directInteract(); game.directHeld = false; }
+        if (moved < 12 && performance.now() - tapStart.at < 350) directInteract();
       }
       tapStart = null;
     };
@@ -3110,11 +3099,6 @@ export function Simulator3D({
         camera.updateMatrixWorld();
         camera.getWorldDirection(aimDir);
         // Direct-interaction hover: object nearest the crosshair ray.
-        if (!refs.isPanel) {
-          if (game.hasExtinguisher && !game.pinRemoved) { game.hoverAction = null; game.hoverLabelAr = "اسحب المسمار"; game.hoverLabelEn = "Pull the pin"; }
-          else if (game.hasExtinguisher && game.pinRemoved && !game.hoseGrabbed) { game.hoverAction = null; game.hoverLabelAr = "امسك الخرطوم"; game.hoverLabelEn = "Grab the hose"; }
-          else { game.hoverAction = null; game.hoverLabelAr = null; game.hoverLabelEn = null; }
-        }
         if (refs.isPanel) {
           const candidates: Array<{ action: string; pos: THREE.Vector3; ar: string; en: string; range: number }> = [
             ...refs.extUnits.filter((u) => u.group.visible).map((u) => ({
@@ -3724,7 +3708,7 @@ export function Simulator3D({
     "ms-1 hidden rounded-[5px] border border-white/50 border-b-[2.5px] bg-white/[.16] px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold leading-none text-white sm:inline-block";
 
   return (
-    <div className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", hud.started && !hud.finished && "cursor-none [&_*]:cursor-none")}>
+    <div className="dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl">
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Heat vignette when too close (prototype #heat) */}
@@ -3744,9 +3728,9 @@ export function Simulator3D({
       )}
       {/* Crosshair — prototype plus sign; green on the flame base */}
       {hud.started && !hud.finished && (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[30px] w-[30px] -translate-x-1/2 -translate-y-1/2 opacity-100">
-          <div className={cn("absolute left-1/2 top-0 h-full w-[3px] -translate-x-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
-          <div className={cn("absolute left-0 top-1/2 h-[3px] w-full -translate-y-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 opacity-90">
+          <div className={cn("absolute left-1/2 top-0 h-full w-[2px] -translate-x-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
+          <div className={cn("absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
           <div className={cn("absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_6px_rgba(0,0,0,.9)]", hud.aimEffective ? "h-[7px] w-[7px] bg-[#4ade80]" : "h-[5px] w-[5px] bg-[#ffb03a]")} />
           {hud.hoverLabel && hud.started && !hud.finished && (
             <div className="absolute left-1/2 top-[calc(50%+26px)] -translate-x-1/2 whitespace-nowrap border border-[#ffcf4d]/80 bg-[rgba(10,10,12,.9)] px-3 py-1 text-[15px] font-black text-white shadow-[0_6px_18px_rgba(0,0,0,.6)]">
