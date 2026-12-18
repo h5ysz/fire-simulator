@@ -983,7 +983,7 @@ export async function claimSim3dStart(attemptId: string) {
   // returns to the questions screen, never to a fresh scene.
   const pending = readPendingQuestions(attempt.answers);
   if (pending && attempt.status === "IN_PROGRESS" && !attempt.isPreview) {
-    return { claimed: false, questionsPending: true, questions: publicSim3dQuestions(pending.questions) };
+    return { claimed: false, questionsPending: true, questions: publicSim3dQuestions(pending.scenarioCode) };
   }
 
   const decision = decide(attempt);
@@ -1090,14 +1090,11 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
   // simulator submit updates zero rows.
   const defaults = await loadSimulatorDefaults();
   if (defaults.questionsEnabled) {
-    // Freeze the current bank into the attempt: later admin edits
-    // must not change what this trainee is graded against.
     const pendingAnswers = buildPendingQuestionsAnswers(
       mapping.attempt.answers,
       snapshot.scenario.code,
       mapping,
       new Date(),
-      defaults.sim3dQuestions,
     );
     const stored = await db.simulationAttempt.updateMany({
       where: { id: attempt.id, status: "IN_PROGRESS", answers: attempt.answers },
@@ -1105,16 +1102,15 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     });
     if (stored.count === 0) {
       const fresh = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
-      const freshPending = fresh ? readPendingQuestions(fresh.answers) : null;
-      if (freshPending) {
-        return { questionsRequired: true, questions: publicSim3dQuestions(freshPending.questions), alreadyFinished: false };
+      if (fresh && readPendingQuestions(fresh.answers)) {
+        return { questionsRequired: true, questions: publicSim3dQuestions(snapshot.scenario.code), alreadyFinished: false };
       }
       const existing = await db.simulationResult.findUnique({ where: { attemptId } });
       return { resultId: existing?.id ?? null, alreadyFinished: true };
     }
     return {
       questionsRequired: true,
-      questions: publicSim3dQuestions(defaults.sim3dQuestions),
+      questions: publicSim3dQuestions(snapshot.scenario.code),
       alreadyFinished: false,
       score: mapping.outcome.score,
     };
@@ -1196,12 +1192,13 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
     body && typeof body === "object" && "answers" in (body as Record<string, unknown>)
       ? (body as Record<string, unknown>).answers
       : body;
-  const grade = gradeSim3dQuestions(answersInput, pending.questions);
+  const grade = gradeSim3dQuestions(answersInput, pending.scenarioCode);
   const combined = combineSim3dScores({
     simulatorScore: mapping.outcome.score,
     questionsScorePercent: grade.scorePercent,
     fireOut: mapping.outcome.fireOut,
     criticalFail: mapping.outcome.criticalFail,
+    correctWithdrawal: mapping.outcome.correctWithdrawal,
   });
 
   const strengths = safeJsonArray<{ en: string; ar: string }>(mapping.result.strengths, []);
@@ -1229,7 +1226,6 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
       detail: grade.detail,
       simulatorScore: mapping.outcome.score,
       finalScore: combined.finalScore,
-      bank: pending.questions,
       weighting: "70% simulator + 30% questions",
     },
   });
