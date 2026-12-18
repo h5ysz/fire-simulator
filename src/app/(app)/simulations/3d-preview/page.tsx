@@ -4,50 +4,81 @@ import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
 // Staff-only preview of the interactive 3D simulators. Lives under the
 // authenticated (app) layout, so trainees never reach it; the trainee
 // flow mounts the same component inside the attempt runner.
-// Room selector: ?room=kitchen (default) | ?room=panel
+// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer
+const ROOMS = {
+  kitchen: {
+    scenarioCode: "KITCHEN_OIL_FIRE",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة المطبخ",
+    descEn:
+      "3D simulator preview (staff only) — kitchen cooking-oil fire, wet-chemical extinguisher.",
+    tabAr: "المطبخ",
+    tabEn: "Kitchen",
+  },
+  panel: {
+    scenarioCode: "ELECTRICAL_PANEL_FIRE",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة لوحات الكهرباء",
+    descEn:
+      "3D simulator preview (staff only) — electrical panel room: alarm, isolate, choose CO₂/ABC/water, arc-flash zone, withdrawal.",
+    tabAr: "لوحات الكهرباء",
+    tabEn: "Electrical panel",
+  },
+  transformer: {
+    scenarioCode: "ELECTRICAL_TRANSFORMER_FIRE",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — ساحة المحولات الكهربائية",
+    descEn:
+      "3D simulator preview (staff only) — transformer yard: alarm, isolate the transformer, choose CO₂/ABC/water, safety barrier, withdrawal via the gate.",
+    tabAr: "ساحة المحولات",
+    tabEn: "Transformer yard",
+  },
+} as const;
+
+type PreviewRoom = keyof typeof ROOMS;
+
 export default async function Simulator3DPreviewPage({
   searchParams,
 }: {
   searchParams: Promise<{ room?: string }>;
 }) {
   const { room } = await searchParams;
-  const isPanel = room === "panel";
-  const scenarioCode = isPanel ? "ELECTRICAL_PANEL_FIRE" : "KITCHEN_OIL_FIRE";
+  const activeRoom: PreviewRoom =
+    room === "panel" || room === "transformer" ? room : "kitchen";
+  const active = ROOMS[activeRoom];
   const tab =
     "rounded-full px-3.5 py-1.5 text-sm font-extrabold transition";
-  const active = "bg-burgundy-deep text-white";
-  const inactive = "bg-black/5 text-muted hover:bg-black/10";
+  const activeTab = "bg-burgundy-deep text-white";
+  const inactiveTab = "bg-black/5 text-muted hover:bg-black/10";
   return (
     <main className="mx-auto w-full max-w-6xl px-3 py-4 sm:px-5">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-xl font-extrabold text-burgundy-deep">
-            {isPanel
-              ? "معاينة المحاكي ثلاثي الأبعاد — غرفة لوحات الكهرباء"
-              : "معاينة المحاكي ثلاثي الأبعاد — غرفة المطبخ"}
+            {active.titleAr}
           </h1>
-          <p className="text-sm text-muted">
-            {isPanel
-              ? "3D simulator preview (staff only) — electrical panel room: alarm, isolate, choose CO₂/ABC/water, arc-flash zone, withdrawal."
-              : "3D simulator preview (staff only) — kitchen cooking-oil fire, wet-chemical extinguisher."}
-          </p>
+          <p className="text-sm text-muted">{active.descEn}</p>
         </div>
         <span className="rounded-full bg-amber/15 px-3 py-1 text-xs font-bold text-amber">
           نسخة تجريبية للمعاينة · Preview
         </span>
       </div>
-      <nav className="mb-3 flex flex-wrap gap-2" aria-label="Preview room">
-        <Link href="/simulations/3d-preview?room=kitchen" className={`${tab} ${isPanel ? inactive : active}`}>
-          المطبخ · Kitchen
-        </Link>
-        <Link href="/simulations/3d-preview?room=panel" className={`${tab} ${isPanel ? active : inactive}`}>
-          لوحات الكهرباء · Electrical panel
-        </Link>
+      <nav className="dark-scene-ui mb-3 flex flex-wrap gap-2" aria-label="Preview room">
+        {(Object.keys(ROOMS) as PreviewRoom[]).map((key) => (
+          <Link
+            key={key}
+            href={`/simulations/3d-preview?room=${key}`}
+            className={`${tab} ${key === activeRoom ? activeTab : inactiveTab}`}
+          >
+            {ROOMS[key].tabAr} · {ROOMS[key].tabEn}
+          </Link>
+        ))}
       </nav>
       {/* Staff preview: restart allowed, nothing recorded. Trainees get
           the default assessment mode — one attempt, no retry. Key
           remounts the scene cleanly when switching rooms. */}
-      <Simulator3DLoader key={scenarioCode} scenarioCode={scenarioCode} mode="preview" />
+      <Simulator3DLoader
+        key={active.scenarioCode}
+        scenarioCode={active.scenarioCode}
+        mode="preview"
+      />
     </main>
   );
 }

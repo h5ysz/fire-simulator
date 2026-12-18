@@ -33,6 +33,25 @@
 //   correct withdrawal (agent empty, or a reasonable discharge attempt
 //     against continuing arcing, or >=120 s) can PASS at >= 70 with the
 //     fire still burning — stopping and evacuating is sometimes right.
+//
+// Electrical transformer yard (ELECTRICAL_TRANSFORMER_FIRE) shares the
+// panel choice-room rules (alarm, isolation, CO2/ABC vs water, barrier/
+// arc zone, touch, withdrawal) with transformer wording, plus:
+//   CO2/ABC discharged before isolation ..... -10 (fire cannot be fully
+//     extinguished while live; heavily reduced effect in the engine)
+//   Isolation may come from the control room (detail CONTROL) or the
+//   technician's local switch (detail TECHNICIAN) — emergency case,
+//   both correct, no deduction either way, using both is free. But
+//   notifying the control room is MANDATORY in all cases: requesting
+//   isolation from control notifies inherently; after a local
+//   technician isolation the trainee must still notify control via
+//   the phone/radio point before fighting the fire.
+//   fighting before notifying control ....... -10 once
+//   (CONTROL_NOT_NOTIFIED; also applied at fire-out/withdrawal/
+//   timeout if never notified — never double-counted, not critical)
+//   water after isolation ................... -20 (spreads the oil pool)
+//   water/foam on a LIVE transformer, crossing the safety barrier and
+//   staying >2 s, or touching the live/burning transformer = critical.
 // Elapsed time is reported only; there is no speed bonus.
 
 export type Sim3dEventType =
@@ -46,7 +65,8 @@ export type Sim3dEventType =
   | "no_sweep" // effective discharge without side-to-side sweeping
   | "heat_isolated" // stove/gas/energy source turned off safely
   | "alarm_raised" // panel room: fire alarm call point operated
-  | "power_isolated" // panel room: main breaker/isolator opened
+  | "power_isolated" // breaker/isolator opened; transformer detail = CONTROL | TECHNICIAN (both correct)
+  | "control_notified" // transformer yard: control room notified (mandatory; inherent in a control-room isolation request)
   | "extinguisher_chosen" // panel room: detail = CO2 | DRY_POWDER_ABC | WATER
   | "extinguisher_swapped" // panel room: put one back, took another (detail = new type)
   | "agent_on_fire" // discharge actually reached the fire (detail = agent type)
@@ -87,6 +107,8 @@ export type DeductionCode =
   | "SWAP_AFTER_PIN"
   | "ARC_ZONE"
   | "UNJUSTIFIED_WITHDRAWAL"
+  | "SPRAY_BEFORE_ISOLATION"
+  | "CONTROL_NOT_NOTIFIED"
   | "EXTINGUISHER_EMPTY";
 
 export interface Sim3dDeduction {
@@ -111,6 +133,8 @@ export interface Sim3dScoreOutcome {
   correctWithdrawal: boolean;
   alarmRaised: boolean;
   powerIsolated: boolean;
+  /** Transformer yard: control room notified (mandatory step). */
+  controlNotified: boolean;
   /** Last extinguisher type chosen (panel room), if any. */
   extinguisherType: string | null;
   failReasonsAr: string[];
@@ -210,6 +234,18 @@ const RULES: Record<
     reasonAr: "الانسحاب دون محاولة جدية رغم إمكانية التعامل مع الحريق",
     reasonEn: "Withdrew without a serious attempt although the fire was fightable",
   },
+  CONTROL_NOT_NOTIFIED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم إبلاغ غرفة التحكم — الإبلاغ إلزامي حتى عند عزل الفني محليًا",
+    reasonEn: "Did not notify the control room — notification is mandatory even when the technician isolates locally",
+  },
+  SPRAY_BEFORE_ISOLATION: {
+    points: -10,
+    cap: -10,
+    reasonAr: "رش الطفاية قبل عزل المحول — لا ينطفئ الحريق كاملًا والمحول حي",
+    reasonEn: "Discharged before isolating the transformer — the fire cannot go fully out while it is live",
+  },
   EXTINGUISHER_EMPTY: {
     points: -15,
     cap: -15,
@@ -225,6 +261,8 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "SWAP_AFTER_PIN",
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
+  "SPRAY_BEFORE_ISOLATION",
+  "CONTROL_NOT_NOTIFIED",
 ];
 
 export type Sim3dRubricRow = {
@@ -242,10 +280,45 @@ export const SIM3D_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCo
 
 /** Rubric rows for the electrical panel room (heat row replaced). */
 export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCode[])
-  .filter((code) => code !== "HEAT_NOT_ISOLATED")
+  .filter((code) => code !== "HEAT_NOT_ISOLATED" && code !== "CONTROL_NOT_NOTIFIED")
   .map((code) => ({ code, ...RULES[code] }));
 
 export const SIM3D_PANEL_SCENARIO_CODE = "ELECTRICAL_PANEL_FIRE";
+export const SIM3D_TRANSFORMER_SCENARIO_CODE = "ELECTRICAL_TRANSFORMER_FIRE";
+
+/** Transformer wording for shared choice-room deduction codes. */
+const TRANSFORMER_RULE_OVERRIDES: Partial<
+  Record<DeductionCode, { reasonAr: string; reasonEn: string }>
+> = {
+  POWER_NOT_ISOLATED: {
+    reasonAr: "عدم عزل المحول — لا من غرفة التحكم ولا من مفتاح عزل الفني",
+    reasonEn: "Did not isolate the transformer — neither via the control room nor the technician's isolation switch",
+  },
+  WRONG_EXTINGUISHER_WATER: {
+    reasonAr: "استخدام الماء على بركة زيت المحول بعد العزل — ينشر الزيت المشتعل",
+    reasonEn: "Used water on the transformer oil pool after isolation — it spreads burning oil",
+  },
+  ARC_ZONE: {
+    reasonAr: "تجاوز حاجز الأمان نحو المحول الحي قبل العزل",
+    reasonEn: "Crossed the safety barrier toward the live transformer before isolation",
+  },
+};
+
+/**
+ * Rubric rows for the transformer yard (shared rules, own wording).
+ * Derived from RULES rather than the panel rubric so the transformer-only
+ * CONTROL_NOT_NOTIFIED row (mandatory control-room notification, -10) is
+ * listed; the panel rubric filters that code out.
+ */
+export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = (
+  Object.keys(RULES) as DeductionCode[]
+)
+  .filter((code) => code !== "HEAT_NOT_ISOLATED")
+  .map((code) => ({
+    code,
+    ...RULES[code],
+    ...(TRANSFORMER_RULE_OVERRIDES[code] ?? {}),
+  }));
 
 /** Bilingual fail reasons for known critical-error detail codes. */
 const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
@@ -260,6 +333,18 @@ const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
   PANEL_OPENED_LIVE: {
     ar: "فتح أو لمس اللوحة أثناء القوس الكهربائي",
     en: "Opened or touched the panel during arcing",
+  },
+  WATER_ON_LIVE_TRANSFORMER: {
+    ar: "رش الماء أو الرغوة على محول حي قبل العزل — خطر صعق قاتل",
+    en: "Sprayed water/foam on a live transformer before isolation — lethal shock hazard",
+  },
+  TRANSFORMER_BARRIER_CROSSED: {
+    ar: "تجاوز حاجز الأمان والبقاء قرب المحول الحي قبل العزل",
+    en: "Crossed the safety barrier and stayed near the live transformer before isolation",
+  },
+  TRANSFORMER_TOUCHED_LIVE: {
+    ar: "لمس المحول أو كابلاته وهو حي أو مشتعل",
+    en: "Touched the transformer or its cables while live or burning",
   },
 };
 
@@ -277,8 +362,11 @@ export function scoreSim3dEvents(
   const passScore = options.passScore ?? SIM3D_PASS_SCORE;
   const scenarioSeconds = options.scenarioSeconds ?? SIM3D_SCENARIO_SECONDS;
   const ordered = [...events].sort((a, b) => a.atSeconds - b.atSeconds);
+  const isTransformer =
+    options.scenarioCode === SIM3D_TRANSFORMER_SCENARIO_CODE;
   const isPanel =
     options.scenarioCode === SIM3D_PANEL_SCENARIO_CODE ||
+    isTransformer ||
     ordered.some((e) =>
       ["alarm_raised", "power_isolated", "extinguisher_chosen", "withdrawn", "agent_on_fire"].includes(e.type),
     );
@@ -291,7 +379,10 @@ export function scoreSim3dEvents(
     if (already <= rule.cap) return; // category cap reached
     const points = Math.max(rule.points, rule.cap - already);
     deductedByCode.set(code, already + points);
-    deductions.push({ code, points, atSeconds, reasonAr: rule.reasonAr, reasonEn: rule.reasonEn });
+    const wording = isTransformer
+      ? { ...rule, ...(TRANSFORMER_RULE_OVERRIDES[code] ?? {}) }
+      : rule;
+    deductions.push({ code, points, atSeconds, reasonAr: wording.reasonAr, reasonEn: wording.reasonEn });
   };
 
   let pinRemoved = false;
@@ -303,6 +394,7 @@ export function scoreSim3dEvents(
   let heatIsolated = false;
   let alarmRaised = false;
   let powerIsolated = false;
+  let controlNotified = false;
   let extinguisherType: string | null = null;
   let dischargedOnFire = false;
   let emptyOutstanding = false;
@@ -357,6 +449,12 @@ export function scoreSim3dEvents(
         break;
       case "power_isolated":
         powerIsolated = true;
+        // Isolation requested from the control room notifies it
+        // inherently; a technician's local isolation does not.
+        if (event.detail === "CONTROL") controlNotified = true;
+        break;
+      case "control_notified":
+        controlNotified = true;
         break;
       case "extinguisher_chosen":
         extinguisherType = event.detail ?? extinguisherType;
@@ -376,10 +474,20 @@ export function scoreSim3dEvents(
       }
       case "agent_on_fire": {
         dischargedOnFire = true;
+        // Fighting before notifying control: -10 once (the end-of-test
+        // check below shares the same cap, so no double count).
+        if (isTransformer && !controlNotified) {
+          deduct("CONTROL_NOT_NOTIFIED", event.atSeconds);
+        }
         const agent = event.detail ?? extinguisherType;
         if (agent === "WATER") {
-          if (!powerIsolated) addCritical("WATER_ON_LIVE_PANEL");
-          else deduct("WRONG_EXTINGUISHER_WATER", event.atSeconds);
+          if (!powerIsolated) {
+            addCritical(isTransformer ? "WATER_ON_LIVE_TRANSFORMER" : "WATER_ON_LIVE_PANEL");
+          } else deduct("WRONG_EXTINGUISHER_WATER", event.atSeconds);
+        } else if (isTransformer && !powerIsolated && agent) {
+          // CO2/ABC on a live transformer: heavily reduced effect and
+          // the fire cannot go fully out until isolation — deducted.
+          deduct("SPRAY_BEFORE_ISOLATION", event.atSeconds);
         }
         break;
       }
@@ -394,7 +502,13 @@ export function scoreSim3dEvents(
         deduct("ARC_ZONE", event.atSeconds);
         break;
       case "panel_open_attempt":
-        if (!powerIsolated) addCritical("PANEL_OPENED_LIVE");
+        // Transformer: touching while live OR still burning is
+        // critical (the client also emits the critical_error code).
+        if (!powerIsolated) {
+          addCritical(isTransformer ? "TRANSFORMER_TOUCHED_LIVE" : "PANEL_OPENED_LIVE");
+        } else if (isTransformer && event.detail === "BURNING") {
+          addCritical("TRANSFORMER_TOUCHED_LIVE");
+        }
         break;
       case "critical_error":
         addCritical(event.detail);
@@ -460,6 +574,9 @@ export function scoreSim3dEvents(
     if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
     if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
   }
+  if (isTransformer && (fireOut || withdrawn || timedOut) && !controlNotified) {
+    deduct("CONTROL_NOT_NOTIFIED", endAt);
+  }
   if (unjustifiedWithdrawal) deduct("UNJUSTIFIED_WITHDRAWAL", endAt);
   if (isPanel && emptyOutstanding && !fireOut && !correctWithdrawal) {
     deduct("EXTINGUISHER_EMPTY", emptyAtSeconds);
@@ -508,6 +625,7 @@ export function scoreSim3dEvents(
     correctWithdrawal,
     alarmRaised,
     powerIsolated,
+    controlNotified,
     extinguisherType,
     failReasonsAr,
     failReasonsEn,

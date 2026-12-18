@@ -6,7 +6,7 @@
 // and the PASS test loop from this config. Each room adds its own
 // environment builder keyed by `environment`, plus the scenario rules
 // below (pre-steps, correct/wrong extinguisher, critical errors,
-// safe-withdrawal decision). Kitchen + electrical panel are implemented; the rest are
+// safe-withdrawal decision). Kitchen + electrical panel + transformer yard are implemented; the rest are
 // approved design specs ready to build against.
 //
 // Trainer notes that apply to every room:
@@ -125,11 +125,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     scenarioCode: "ELECTRICAL_TRANSFORMER_FIRE",
     roomCode: "TRANSFORMER_YARD",
     title: { ar: "ساحة المحولات الكهربائية", en: "Electrical transformer yard" },
-    implemented: false,
+    implemented: true,
     environment: "transformer-yard",
     learningObjective: {
-      ar: "التعرف على أن حريق المحول لا يُقترب منه قبل العزل الكهربائي من جهة مختصة، والتعامل فقط مع حريق صغير بعد التأكد من فصل التيار ومن مسافة آمنة.",
-      en: "Recognise that a transformer fire must not be approached before authorised electrical isolation; only tackle a small fire after confirmed de-energisation, from a safe distance.",
+      ar: "التعرف على أن حريق المحول لا يُقترب منه قبل العزل الكهربائي — من غرفة التحكم أو من الفني محليًا في الطوارئ، مع إبلاغ التحكم إلزاميًا في جميع الحالات — والتعامل فقط مع حريق صغير بعد التأكد من فصل التيار ومن مسافة آمنة.",
+      en: "Recognise that a transformer fire must not be approached before electrical isolation — via the control room or the technician locally in an emergency, with control-room notification mandatory in all cases; only tackle a small fire after confirmed de-energisation, from a safe distance.",
     },
     fireSource: { ar: "محول زيتي: تسرب زيت مشتعل وقوس كهربائي عند العوازل", en: "Oil-filled transformer: burning oil leak and arcing at bushings" },
     fireClass: "B + electrical (live equipment)",
@@ -156,7 +156,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     ],
     preSteps: [
       { ar: "إطلاق الإنذار وإخلاء الساحة", en: "Raise the alarm and evacuate the yard" },
-      { ar: "طلب العزل الكهربائي من الجهة المختصة وعدم الاقتراب قبل تأكيد فصل التيار", en: "Request isolation by the authorised party; do not approach until de-energisation is confirmed" },
+      { ar: "إبلاغ غرفة التحكم إلزاميًا، وعزل المحول من التحكم أو من الفني محليًا (طوارئ)، وعدم الاقتراب قبل تأكيد فصل التيار", en: "Notify the control room (mandatory), isolate via control or the technician locally (emergency), and do not approach until de-energisation is confirmed" },
       { ar: "الوقوف باتجاه الريح المعاكس للدخان وخارج منطقة الحصى الملوث بالزيت", en: "Stay upwind of smoke and off oil-contaminated gravel" },
     ],
     passSequence: PASS,

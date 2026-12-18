@@ -42,6 +42,7 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "heat_isolated",
   "alarm_raised",
   "power_isolated",
+  "control_notified",
   "extinguisher_chosen",
   "extinguisher_swapped",
   "agent_on_fire",
@@ -255,7 +256,8 @@ export function buildSim3dResult(
     startClaimedAt?: string | null;
   },
 ): Sim3dResultMapping {
-  const isPanel = options.scenarioCode === "ELECTRICAL_PANEL_FIRE";
+  const isTransformer = options.scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE";
+  const isPanel = options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer;
   const scored = scoreSim3dEvents(submission.events, {
     passScore: SIM3D_PASS_SCORE,
     scenarioSeconds: options.scenarioSeconds,
@@ -291,10 +293,17 @@ export function buildSim3dResult(
     });
   }
   if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
-    weaknesses.push({
-      en: "ABC powder works but its residue damages panel electronics — CO₂ is preferred",
-      ar: "بودرة ABC فعالة لكن رواسبها تتلف إلكترونيات اللوحة — CO₂ هو الأفضل",
-    });
+    weaknesses.push(
+      isTransformer
+        ? {
+            en: "ABC powder works on the oil pool but leaves heavy residue — CO₂ is preferred",
+            ar: "بودرة ABC فعالة على بركة الزيت لكنها تترك رواسب كثيفة — CO₂ هو الأفضل",
+          }
+        : {
+            en: "ABC powder works but its residue damages panel electronics — CO₂ is preferred",
+            ar: "بودرة ABC فعالة لكن رواسبها تتلف إلكترونيات اللوحة — CO₂ هو الأفضل",
+          },
+    );
   }
 
   const strengths: Array<{ en: string; ar: string }> = [];
@@ -311,9 +320,37 @@ export function buildSim3dResult(
     strengths.push({ en: "Raised the fire alarm", ar: "أطلق إنذار الحريق" });
   }
   if (isPanel && outcome.powerIsolated) {
+    const isoDetail = submission.events.find((e) => e.type === "power_isolated")?.detail;
+    strengths.push(
+      isTransformer
+        ? isoDetail === "CONTROL"
+          ? {
+              en: "Requested isolation from the control room before approaching (control notified)",
+              ar: "طلب العزل من غرفة التحكم قبل الاقتراب (تم إبلاغ التحكم)",
+            }
+          : isoDetail === "TECHNICIAN"
+            ? {
+                en: "Isolated the transformer at the local switch (technician) before approaching",
+                ar: "عزل المحول من مفتاح العزل المحلي (الفني) قبل الاقتراب منه",
+              }
+            : {
+                en: "Isolated the transformer before approaching",
+                ar: "عزل المحول قبل الاقتراب منه",
+              }
+        : {
+            en: "Isolated power at the main breaker",
+            ar: "عزل التيار من القاطع الرئيسي",
+          },
+    );
+  }
+  if (
+    isTransformer &&
+    outcome.controlNotified &&
+    submission.events.some((e) => e.type === "control_notified")
+  ) {
     strengths.push({
-      en: "Isolated power at the main breaker",
-      ar: "عزل التيار من القاطع الرئيسي",
+      en: "Notified the control room as required",
+      ar: "أبلغ غرفة التحكم كما هو مطلوب",
     });
   }
   if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
@@ -349,13 +386,13 @@ export function buildSim3dResult(
           type: "ALARM_AND_ISOLATION",
           en: "Raising the alarm and isolating power",
           ar: "إطلاق الإنذار وعزل التيار",
-          deductionCodes: ["ALARM_NOT_RAISED", "POWER_NOT_ISOLATED"],
+          deductionCodes: ["ALARM_NOT_RAISED", "POWER_NOT_ISOLATED", "CONTROL_NOT_NOTIFIED"],
         },
         {
           type: "EXTINGUISHER_CHOICE",
           en: "Choosing the correct extinguisher",
           ar: "اختيار الطفاية الصحيحة",
-          deductionCodes: ["WRONG_EXTINGUISHER_WATER", "SWAP_AFTER_PIN"],
+          deductionCodes: ["WRONG_EXTINGUISHER_WATER", "SWAP_AFTER_PIN", "SPRAY_BEFORE_ISOLATION"],
         },
         ...(outcome.withdrawn
           ? [
@@ -384,7 +421,9 @@ export function buildSim3dResult(
     criticalErrors.push(
       isPanel &&
         submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
-        ? "WATER_ON_LIVE_PANEL"
+        ? isTransformer
+          ? "WATER_ON_LIVE_TRANSFORMER"
+          : "WATER_ON_LIVE_PANEL"
         : "CRITICAL_ERROR",
     );
   }

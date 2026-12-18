@@ -19,7 +19,7 @@
 //
 // Banks are keyed by scenarioCode: the kitchen bank is admin-editable
 // (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel
-// room uses its code bank below until an editor exists for it. Either
+// and transformer rooms use their code banks below. Either
 // way the bank is frozen into the pending attempt at submit time.
 
 export interface Sim3dQuestion {
@@ -196,9 +196,81 @@ export const SIM3D_PANEL_QUESTIONS: Sim3dQuestion[] = [
   },
 ];
 
+
+export const SIM3D_TRANSFORMER_QUESTIONS: Sim3dQuestion[] = [
+  {
+    id: "transformer-approach-live",
+    textEn: "An oil-filled transformer is arcing and its oil pool is burning. What do you do first?",
+    textAr: "محول زيتي يُحدث قوسًا كهربائيًا وبركة زيته مشتعلة. ماذا تفعل أولًا؟",
+    options: [
+      { id: "a", en: "Cross the barrier and start spraying from close range", ar: "أتجاوز الحاجز وأبدأ الرش من مسافة قريبة" },
+      { id: "b", en: "Raise the alarm, keep everyone behind the safety barrier, notify the control room, and isolate the transformer (via control or the technician switch) before approaching", ar: "أطلق الإنذار، وأبقي الجميع خلف حاجز الأمان، وأبلغ غرفة التحكم، وأعزل المحول (من التحكم أو مفتاح الفني) قبل الاقتراب" },
+      { id: "c", en: "Touch the tank to check how hot it is", ar: "ألمس جسم المحول لفحص حرارته" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "transformer-water-danger",
+    textEn: "Why must water or foam never be sprayed on a live transformer?",
+    textAr: "لماذا لا يُرش الماء أو الرغوة أبدًا على محول حي؟",
+    options: [
+      { id: "a", en: "It is conductive — lethal shock risk on live high-voltage equipment", ar: "لأنه موصل للكهرباء — خطر صعق قاتل على معدات الجهد العالي الحية" },
+      { id: "b", en: "It only wastes time; it is otherwise safe", ar: "يضيّع الوقت فقط، وهو آمن بخلاف ذلك" },
+      { id: "c", en: "Water is fine if you stand upwind", ar: "الماء مقبول إذا وقفت عكس اتجاه الريح" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "transformer-extinguisher-choice",
+    textEn: "After confirmed isolation, which extinguisher is preferred for a small transformer oil-pool fire?",
+    textAr: "بعد تأكيد العزل، ما الطفاية المفضلة لحريق صغير في بركة زيت محول؟",
+    options: [
+      { id: "a", en: "Water jet into the oil pool", ar: "تيار ماء داخل بركة الزيت" },
+      { id: "b", en: "CO₂ (ABC dry powder also works; water spreads burning oil)", ar: "CO₂ (بودرة ABC تعمل أيضًا؛ والماء ينشر الزيت المشتعل)" },
+      { id: "c", en: "Wet chemical", ar: "الكيميائية الرطبة" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "transformer-safe-distance",
+    textEn: "Where do you stand to spray the oil pool at the base of the transformer?",
+    textAr: "أين تقف لرش بركة الزيت عند قاعدة المحول؟",
+    options: [
+      { id: "a", en: "On the oil-contaminated gravel, touching the tank", ar: "على الحصى الملوث بالزيت ملامسًا جسم المحول" },
+      { id: "b", en: "Upwind, off the oil gravel, about 2.5–3 m away, sweeping across the base with the gate behind you", ar: "عكس اتجاه الدخان، خارج الحصى الملوث بالزيت، على بعد نحو 2.5–3 أمتار، مع تحريك الرش على القاعدة والبوابة خلفك" },
+      { id: "c", en: "Downwind so the smoke shows you the wind direction", ar: "مع اتجاه الريح ليدلّك الدخان على اتجاهها" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "transformer-withdrawal",
+    textEn: "Arcing and banging continue, the oil pool is spreading toward the next transformer, and your extinguisher is empty. What do you do?",
+    textAr: "القوس والفرقعة مستمران، وبركة الزيت تنتشر نحو المحول المجاور، وطفايتك فرغت. ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Withdraw through the gate, ensure the alarm is raised and the yard is evacuated", ar: "أنسحب من البوابة، وأتأكد من إطلاق الإنذار وإخلاء الساحة" },
+      { id: "b", en: "Try water from the nearest tap", ar: "أجرّب الماء من أقرب صنبور" },
+      { id: "c", en: "Climb up and pull the cables off the bushings", ar: "أتسلق وأسحب الكابلات عن العوازل" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "transformer-notify-control",
+    textEn: "In the emergency the technician isolated the transformer locally at the switch. What is still mandatory before fighting the fire?",
+    textAr: "في حالة الطوارئ عزل الفني المحول محليًا من المفتاح. ما الذي يبقى إلزاميًا قبل مكافحة الحريق؟",
+    options: [
+      { id: "a", en: "Nothing — local isolation is enough on its own", ar: "لا شيء — العزل المحلي يكفي وحده" },
+      { id: "b", en: "Notify the control room (phone/radio point) — notification is mandatory in all cases", ar: "إبلاغ غرفة التحكم (نقطة الهاتف/اللاسلكي) — الإبلاغ إلزامي في جميع الحالات" },
+      { id: "c", en: "Re-energise the transformer to check the fault", ar: "إعادة توصيل التيار للمحول لفحص العطل" },
+    ],
+    correctId: "b",
+  },
+];
+
 /** Question bank for a scenario (kitchen bank is the legacy default). */
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
-  return scenarioCode === "ELECTRICAL_PANEL_FIRE" ? SIM3D_PANEL_QUESTIONS : SIM3D_QUESTIONS;
+  if (scenarioCode === "ELECTRICAL_PANEL_FIRE") return SIM3D_PANEL_QUESTIONS;
+  if (scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE") return SIM3D_TRANSFORMER_QUESTIONS;
+  return SIM3D_QUESTIONS;
 }
 
 export const SIM3D_QUESTIONS_MIN = 1;
