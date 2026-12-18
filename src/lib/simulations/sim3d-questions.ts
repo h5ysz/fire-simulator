@@ -18,8 +18,8 @@
 // (no schema change); correct answers never leave the server.
 //
 // Banks are keyed by scenarioCode: the kitchen bank is admin-editable
-// (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel
-// and transformer rooms use their code banks below. Either
+// (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel,
+// transformer and warehouse rooms use their code banks below. Either
 // way the bank is frozen into the pending attempt at submit time.
 
 export interface Sim3dQuestion {
@@ -266,10 +266,91 @@ export const SIM3D_TRANSFORMER_QUESTIONS: Sim3dQuestion[] = [
   },
 ];
 
+export const SIM3D_WAREHOUSE_QUESTIONS: Sim3dQuestion[] = [
+  {
+    id: "warehouse-escalation",
+    textEn: "What makes this cardboard warehouse fire escalate quickly?",
+    textAr: "ما الذي يجعل حريق كرتون المستودع هذا يتزايد بسرعة؟",
+    options: [
+      { id: "a", en: "The forklift may block the aisle", ar: "قد تعيق الرافعة الشوكية الممر" },
+      { id: "b", en: "The fuel load is continuous along the racking, and the smoke will obscure the exit", ar: "الحمل الوقودي متصل على طول الأرفف، والدخان سيحجب المخرج" },
+      { id: "c", en: "Cardboard boxes are heavy to move", ar: "صناديق الكرتون ثقيلة النقل" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "warehouse-alarm-wall",
+    textEn: "The alarm point is along the wall. What do you do?",
+    textAr: "نقطة الإنذار على الحائط. ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Walk at a controlled pace along the wall, raise the alarm and confirm the evacuation route is clear", ar: "أسير بخطوات مضبوطة على طول الحائط، أطلق الإنذار وأتأكد أن طريق الإخلاء خالٍ" },
+      { id: "b", en: "Drive the forklift into the smoke to pull the burning pallets away from the racking", ar: "أقود الرافعة الشوكية إلى داخل الدخان لسحب المنصات المشتعلة بعيدًا عن الأرفف" },
+      { id: "c", en: "Raise the roller shutter to let the smoke out first", ar: "أرفع باب الرولر لتصريف الدخان أولًا" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "warehouse-extinguisher-choice",
+    textEn: "The fire involves paper/wood packaging (Class A) and is still small. Which extinguisher is suitable?",
+    textAr: "الحريق يشمل ورق/خشب (فئة A) وما زال صغيرًا. أي طفاية مناسبة؟",
+    options: [
+      { id: "a", en: "CO₂ is the best choice for deep-seated paper/wood fire", ar: "CO₂ هو الخيار الأفضل لحريق ورق/خشب متعمق" },
+      { id: "b", en: "Water or approved ABC dry powder, used by trained staff only with a clear exit", ar: "طفاية ماء أو مسحوق جاف ABC معتمد، بواسطة شخص مدرّب فقط مع وجود مخرج واضح خلفه" },
+      { id: "c", en: "Wet chemical (Class K) extinguisher", ar: "طفاية كيميائية رطبة (فئة K)" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "warehouse-small-fire",
+    textEn: "The fire is confined to one pallet stack and a water extinguisher is nearby. What is correct?",
+    textAr: "الحريق محصور في كومة منصات واحدة وطفاية ماء قريبة. ما الصحيح؟",
+    options: [
+      { id: "a", en: "Only trained staff may attack the small fire while keeping the aisle and exit clear; otherwise evacuate", ar: "الموظفون المدربون فقط قد يهاجمون الحريق الصغير مع إبقاء الممر والمخرج خاليين؛ وإلا فأخلِ" },
+      { id: "b", en: "Anyone should attack it from between the racking, exit or no exit", ar: "أي شخص يهاجمه من بين الأرفف، بمخرج أو دون مخرج" },
+      { id: "c", en: "Move the burning pallets by hand to a clear area first", ar: "أنقل المنصات المشتعلة باليد لمنطقة خالية أولًا" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "warehouse-shutter",
+    textEn: "Smoke is banking under the roof. What happens if you raise the roller shutter to vent it?",
+    textAr: "الدخان يتجمع تحت السقف. ماذا يحدث إذا رفعت باب الرولر لتصريفه؟",
+    options: [
+      { id: "a", en: "The smoke clears and the fire dies down safely", ar: "ينقشع الدخان ويخمد الحريق بأمان" },
+      { id: "b", en: "Air rushes in, the fire crosses the aisle in seconds and the smoke layer descends — never vent uncontrolled", ar: "يهب الهواء إلى الداخل، ويعبر الحريق الممر في ثوانٍ وتنخفض طبقة الدخان — لا تهوِّ دون سيطرة أبدًا" },
+      { id: "c", en: "Nothing changes", ar: "لا يتغير شيء" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "warehouse-sequence",
+    textEn: "Correct warehouse-fire sequence?",
+    textAr: "التسلسل الصحيح لحريق المستودع؟",
+    options: [
+      { id: "a", en: "Open the shutter → move pallets with the forklift → then call the fire team", ar: "افتح الباب ← حرّك المنصات بالرافعة ← ثم اتصل بفرقة الحريق" },
+      { id: "b", en: "Fight the fire from the racking → then raise the alarm → then evacuate", ar: "حارب الحريق من الأرفف ← ثم أطلق الإنذار ← ثم أخلِ" },
+      { id: "c", en: "Raise the alarm → evacuate along the wall → confirm exits → call the fire team → only trained staff tackle a small fire", ar: "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج ← اتصل بفرقة الحريق ← الموظفون المدربون فقط يتعاملون مع حريق صغير" },
+    ],
+    correctId: "c",
+  },
+  {
+    id: "warehouse-flammables",
+    textEn: "Labeled flammable paint/solvent cans and drums are stored in the bay next to the cardboard fire, and the flames are growing toward them. What is correct?",
+    textAr: "عبوات وبراميل دهانات ومذيبات قابلة للاشتعال موسومة مخزنة في الخليج المجاور لحريق الكرتون، واللهب يكبر باتجاهها. ما الصحيح؟",
+    options: [
+      { id: "a", en: "Move the cans and drums away by hand before they catch", ar: "أنقل العبوات والبراميل باليد بعيدًا قبل أن تشتعل" },
+      { id: "b", en: "Withdraw, close the fire door and leave it to the fire team — once flames reach flammable liquids, do not fight it", ar: "أنسحب وأغلق باب الحريق وأتركها لفرقة الحريق — إذا وصل اللهب للسوائل القابلة للاشتعال لا تكافح" },
+      { id: "c", en: "Raise the roller shutter so heat escapes away from the drums", ar: "أرفع باب الرولر ليهرب الحر بعيدًا عن البراميل" },
+    ],
+    correctId: "b",
+  },
+];
+
 /** Question bank for a scenario (kitchen bank is the legacy default). */
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "ELECTRICAL_PANEL_FIRE") return SIM3D_PANEL_QUESTIONS;
   if (scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE") return SIM3D_TRANSFORMER_QUESTIONS;
+  if (scenarioCode === "WAREHOUSE_FIRE") return SIM3D_WAREHOUSE_QUESTIONS;
   return SIM3D_QUESTIONS;
 }
 

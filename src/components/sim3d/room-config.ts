@@ -6,7 +6,7 @@
 // and the PASS test loop from this config. Each room adds its own
 // environment builder keyed by `environment`, plus the scenario rules
 // below (pre-steps, correct/wrong extinguisher, critical errors,
-// safe-withdrawal decision). Kitchen + electrical panel + transformer yard are implemented; the rest are
+// safe-withdrawal decision). Kitchen + electrical panel + transformer yard + warehouse are implemented; the rest are
 // approved design specs ready to build against.
 //
 // Trainer notes that apply to every room:
@@ -176,50 +176,58 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
   {
     scenarioCode: "WAREHOUSE_FIRE",
     roomCode: "WAREHOUSE",
-    title: { ar: "غرفة المستودع", en: "Warehouse" },
-    implemented: false,
+    title: { ar: "حريق كرتون في مستودع تخزين", en: "Cardboard fire in a storage warehouse" },
+    implemented: true,
     environment: "warehouse",
     learningObjective: {
-      ar: "تقييم حجم حريق مواد مخزنة، إطلاق الإنذار والإخلاء أولًا، ومحاولة الإطفاء فقط إن كان الحريق في بدايته والمخرج آمنًا خلف المتدرب.",
-      en: "Size up a stored-goods fire, alarm and evacuate first, and only fight a small incipient fire with a safe exit behind you.",
+      ar: "المستودع بعرض 40 مترًا والأرفف تمتد بطوله: كومة كرتون مسطح مشتعلة بجانب ممر واللهب يلامس الرف السفلي لمواد التغليف والدخان يتجمع تحت السقف، وعبوات وبراميل دهانات ومذيبات قابلة للاشتعال موسومة في الخليج المجاور. الأشخاص أولًا، الإنذار ثانيًا، فرقة الحريق ثالثًا — والموظفون المدربون فقط يتعاملون مع حريق صغير ومخرج واضح خلفهم.",
+      en: "The warehouse is 40 metres wide and the racking runs the full length: a stack of flattened cardboard is burning beside an aisle, flames reaching the lower shelf of packaging, smoke banking across the roof, with labeled flammable paint/solvent cans and drums in the adjacent bay. People first, alarm second, fire team third — only trained staff tackle a small fire with a clear exit behind them.",
     },
-    fireSource: { ar: "صناديق كرتون ومواد تغليف على رفوف، دخان يتصاعد وينتشر", en: "Cardboard and packaging on racking, smoke layer building and spreading" },
-    fireClass: "A (ordinary combustibles)",
+    fireSource: { ar: "كومة كرتون مسطح ومنصات مشتعلة بجانب ممر، لهب يلامس الرف السفلي لمواد التغليف؛ مخزن دهانات ومذيبات قابلة للاشتعال في الخليج المجاور", en: "Stack of flattened cardboard and pallets burning beside an aisle, flames reaching the lower shelf of packaging; flammable paint/solvent store in the adjacent bay" },
+    fireClass: "A (paper/wood packaging)",
     extinguishers: [
-      {
-        type: "DRY_POWDER_ABC",
-        label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
-        correct: true,
-        note: { ar: "فعالة على المواد الصلبة في بداية الحريق", en: "Effective on solid materials in the incipient stage" },
-      },
       {
         type: "WATER",
         label: { ar: "ماء", en: "Water" },
         correct: true,
-        note: { ar: "يبرّد المواد الصلبة ويمنع إعادة الاشتعال، بعد التأكد من عدم وجود كهرباء/مواد خطرة", en: "Cools solids and prevents re-ignition, once electrical/hazmat risks are excluded" },
+        note: { ar: "صحيحة لحريق فئة A صغير: تبريد الورق والخشب ومنع إعادة الاشتعال، بيد مدرب ومخرج واضح خلفه", en: "Correct for a small Class A fire: cools paper/wood and prevents re-ignition, trained staff only with a clear exit" },
+      },
+      {
+        type: "DRY_POWDER_ABC",
+        label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
+        correct: true,
+        note: { ar: "مسحوق ABC معتمد صحيح لحريق فئة A صغير ومحصور", en: "Approved ABC dry powder is correct for a small, contained Class A fire" },
       },
       {
         type: "CO2",
         label: { ar: "ثاني أكسيد الكربون CO₂", en: "Carbon dioxide (CO₂)" },
         correct: false,
-        note: { ar: "مداه قصير ولا يبرّد الجمر داخل الصناديق، فيعيد الاشتعال", en: "Short range and does not cool deep-seated embers; re-ignition likely" },
+        note: { ar: "ليس الخيار الأفضل لحريق ورق/خشب متعمق: لا يبرّد الجمر فيعيد الاشتعال", en: "Not the best choice for deep-seated paper/wood fire: does not cool embers, re-ignition likely" },
+      },
+      {
+        type: "WET_CHEMICAL",
+        label: { ar: "كيميائية رطبة (فئة K)", en: "Wet chemical (Class K)" },
+        correct: false,
+        note: { ar: "طفاية حرائق زيوت الطهي — خاطئة لحريق الكرتون والخشب", en: "Cooking-oil extinguisher — wrong for a cardboard/wood fire" },
       },
     ],
     preSteps: [
-      { ar: "إطلاق الإنذار وبدء إخلاء المستودع", en: "Raise the alarm and start evacuation" },
-      { ar: "التأكد من عدم وجود مواد خطرة أو أسطوانات غاز قرب الحريق", en: "Check for hazardous materials or gas cylinders near the fire" },
-      { ar: "إغلاق أبواب الحريق إن أمكن لاحتواء الدخان", en: "Close fire doors if possible to contain smoke" },
+      { ar: "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج ← اتصل بفرقة الحريق", en: "Raise the alarm → evacuate along the wall → confirm exits → call the fire team" },
+      { ar: "الموظفون المدربون فقط يتعاملون مع حريق صغير مع إبقاء الممر والمخرج خاليين؛ وإلا فأخلِ", en: "Only trained staff tackle a small fire while keeping the aisle and exit clear; otherwise evacuate" },
+      { ar: "أغلق أقرب باب حريق وابقَ بعيدًا ودع فرقة الحريق تتولى المهمة إن كبر الحريق", en: "Close the nearest fire door, keep away and let the fire team take over if the fire grows" },
+      { ar: "إن اقترب اللهب من الدهانات والمذيبات القابلة للاشتعال في الخليج المجاور فانسحب وأغلق باب الحريق — لا تحرّك العبوات أبدًا", en: "If flames approach the flammable paint/solvents in the adjacent bay, withdraw and close the fire door — never move the containers" },
     ],
     passSequence: PASS,
     criticalErrors: [
-      { ar: "التوغل بين الرفوف بعيدًا عن المخرج", en: "Advancing deep between racking away from the exit" },
-      { ar: "استخدام مصعد أو رافعة أثناء الحريق", en: "Using a lift/forklift during the fire" },
-      { ar: "محاولة إنقاذ بضاعة بدل الإخلاء", en: "Trying to save stock instead of evacuating" },
+      { ar: "قيادة الرافعة الشوكية داخل الدخان لسحب المنصات المشتعلة بعيدًا عن الأرفف", en: "Driving the forklift into the smoke to pull the burning pallets away from the racking" },
+      { ar: "رفع باب الرولر لتصريف الدخان — يهب الهواء ويعبر الحريق الممر وتنخفض طبقة الدخان", en: "Raising the roller shutter to let the smoke out — air rushes in, the fire crosses the aisle and the smoke layer descends" },
+      { ar: "تحريك الكرتون أو المنصات المشتعلة باليد، أو البقاء في الدخان الكثيف بحيث يقطع الحريق طريق الهروب", en: "Moving burning cardboard or pallets by hand, or staying in dense smoke with the fire cutting off the escape route" },
+      { ar: "تحريك عبوات أو براميل المواد القابلة للاشتعال بعد وصول اللهب إليها، أو البقاء في المكافحة حينها بدل الانسحاب (تحريكها قبل ذلك خصم -15)", en: "Moving flammable-material containers after flames reach them, or staying fighting then instead of withdrawing (handling them before that deducts -15)" },
     ],
     safeWithdrawal: [
-      { ar: "وصول اللهب لارتفاع الرفوف أو انتشار الدخان لمستوى الرأس", en: "Flames reaching racking height or smoke down to head level" },
-      { ar: "سماع انهيار رفوف أو رؤية مواد تتساقط مشتعلة", en: "Racking collapsing or burning material falling" },
-      { ar: "نفاد طفاية واحدة دون تراجع واضح للحريق", en: "One extinguisher emptied without clear fire reduction" },
+      { ar: "إغلاق أقرب باب حريق والبقاء بعيدًا وترك فرقة الحريق تتولى المهمة", en: "Closing the nearest fire door, keeping away and letting the fire team take over" },
+      { ar: "نفاد الطفاية أو كبر الحريق أو انخفاض طبقة الدخان رغم محاولة جدية", en: "Extinguisher empty, fire growing, or the smoke layer dropping despite a serious attempt" },
+      { ar: "اقتراب الحريق من مخزن الدهانات والمذيبات القابلة للاشتعال — الانسحاب وإغلاق باب الحريق لفرقة الحريق", en: "Fire threatening the flammable paint/solvent store — withdraw and close the fire door for the fire team" },
     ],
     safeDistanceM: 2,
     scenarioSeconds: 180,
