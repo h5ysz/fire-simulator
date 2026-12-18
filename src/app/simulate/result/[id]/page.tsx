@@ -25,10 +25,15 @@ export default async function PublicRoomResultPage({ params }: { params: Promise
   const lang = await getServerLang();
   const t = (en: string, ar: string) => pick(lang, en, ar);
   const passed = Boolean(data.attempt.passed);
+  const training = data.gradingMode === "training";
 
   return (
     <PublicShell
-      badge={{ en: "Assessment complete", ar: "اكتمل التقييم" }}
+      badge={
+        training
+          ? { en: "Training complete", ar: "اكتمل التدريب" }
+          : { en: "Assessment complete", ar: "اكتمل التقييم" }
+      }
       notice={{
         en: "Keep this page or save it as a PDF for your training record.",
         ar: "احتفظ بهذه الصفحة أو احفظها PDF لسجلك التدريبي.",
@@ -37,12 +42,14 @@ export default async function PublicRoomResultPage({ params }: { params: Promise
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-ember">
-            {t("Assessment complete", "اكتمل التقييم")}
+            {training ? t("Training complete", "اكتمل التدريب") : t("Assessment complete", "اكتمل التقييم")}
           </p>
           <h1 className="mt-0.5 text-lg font-bold text-white">
-            {passed
-              ? t("Congratulations — you passed", "مبروك — لقد اجتزت التقييم")
-              : t("Result: not passed", "النتيجة: لم تجتز التقييم")}
+            {training
+              ? t("Training complete — no grade. Review your feedback below.", "اكتمل التدريب — بدون درجة. راجع ملاحظاتك بالأسفل.")
+              : passed
+                ? t("Congratulations — you passed", "مبروك — لقد اجتزت التقييم")
+                : t("Result: not passed", "النتيجة: لم تجتز التقييم")}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -57,7 +64,9 @@ export default async function PublicRoomResultPage({ params }: { params: Promise
 
       <div className="no-print mt-4 text-center">
         <a href="/simulate/rooms" className="text-sm font-semibold text-sky hover:underline">
-          {t("Back to open rooms", "العودة إلى الغرف المفتوحة")}
+          {training
+            ? t("Back to open rooms — train again any time", "العودة إلى الغرف المفتوحة — تدرّب مرة أخرى في أي وقت")
+            : t("Back to open rooms", "العودة إلى الغرف المفتوحة")}
         </a>
       </div>
     </PublicShell>

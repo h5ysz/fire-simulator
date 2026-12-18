@@ -2,12 +2,17 @@
 // =====================================================================
 // When the administrator enables questions (SystemSetting defaults,
 // questionsEnabled, default OFF), the trainee answers the editable
-// question bank (defaults.sim3dQuestions, 1-10 questions; the 5 below
-// are the factory default) AFTER the 3D simulator and before the
-// final result. The bank is frozen into the pending attempt at
-// simulator submit, so editing it mid-attempt cannot break grading.
-// Final score = 70% simulator + 30% questions; pass >= 70 and the
-// fire must be out; a simulator critical fail fails overall.
+// question bank (defaults.sim3dQuestions, unlimited count, each
+// question carrying admin-set points and an optional image; the 5
+// below are the factory default) AFTER the 3D simulator and before
+// the final result. The bank, points, images, simulator weight and
+// grading mode are frozen into the pending attempt at simulator
+// submit, so editing settings mid-attempt cannot break grading.
+// Graded mode: final = simulatorWeightPercent% simulator + the rest
+// questions (default 70/30); pass >= 70 and the fire must be out; a
+// simulator critical fail fails overall. Training mode (global
+// switch): feedback only — no final grade, no pass/fail, questions
+// are a knowledge review, and the trainee may retry.
 // Pure/DB-free so weighting + grading are unit-tested directly.
 // The pending state lives in the attempt's existing answers JSON
 // (no schema change); correct answers never leave the server.
@@ -23,6 +28,55 @@ export interface Sim3dQuestion {
   textAr: string;
   options: Array<{ id: string; en: string; ar: string }>;
   correctId: string;
+  /** Marks for this question (admin-set, default 1, always positive
+   *  after validation; legacy banks without it count as 1). */
+  points?: number;
+  /** Optional question image: an https URL, or a data URL for an
+   *  image uploaded from the admin's device (downscaled/compressed
+   *  in the admin browser, stored inside the settings JSON). */
+  imageUrl?: string | null;
+}
+
+/** Global grading switch: a graded test, or training with no grade. */
+export type Sim3dGradingMode = "graded" | "training";
+
+export const DEFAULT_SIMULATOR_WEIGHT_PERCENT = 70;
+
+/** Points a question is worth (legacy/factory questions default to 1). */
+export function sim3dQuestionPoints(question: Sim3dQuestion): number {
+  const points = question.points;
+  return typeof points === "number" && Number.isFinite(points) && points > 0 ? points : 1;
+}
+
+export function sim3dBankTotalPoints(bank: Sim3dQuestion[]): number {
+  return Math.round(bank.reduce((sum, q) => sum + sim3dQuestionPoints(q), 0) * 100) / 100;
+}
+
+/** Normalises a stored/posted simulator weight to an integer 0-100. */
+export function normalizeSimulatorWeightPercent(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_SIMULATOR_WEIGHT_PERCENT;
+  }
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+export function normalizeGradingMode(value: unknown): Sim3dGradingMode {
+  return value === "training" ? "training" : "graded";
+}
+
+/**
+ * Whether post-simulator questions are shown at all. Graded mode at
+ * 100% simulator weight hides them even when enabled; training mode
+ * shows them as a review whenever they are enabled.
+ */
+export function sim3dQuestionsShown(input: {
+  questionsEnabled: boolean;
+  gradingMode: Sim3dGradingMode;
+  simulatorWeightPercent: number;
+}): boolean {
+  if (!input.questionsEnabled) return false;
+  if (input.gradingMode === "training") return true;
+  return normalizeSimulatorWeightPercent(input.simulatorWeightPercent) < 100;
 }
 
 export const SIM3D_QUESTIONS: Sim3dQuestion[] = [
@@ -148,9 +202,60 @@ export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
 }
 
 export const SIM3D_QUESTIONS_MIN = 1;
-export const SIM3D_QUESTIONS_MAX = 10;
 export const SIM3D_OPTIONS_MIN = 2;
 export const SIM3D_OPTIONS_MAX = 6;
+/** Per-question points cap (sanity bound, not a grading rule). */
+export const SIM3D_QUESTION_POINTS_MAX = 1000;
+/** Uploaded question images are downscaled/compressed in the admin
+ *  browser to at most ~1280px and this many bytes, then stored as a
+ *  data URL in the settings JSON (the server filesystem is read-only
+ *  on Vercel, so there is no file upload endpoint to use). */
+export const SIM3D_QUESTION_IMAGE_MAX_BYTES = 300 * 1024;
+export const SIM3D_QUESTION_IMAGE_MAX_DIMENSION = 1280;
+/**
+ * Payload guard for the whole bank (question count itself is
+ * unlimited): the bank travels in the admin settings request, the
+ * settings row, and a frozen copy inside each pending attempt, so
+ * its serialized size is capped with a clear error instead.
+ */
+export const SIM3D_QUESTION_BANK_MAX_BYTES = Math.floor(3.5 * 1024 * 1024);
+
+const DATA_IMAGE_PATTERN = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+
+/**
+ * Validates a question image value: empty (no image), an https URL,
+ * or a jpeg/png/webp data URL within the size cap. Everything else
+ * (http, other data types, scripts, oversized uploads) is rejected.
+ */
+export function validateSim3dQuestionImage(
+  value: unknown,
+): { ok: true; imageUrl: string | null } | { ok: false } {
+  if (value === undefined || value === null || value === "") {
+    return { ok: true, imageUrl: null };
+  }
+  if (typeof value !== "string") return { ok: false };
+  const trimmed = value.trim();
+  if (!trimmed) return { ok: true, imageUrl: null };
+  const dataMatch = DATA_IMAGE_PATTERN.exec(trimmed);
+  if (dataMatch) {
+    const base64 = dataMatch[2];
+    if (base64.length % 4 !== 0) return { ok: false };
+    const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+    const decodedBytes = (base64.length / 4) * 3 - padding;
+    if (decodedBytes <= 0 || decodedBytes > SIM3D_QUESTION_IMAGE_MAX_BYTES) {
+      return { ok: false };
+    }
+    return { ok: true, imageUrl: trimmed };
+  }
+  if (trimmed.length > 2048) return { ok: false };
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "https:" || !url.hostname) return { ok: false };
+  } catch {
+    return { ok: false };
+  }
+  return { ok: true, imageUrl: trimmed };
+}
 
 export interface Sim3dBankError { en: string; ar: string }
 export type Sim3dBankValidation =
@@ -176,8 +281,23 @@ export function validateSim3dQuestionBank(input: unknown): Sim3dBankValidation {
   if (!Array.isArray(input) || input.length < SIM3D_QUESTIONS_MIN) {
     return { ok: false, errors: [{ en: "Add at least one question.", ar: "أضف سؤالًا واحدًا على الأقل." }] };
   }
-  if (input.length > SIM3D_QUESTIONS_MAX) {
-    return { ok: false, errors: [{ en: `At most ${SIM3D_QUESTIONS_MAX} questions are allowed.`, ar: `الحد الأقصى ${SIM3D_QUESTIONS_MAX} أسئلة.` }] };
+  // No question-count cap; only a total payload guard (mostly images).
+  let serializedBytes = 0;
+  try {
+    serializedBytes = new TextEncoder().encode(JSON.stringify(input)).length;
+  } catch {
+    serializedBytes = Number.POSITIVE_INFINITY;
+  }
+  if (serializedBytes > SIM3D_QUESTION_BANK_MAX_BYTES) {
+    return {
+      ok: false,
+      errors: [
+        {
+          en: "The question bank is too large to save (images included). Remove or shrink some question images, then save again.",
+          ar: "حجم بنك الأسئلة كبير جدًا للحفظ (بما فيه الصور). احذف بعض صور الأسئلة أو صغّرها ثم احفظ مرة أخرى.",
+        },
+      ],
+    };
   }
   const usedIds = new Set<string>();
   const questions: Sim3dQuestion[] = [];
@@ -219,12 +339,38 @@ export function validateSim3dQuestionBank(input: unknown): Sim3dBankValidation {
     let id = typeof q.id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(q.id) ? q.id : `q${qi + 1}`;
     if (usedIds.has(id)) id = `q${qi + 1}-${usedIds.size + 1}`;
     usedIds.add(id);
+    // Points: admin-set marks, default 1 (legacy banks have none).
+    let points = 1;
+    if (q.points !== undefined && q.points !== null) {
+      if (
+        typeof q.points !== "number" ||
+        !Number.isFinite(q.points) ||
+        q.points <= 0 ||
+        q.points > SIM3D_QUESTION_POINTS_MAX
+      ) {
+        errors.push({
+          en: `${labelEn}: points must be a positive number (at most ${SIM3D_QUESTION_POINTS_MAX}).`,
+          ar: `${labelAr}: يجب أن تكون الدرجة رقمًا موجبًا (بحد أقصى ${SIM3D_QUESTION_POINTS_MAX}).`,
+        });
+      } else {
+        points = Math.round(q.points * 100) / 100;
+      }
+    }
+    const image = validateSim3dQuestionImage(q.imageUrl);
+    if (!image.ok) {
+      errors.push({
+        en: `${labelEn}: the image must be an uploaded JPG/PNG/WebP (max ~300KB after compression) or an https image link.`,
+        ar: `${labelAr}: يجب أن تكون الصورة مرفوعة بصيغة JPG/PNG/WebP (بحد أقصى ~300KB بعد الضغط) أو رابط صورة https.`,
+      });
+    }
     questions.push({
       id,
       textEn,
       textAr,
       options: options.map(({ id: optionId, en, ar }) => ({ id: optionId, en, ar })),
       correctId: OPTION_IDS[correctIndex] ?? "a",
+      points,
+      imageUrl: image.ok ? image.imageUrl : null,
     });
   });
   return errors.length ? { ok: false, errors } : { ok: true, questions };
@@ -244,18 +390,30 @@ export function cloneSim3dQuestions(bank: Sim3dQuestion[]): Sim3dQuestion[] {
 
 /** Questions as sent to the trainee — no correct answers. */
 export function publicSim3dQuestions(bank: Sim3dQuestion[] = SIM3D_QUESTIONS) {
-  return bank.map((q) => ({    id: q.id,
+  return bank.map((q) => ({
+    id: q.id,
     textEn: q.textEn,
     textAr: q.textAr,
     options: q.options,
+    points: sim3dQuestionPoints(q),
+    imageUrl: q.imageUrl ?? null,
   }));
 }
 
 export interface Sim3dQuestionsGrade {
   correct: number;
   total: number;
+  /** Points earned / points available across the bank. */
+  earnedPoints: number;
+  totalPoints: number;
   scorePercent: number;
-  detail: Array<{ id: string; selectedId: string | null; correct: boolean }>;
+  detail: Array<{
+    id: string;
+    selectedId: string | null;
+    correct: boolean;
+    points: number;
+    earnedPoints: number;
+  }>;
 }
 
 /** Grades submitted answers ({questionId: optionId}); unknown ids ignored. */
@@ -270,21 +428,29 @@ export function gradeSim3dQuestions(
   const detail = bank.map((q) => {
     const selected = answers[q.id];
     const selectedId = typeof selected === "string" ? selected : null;
-    return { id: q.id, selectedId, correct: selectedId === q.correctId };
+    const correct = selectedId === q.correctId;
+    const points = sim3dQuestionPoints(q);
+    return { id: q.id, selectedId, correct, points, earnedPoints: correct ? points : 0 };
   });
   const correct = detail.filter((d) => d.correct).length;
+  const earnedPoints = Math.round(detail.reduce((sum, d) => sum + d.earnedPoints, 0) * 100) / 100;
+  const totalPoints = sim3dBankTotalPoints(bank);
   return {
     correct,
     total: bank.length,
-    scorePercent: bank.length ? Math.round((correct / bank.length) * 100) : 0,
+    earnedPoints,
+    totalPoints,
+    scorePercent: totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0,
     detail,
   };
 }
 
-export const SIM3D_SIM_WEIGHT = 0.7;
-export const SIM3D_QUESTIONS_WEIGHT = 0.3;
-
-/** Final weighted score/pass when questions are enabled. */
+/**
+ * Final weighted score/pass when questions are shown. The simulator
+ * weight is admin-set (0-100, default 70); questions take the rest.
+ * At weight 0 the final score comes from the questions alone, but a
+ * critical fail (or fire not out) still fails overall.
+ */
 export function combineSim3dScores(input: {
   simulatorScore: number;
   questionsScorePercent: number;
@@ -292,15 +458,76 @@ export function combineSim3dScores(input: {
   criticalFail: boolean;
   /** Panel room: a correct withdrawal passes like a fire-out. */
   correctWithdrawal?: boolean;
+  simulatorWeightPercent?: number;
 }): { finalScore: number; passed: boolean } {
+  const weight = normalizeSimulatorWeightPercent(
+    input.simulatorWeightPercent ?? DEFAULT_SIMULATOR_WEIGHT_PERCENT,
+  );
   const finalScore = Math.round(
-    input.simulatorScore * SIM3D_SIM_WEIGHT +
-      input.questionsScorePercent * SIM3D_QUESTIONS_WEIGHT,
+    (input.simulatorScore * weight + input.questionsScorePercent * (100 - weight)) / 100,
   );
   return {
     finalScore,
     passed: (input.fireOut || Boolean(input.correctWithdrawal)) && !input.criticalFail && finalScore >= 70,
   };
+}
+
+export interface Sim3dFinalOutcome {
+  training: boolean;
+  /** Null in training mode: there is no final grade. */
+  finalScore: number | null;
+  /** Null in training mode: there is no pass/fail. */
+  passed: boolean | null;
+}
+
+/**
+ * Resolves the recorded outcome for a finished simulator run, with
+ * or without questions, under the frozen grading mode/weight.
+ * Training mode records feedback only — never a grade or pass/fail.
+ */
+export function resolveSim3dFinalOutcome(input: {
+  gradingMode: Sim3dGradingMode;
+  simulatorWeightPercent: number;
+  simulatorScore: number;
+  simulatorPassed: boolean;
+  /** Null when questions were not shown. */
+  questionsScorePercent: number | null;
+  fireOut: boolean;
+  criticalFail: boolean;
+  correctWithdrawal?: boolean;
+}): Sim3dFinalOutcome {
+  if (input.gradingMode === "training") {
+    return { training: true, finalScore: null, passed: null };
+  }
+  if (input.questionsScorePercent === null) {
+    return { training: false, finalScore: input.simulatorScore, passed: input.simulatorPassed };
+  }
+  const combined = combineSim3dScores({
+    simulatorScore: input.simulatorScore,
+    questionsScorePercent: input.questionsScorePercent,
+    fireOut: input.fireOut,
+    criticalFail: input.criticalFail,
+    correctWithdrawal: input.correctWithdrawal,
+    simulatorWeightPercent: input.simulatorWeightPercent,
+  });
+  return { training: false, finalScore: combined.finalScore, passed: combined.passed };
+}
+
+/**
+ * Training retry is open (default chosen pending Yaser's answer):
+ * while the global mode is training, a finished 3D training attempt
+ * may be started again; graded mode stays strictly one attempt.
+ */
+export function sim3dTrainingRetryAllowed(input: {
+  gradingMode: Sim3dGradingMode;
+  implemented: boolean;
+  attemptStatus: string;
+}): boolean {
+  return (
+    input.gradingMode === "training" &&
+    input.implemented &&
+    (input.attemptStatus === "SUBMITTED" || input.attemptStatus === "GRADED")
+  );
 }
 
 // ── Pending-questions state in answers JSON ────────────────────────────
@@ -312,8 +539,13 @@ export interface Sim3dPendingQuestions {
     /** Server-computed simulator mapping, frozen at simulator submit. */
     mapping: unknown;
     /** Question bank frozen at simulator submit (incl. correct ids,
-     *  server-side only) so mid-attempt edits cannot break grading. */
+     *  points and images, server-side only) so mid-attempt edits
+     *  cannot break grading. */
     questions: Sim3dQuestion[];
+    /** Grading mode frozen at simulator submit. */
+    gradingMode: Sim3dGradingMode;
+    /** Simulator weight frozen at simulator submit. */
+    simulatorWeightPercent: number;
   };
 }
 
@@ -323,6 +555,10 @@ export function buildPendingQuestionsAnswers(
   mapping: unknown,
   now: Date,
   bank: Sim3dQuestion[] = SIM3D_QUESTIONS,
+  grading: { gradingMode: Sim3dGradingMode; simulatorWeightPercent: number } = {
+    gradingMode: "graded",
+    simulatorWeightPercent: DEFAULT_SIMULATOR_WEIGHT_PERCENT,
+  },
 ): string {
   const parsed = JSON.parse(existingAnswersJson) as Record<string, unknown>;
   return JSON.stringify({
@@ -332,6 +568,8 @@ export function buildPendingQuestionsAnswers(
       submittedAt: now.toISOString(),
       mapping,
       questions: cloneSim3dQuestions(bank),
+      gradingMode: normalizeGradingMode(grading.gradingMode),
+      simulatorWeightPercent: normalizeSimulatorWeightPercent(grading.simulatorWeightPercent),
     },
   });
 }
@@ -344,8 +582,14 @@ export function readPendingQuestions(
     const parsed = JSON.parse(answers) as Partial<Sim3dPendingQuestions>;
     const pending = parsed?.sim3dPendingQuestions;
     if (pending && typeof pending.scenarioCode === "string" && pending.mapping) {
-      // Legacy pending rows have no frozen bank: factory default.
-      return { ...pending, questions: resolveSim3dQuestionBank(pending.questions, pending.scenarioCode) };
+      // Legacy pending rows have no frozen bank/mode/weight: factory
+      // bank, graded mode, 70% simulator — exactly as they started.
+      return {
+        ...pending,
+        questions: resolveSim3dQuestionBank(pending.questions, pending.scenarioCode),
+        gradingMode: normalizeGradingMode(pending.gradingMode),
+        simulatorWeightPercent: normalizeSimulatorWeightPercent(pending.simulatorWeightPercent),
+      };
     }
   } catch {
     // Not JSON / legacy answers: no pending questions.

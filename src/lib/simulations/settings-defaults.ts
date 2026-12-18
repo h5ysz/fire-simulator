@@ -5,12 +5,16 @@
 
 import {
   cloneSim3dQuestions,
+  DEFAULT_SIMULATOR_WEIGHT_PERCENT,
+  normalizeGradingMode,
+  normalizeSimulatorWeightPercent,
   resolveSim3dQuestionBank,
   SIM3D_QUESTIONS,
+  type Sim3dGradingMode,
   type Sim3dQuestion,
 } from "./sim3d-questions";
 
-export type { Sim3dQuestion };
+export type { Sim3dGradingMode, Sim3dQuestion };
 
 
 export interface SimulatorDefaults {
@@ -19,9 +23,16 @@ export interface SimulatorDefaults {
   maxAttempts: number;
   retakeCooldownHours: number;
   criticalFailEnabled: boolean;
-  /** Optional knowledge questions after the 3D simulator (70/30 weighting). */
+  /** Global grading switch for everyone: graded test, or training
+   *  only (no final grade/pass-fail, retry open). Default graded. */
+  gradingMode: Sim3dGradingMode;
+  /** Simulator share of the final score in graded mode (0-100,
+   *  default 70); knowledge questions take the remainder. */
+  simulatorWeightPercent: number;
+  /** Optional knowledge questions after the 3D simulator. */
   questionsEnabled: boolean;
-  /** Admin-edited post-simulator question bank (1-10, bilingual). */
+  /** Admin-edited post-simulator question bank (unlimited count,
+   *  bilingual, per-question points and optional image). */
   sim3dQuestions: Sim3dQuestion[];
 }
 
@@ -31,6 +42,8 @@ export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
   maxAttempts: 2,
   retakeCooldownHours: 1,
   criticalFailEnabled: true,
+  gradingMode: "graded",
+  simulatorWeightPercent: DEFAULT_SIMULATOR_WEIGHT_PERCENT,
   questionsEnabled: false,
   sim3dQuestions: cloneSim3dQuestions(SIM3D_QUESTIONS),
 };
@@ -43,7 +56,9 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return Math.min(max, Math.max(min, Math.round(number)));
 }
 
-/** Normalises any stored or posted payload into a safe defaults object. */
+/** Normalises any stored or posted payload into a safe defaults object.
+ *  Settings saved before gradingMode/simulatorWeightPercent existed
+ *  load with the graded/70 defaults — no migration needed. */
 export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
   const raw = (input ?? {}) as Partial<SimulatorDefaults>;
   return {
@@ -60,6 +75,8 @@ export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
       typeof raw.criticalFailEnabled === "boolean"
         ? raw.criticalFailEnabled
         : DEFAULT_SIMULATOR_SETTINGS.criticalFailEnabled,
+    gradingMode: normalizeGradingMode(raw.gradingMode),
+    simulatorWeightPercent: normalizeSimulatorWeightPercent(raw.simulatorWeightPercent),
     questionsEnabled:
       typeof raw.questionsEnabled === "boolean"
         ? raw.questionsEnabled
@@ -69,4 +86,3 @@ export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
     sim3dQuestions: resolveSim3dQuestionBank(raw.sim3dQuestions),
   };
 }
-

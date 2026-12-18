@@ -86,7 +86,7 @@ export async function GET(request: Request) {
           row.testLink?.refNumber ?? "",
           row.isPublic ? "TEST_LINK" : "STAFF",
           row.scorePercent ?? "",
-          row.passed ? "PASS" : "FAIL",
+          row.result?.grade === "TRAINING" ? "TRAINING" : row.passed ? "PASS" : "FAIL",
           row.result?.grade ?? "",
           row.criticalFail ? "YES" : "NO",
           row.startedAt?.toISOString() ?? "",
