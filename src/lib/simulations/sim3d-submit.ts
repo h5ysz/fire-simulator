@@ -43,6 +43,10 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "alarm_raised",
   "power_isolated",
   "control_notified",
+  "exit_confirmed",
+  "flammables_threatened",
+  "flammables_involved",
+  "flammables_handled",
   "extinguisher_chosen",
   "extinguisher_swapped",
   "agent_on_fire",
@@ -257,7 +261,9 @@ export function buildSim3dResult(
   },
 ): Sim3dResultMapping {
   const isTransformer = options.scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE";
-  const isPanel = options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer;
+  const isWarehouse = options.scenarioCode === "WAREHOUSE_FIRE";
+  const isPanel =
+    options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse;
   const scored = scoreSim3dEvents(submission.events, {
     passScore: SIM3D_PASS_SCORE,
     scenarioSeconds: options.scenarioSeconds,
@@ -292,7 +298,7 @@ export function buildSim3dResult(
       ar: "لم يتم إطفاء الحريق",
     });
   }
-  if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+  if (!isWarehouse && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
     weaknesses.push(
       isTransformer
         ? {
@@ -319,7 +325,13 @@ export function buildSim3dResult(
   if (isPanel && outcome.alarmRaised) {
     strengths.push({ en: "Raised the fire alarm", ar: "أطلق إنذار الحريق" });
   }
-  if (isPanel && outcome.powerIsolated) {
+  if (isWarehouse && outcome.exitConfirmed) {
+    strengths.push({
+      en: "Confirmed the evacuation route and exit were clear",
+      ar: "تأكد من خلو طريق الإخلاء والمخرج",
+    });
+  }
+  if (!isWarehouse && isPanel && outcome.powerIsolated) {
     const isoDetail = submission.events.find((e) => e.type === "power_isolated")?.detail;
     strengths.push(
       isTransformer
@@ -338,9 +350,9 @@ export function buildSim3dResult(
                 ar: "عزل المحول قبل الاقتراب منه",
               }
         : {
-            en: "Isolated power at the main breaker",
-            ar: "عزل التيار من القاطع الرئيسي",
-          },
+              en: "Isolated power at the main breaker",
+              ar: "عزل التيار من القاطع الرئيسي",
+            },
     );
   }
   if (
@@ -353,10 +365,25 @@ export function buildSim3dResult(
       ar: "أبلغ غرفة التحكم كما هو مطلوب",
     });
   }
-  if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
+  if (!isWarehouse && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
     strengths.push({
       en: "Chose CO₂ — correct for electrical fires, no residue",
       ar: "اختار CO₂ — الصحيح لحرائق الكهرباء ودون رواسب",
+    });
+  }
+  if (isWarehouse && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+    strengths.push({
+      en: "Chose ABC dry powder — correct for the small Class A cardboard fire",
+      ar: "اختار بودرة ABC — صحيحة لحريق الكرتون الصغير فئة A",
+    });
+  }
+  if (
+    isWarehouse &&
+    submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
+  ) {
+    strengths.push({
+      en: "Used water — correct cooling agent for the small Class A cardboard fire",
+      ar: "استخدم الماء — مادة التبريد الصحيحة لحريق الكرتون الصغير فئة A",
     });
   }
   if (outcome.correctWithdrawal) {
@@ -386,13 +413,27 @@ export function buildSim3dResult(
           type: "ALARM_AND_ISOLATION",
           en: "Raising the alarm and isolating power",
           ar: "إطلاق الإنذار وعزل التيار",
-          deductionCodes: ["ALARM_NOT_RAISED", "POWER_NOT_ISOLATED", "CONTROL_NOT_NOTIFIED"],
+          deductionCodes: [
+            "ALARM_NOT_RAISED",
+            "POWER_NOT_ISOLATED",
+            "CONTROL_NOT_NOTIFIED",
+            "FIGHT_BEFORE_ALARM",
+            "EXIT_NOT_CONFIRMED",
+          ],
         },
         {
           type: "EXTINGUISHER_CHOICE",
           en: "Choosing the correct extinguisher",
           ar: "اختيار الطفاية الصحيحة",
-          deductionCodes: ["WRONG_EXTINGUISHER_WATER", "SWAP_AFTER_PIN", "SPRAY_BEFORE_ISOLATION"],
+          deductionCodes: [
+            "WRONG_EXTINGUISHER_WATER",
+            "SWAP_AFTER_PIN",
+            "SPRAY_BEFORE_ISOLATION",
+            "CO2_DEEP_SEATED",
+            "WRONG_EXTINGUISHER_WET_CHEMICAL",
+            "FIGHTING_FLAMMABLE_LIQUIDS",
+            "HANDLING_FLAMMABLES",
+          ],
         },
         ...(outcome.withdrawn
           ? [
@@ -420,10 +461,11 @@ export function buildSim3dResult(
   if (outcome.criticalFail && criticalErrors.length === 0) {
     criticalErrors.push(
       isPanel &&
+        !isWarehouse &&
         submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
         ? isTransformer
-          ? "WATER_ON_LIVE_TRANSFORMER"
-          : "WATER_ON_LIVE_PANEL"
+            ? "WATER_ON_LIVE_TRANSFORMER"
+            : "WATER_ON_LIVE_PANEL"
         : "CRITICAL_ERROR",
     );
   }

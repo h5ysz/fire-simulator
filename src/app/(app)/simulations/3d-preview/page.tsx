@@ -4,11 +4,12 @@ import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
 // Staff-only preview of the interactive 3D simulators. Lives under the
 // authenticated (app) layout, so trainees never reach it; the trainee
 // flow mounts the same component inside the attempt runner.
-// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer
+// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer | ?room=warehouse
 const ROOMS = {
   kitchen: {
     scenarioCode: "KITCHEN_OIL_FIRE",
     titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة المطبخ",
+    titleEn: "3D simulator preview — Kitchen room",
     descEn:
       "3D simulator preview (staff only) — kitchen cooking-oil fire, wet-chemical extinguisher.",
     tabAr: "المطبخ",
@@ -17,6 +18,7 @@ const ROOMS = {
   panel: {
     scenarioCode: "ELECTRICAL_PANEL_FIRE",
     titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة لوحات الكهرباء",
+    titleEn: "3D simulator preview — Electrical panel room",
     descEn:
       "3D simulator preview (staff only) — electrical panel room: alarm, isolate, choose CO₂/ABC/water, arc-flash zone, withdrawal.",
     tabAr: "لوحات الكهرباء",
@@ -25,10 +27,20 @@ const ROOMS = {
   transformer: {
     scenarioCode: "ELECTRICAL_TRANSFORMER_FIRE",
     titleAr: "معاينة المحاكي ثلاثي الأبعاد — ساحة المحولات الكهربائية",
+    titleEn: "3D simulator preview — Transformer yard",
     descEn:
       "3D simulator preview (staff only) — transformer yard: alarm, isolate the transformer, choose CO₂/ABC/water, safety barrier, withdrawal via the gate.",
     tabAr: "ساحة المحولات",
     tabEn: "Transformer yard",
+  },
+  warehouse: {
+    scenarioCode: "WAREHOUSE_FIRE",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة المستودع",
+    titleEn: "3D simulator preview — Warehouse room",
+    descEn:
+      "3D simulator preview (staff only) — cardboard warehouse: alarm along the wall, confirm exits, choose water/ABC/CO₂/wet chemical, parked forklift, roller shutter and flammable paint/solvent store temptations, withdrawal through the fire door.",
+    tabAr: "المستودع",
+    tabEn: "Warehouse",
   },
 } as const;
 
@@ -41,7 +53,9 @@ export default async function Simulator3DPreviewPage({
 }) {
   const { room } = await searchParams;
   const activeRoom: PreviewRoom =
-    room === "panel" || room === "transformer" ? room : "kitchen";
+    room === "panel" || room === "transformer" || room === "warehouse"
+      ? room
+      : "kitchen";
   const active = ROOMS[activeRoom];
   const tab =
     "rounded-full px-3.5 py-1.5 text-sm font-extrabold transition";
@@ -52,7 +66,7 @@ export default async function Simulator3DPreviewPage({
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-xl font-extrabold text-burgundy-deep">
-            {active.titleAr}
+            {active.titleAr} · {active.titleEn}
           </h1>
           <p className="text-sm text-muted">{active.descEn}</p>
         </div>

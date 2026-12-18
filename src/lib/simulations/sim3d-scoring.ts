@@ -52,6 +52,38 @@
 //   water after isolation ................... -20 (spreads the oil pool)
 //   water/foam on a LIVE transformer, crossing the safety barrier and
 //   staying >2 s, or touching the live/burning transformer = critical.
+// Warehouse (WAREHOUSE_FIRE) — Yaser's site scenario «حريق كرتون في
+// مستودع تخزين»: flattened-cardboard stack burning beside the aisle,
+// flames reaching the lower packaging shelf, smoke banking under the
+// roof, forklift parked nearby with keys in, exit behind. Sequence:
+// people first -> alarm -> evacuate along the wall -> confirm exits
+// clear -> fire team called -> only trained staff tackle a small
+// Class A fire with a clear exit behind. No electrical/charger hazard.
+//   fighting (agent on fire) before alarm .. -10 once (alarm first)
+//   alarm never raised ...................... -5 (fire out / withdrawn)
+//   exit route never confirmed clear ........ -5 (fire out / withdrawn)
+//   water or ABC on small Class A ........... correct (no deduction)
+//   CO2 on deep-seated paper/wood ........... -10 once, weak/re-ignition
+//   wet chemical (Class K) .................. -10 once, wrong class
+//   entering the dense-smoke aisle zone ..... -5 each, capped -10
+//     (staying >2.5 s = critical, client-emitted; fire between the
+//     trainee and the exit cuts off escape)
+//   driving the forklift into smoke to pull burning pallets,
+//   raising the roller shutter to vent, or moving burning cartons
+//   by hand ................................. critical fail
+//   flammable-materials exposure (paint/solvent cans + drums in the
+//   adjacent bay, Yaser's addition): delay lets the fire threaten then
+//   reach them — escalation accelerates, withdrawal closing the fire
+//   door becomes the correct call (justified from the threat point).
+//   Trainer defaults (adjustable): handling the containers BEFORE
+//   flames reach them -15 (not instant critical); spraying on after
+//   flames reach them -15 then withdrawal is required — staying
+//   fighting or handling them after that point is critical.
+//   Extinguisher choice is unchanged while it is a Class A fire.
+//   justified withdrawal (agent empty, or a discharge attempt and
+//     >=40 s, or >=90 s as the smoke layer drops, or alarm + exit
+//     confirmed and >=30 s then closing the fire door for the fire
+//     team) can PASS at >= 70; early withdrawal without that fails.
 // Elapsed time is reported only; there is no speed bonus.
 
 export type Sim3dEventType =
@@ -67,6 +99,10 @@ export type Sim3dEventType =
   | "alarm_raised" // panel room: fire alarm call point operated
   | "power_isolated" // breaker/isolator opened; transformer detail = CONTROL | TECHNICIAN (both correct)
   | "control_notified" // transformer yard: control room notified (mandatory; inherent in a control-room isolation request)
+  | "exit_confirmed" // warehouse: evacuation route / exit confirmed clear
+  | "flammables_threatened" // warehouse: fire growing toward paint/solvent store
+  | "flammables_involved" // warehouse: flames reached the flammable liquids
+  | "flammables_handled" // warehouse: moved paint/solvent containers
   | "extinguisher_chosen" // panel room: detail = CO2 | DRY_POWDER_ABC | WATER
   | "extinguisher_swapped" // panel room: put one back, took another (detail = new type)
   | "agent_on_fire" // discharge actually reached the fire (detail = agent type)
@@ -109,6 +145,12 @@ export type DeductionCode =
   | "UNJUSTIFIED_WITHDRAWAL"
   | "SPRAY_BEFORE_ISOLATION"
   | "CONTROL_NOT_NOTIFIED"
+  | "FIGHT_BEFORE_ALARM"
+  | "CO2_DEEP_SEATED"
+  | "EXIT_NOT_CONFIRMED"
+  | "WRONG_EXTINGUISHER_WET_CHEMICAL"
+  | "FIGHTING_FLAMMABLE_LIQUIDS"
+  | "HANDLING_FLAMMABLES"
   | "EXTINGUISHER_EMPTY";
 
 export interface Sim3dDeduction {
@@ -135,6 +177,8 @@ export interface Sim3dScoreOutcome {
   powerIsolated: boolean;
   /** Transformer yard: control room notified (mandatory step). */
   controlNotified: boolean;
+  /** Warehouse: evacuation route / exit confirmed clear. */
+  exitConfirmed: boolean;
   /** Last extinguisher type chosen (panel room), if any. */
   extinguisherType: string | null;
   failReasonsAr: string[];
@@ -246,6 +290,42 @@ const RULES: Record<
     reasonAr: "رش الطفاية قبل عزل المحول — لا ينطفئ الحريق كاملًا والمحول حي",
     reasonEn: "Discharged before isolating the transformer — the fire cannot go fully out while it is live",
   },
+  FIGHT_BEFORE_ALARM: {
+    points: -10,
+    cap: -10,
+    reasonAr: "مكافحة الحريق قبل إطلاق إنذار الحريق — الإنذار أولًا",
+    reasonEn: "Fought the fire before raising the fire alarm — alarm first",
+  },
+  CO2_DEEP_SEATED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "استخدام CO₂ على حريق كراتين/طبليات عميق — ضعيف ولا يبرّد الجمر فيعيد الاشتعال",
+    reasonEn: "Used CO₂ on a deep-seated carton/pallet fire — weak, does not cool embers, re-ignition likely",
+  },
+  EXIT_NOT_CONFIRMED: {
+    points: -5,
+    cap: -5,
+    reasonAr: "عدم التأكد من خلو طريق الإخلاء والمخرج",
+    reasonEn: "Did not confirm the evacuation route and exit were clear",
+  },
+  WRONG_EXTINGUISHER_WET_CHEMICAL: {
+    points: -10,
+    cap: -10,
+    reasonAr: "استخدام الكيميائية الرطبة (فئة K) على حريق كرتون/خشب — طفاية خاطئة",
+    reasonEn: "Used wet chemical (Class K) on a cardboard/wood fire — wrong extinguisher",
+  },
+  FIGHTING_FLAMMABLE_LIQUIDS: {
+    points: -15,
+    cap: -15,
+    reasonAr: "الاستمرار في المكافحة بعد وصول اللهب للمواد القابلة للاشتعال — الانسحاب وإغلاق باب الحريق هو القرار الصحيح",
+    reasonEn: "Kept fighting after flames reached the flammable materials — withdraw and close the fire door instead",
+  },
+  HANDLING_FLAMMABLES: {
+    points: -15,
+    cap: -15,
+    reasonAr: "تحريك عبوات/براميل المواد القابلة للاشتعال أثناء الحريق — اتركها وانسحب",
+    reasonEn: "Moved flammable paint/solvent containers during the fire — leave them and withdraw",
+  },
   EXTINGUISHER_EMPTY: {
     points: -15,
     cap: -15,
@@ -263,6 +343,12 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "UNJUSTIFIED_WITHDRAWAL",
   "SPRAY_BEFORE_ISOLATION",
   "CONTROL_NOT_NOTIFIED",
+  "FIGHT_BEFORE_ALARM",
+  "CO2_DEEP_SEATED",
+  "EXIT_NOT_CONFIRMED",
+  "WRONG_EXTINGUISHER_WET_CHEMICAL",
+  "FIGHTING_FLAMMABLE_LIQUIDS",
+  "HANDLING_FLAMMABLES",
 ];
 
 export type Sim3dRubricRow = {
@@ -280,11 +366,22 @@ export const SIM3D_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCo
 
 /** Rubric rows for the electrical panel room (heat row replaced). */
 export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCode[])
-  .filter((code) => code !== "HEAT_NOT_ISOLATED" && code !== "CONTROL_NOT_NOTIFIED")
+  .filter(
+    (code) =>
+      code !== "HEAT_NOT_ISOLATED" &&
+      code !== "CONTROL_NOT_NOTIFIED" &&
+      code !== "FIGHT_BEFORE_ALARM" &&
+      code !== "CO2_DEEP_SEATED" &&
+      code !== "EXIT_NOT_CONFIRMED" &&
+      code !== "WRONG_EXTINGUISHER_WET_CHEMICAL" &&
+      code !== "FIGHTING_FLAMMABLE_LIQUIDS" &&
+      code !== "HANDLING_FLAMMABLES",
+  )
   .map((code) => ({ code, ...RULES[code] }));
 
 export const SIM3D_PANEL_SCENARIO_CODE = "ELECTRICAL_PANEL_FIRE";
 export const SIM3D_TRANSFORMER_SCENARIO_CODE = "ELECTRICAL_TRANSFORMER_FIRE";
+export const SIM3D_WAREHOUSE_SCENARIO_CODE = "WAREHOUSE_FIRE";
 
 /** Transformer wording for shared choice-room deduction codes. */
 const TRANSFORMER_RULE_OVERRIDES: Partial<
@@ -313,11 +410,70 @@ const TRANSFORMER_RULE_OVERRIDES: Partial<
 export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = (
   Object.keys(RULES) as DeductionCode[]
 )
-  .filter((code) => code !== "HEAT_NOT_ISOLATED")
+  .filter(
+    (code) =>
+      code !== "HEAT_NOT_ISOLATED" &&
+      code !== "FIGHT_BEFORE_ALARM" &&
+      code !== "CO2_DEEP_SEATED" &&
+      code !== "EXIT_NOT_CONFIRMED" &&
+      code !== "WRONG_EXTINGUISHER_WET_CHEMICAL" &&
+      code !== "FIGHTING_FLAMMABLE_LIQUIDS" &&
+      code !== "HANDLING_FLAMMABLES",
+  )
   .map((code) => ({
     code,
     ...RULES[code],
     ...(TRANSFORMER_RULE_OVERRIDES[code] ?? {}),
+  }));
+
+/** Warehouse wording for shared choice-room deduction codes. */
+const WAREHOUSE_RULE_OVERRIDES: Partial<
+  Record<DeductionCode, { reasonAr: string; reasonEn: string }>
+> = {
+  ARC_ZONE: {
+    reasonAr: "دخول منطقة الدخان الكثيف في الممر بعد نقطة الأمان",
+    reasonEn: "Entered the dense-smoke zone in the aisle beyond the safe point",
+  },
+  SWAP_AFTER_PIN: {
+    reasonAr: "سحب مسمار طفاية ثم تبديلها بأخرى",
+    reasonEn: "Pulled an extinguisher pin, then swapped to another extinguisher",
+  },
+};
+
+/**
+ * Every deduction code the warehouse scoring can emit. The displayed
+ * rubric is derived from this list, and a test asserts the two match
+ * exactly (the transformer CONTROL_NOT_NOTIFIED omission must not
+ * repeat). Water and ABC are correct on the small Class A fire, so
+ * there is no water/isolation deduction in this room.
+ */
+export const SIM3D_WAREHOUSE_DEDUCTION_CODES: DeductionCode[] = [
+  "HOSE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_HOSE",
+  "AIM_TOP",
+  "TOO_CLOSE",
+  "WASTE_AGENT",
+  "NO_SWEEP",
+  "ALARM_NOT_RAISED",
+  "FIGHT_BEFORE_ALARM",
+  "EXIT_NOT_CONFIRMED",
+  "CO2_DEEP_SEATED",
+  "WRONG_EXTINGUISHER_WET_CHEMICAL",
+  "FIGHTING_FLAMMABLE_LIQUIDS",
+  "HANDLING_FLAMMABLES",
+  "SWAP_AFTER_PIN",
+  "ARC_ZONE",
+  "UNJUSTIFIED_WITHDRAWAL",
+  "EXTINGUISHER_EMPTY",
+];
+
+/** Rubric rows for the warehouse (shared rules, own wording). */
+export const SIM3D_WAREHOUSE_RUBRIC: Sim3dRubricRow[] =
+  SIM3D_WAREHOUSE_DEDUCTION_CODES.map((code) => ({
+    code,
+    ...RULES[code],
+    ...(WAREHOUSE_RULE_OVERRIDES[code] ?? {}),
   }));
 
 /** Bilingual fail reasons for known critical-error detail codes. */
@@ -342,6 +498,30 @@ const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
     ar: "تجاوز حاجز الأمان والبقاء قرب المحول الحي قبل العزل",
     en: "Crossed the safety barrier and stayed near the live transformer before isolation",
   },
+  HANDLING_FLAMMABLES: {
+    ar: "تحريك عبوات/براميل المواد القابلة للاشتعال بعد وصول اللهب إليها",
+    en: "Moved paint/solvent containers after flames reached them",
+  },
+  STAYED_FIGHTING_FLAMMABLES: {
+    ar: "البقاء في المكافحة بعد وصول اللهب للمواد القابلة للاشتعال بدل الانسحاب",
+    en: "Stayed fighting after flames reached the flammable materials instead of withdrawing",
+  },
+  FORKLIFT_INTO_SMOKE: {
+    ar: "قيادة الرافعة الشوكية داخل الدخان لسحب المنصات المشتعلة",
+    en: "Drove the forklift into the smoke to pull the burning pallets away",
+  },
+  RAISING_ROLLER_SHUTTER: {
+    ar: "رفع باب الرولر لتصريف الدخان — يهب الهواء ويعبر الحريق الممر وتنخفض طبقة الدخان",
+    en: "Raised the roller shutter to vent smoke — air rushes in, the fire crosses the aisle and the smoke layer drops",
+  },
+  MOVING_BURNING_STOCK: {
+    ar: "تحريك الكراتين/الطبليات المشتعلة أو محاولة نقلها",
+    en: "Moved or tried to move the burning cartons/pallets",
+  },
+  SMOKE_ZONE_STAYED: {
+    ar: "البقاء في الدخان الكثيف داخل الممر بحيث قطع الحريق طريق الهروب للمخرج",
+    en: "Stayed in dense smoke in the aisle with the fire cutting off the escape route to the exit",
+  },
   TRANSFORMER_TOUCHED_LIVE: {
     ar: "لمس المحول أو كابلاته وهو حي أو مشتعل",
     en: "Touched the transformer or its cables while live or burning",
@@ -364,9 +544,12 @@ export function scoreSim3dEvents(
   const ordered = [...events].sort((a, b) => a.atSeconds - b.atSeconds);
   const isTransformer =
     options.scenarioCode === SIM3D_TRANSFORMER_SCENARIO_CODE;
+  const isWarehouse =
+    options.scenarioCode === SIM3D_WAREHOUSE_SCENARIO_CODE;
   const isPanel =
     options.scenarioCode === SIM3D_PANEL_SCENARIO_CODE ||
     isTransformer ||
+    isWarehouse ||
     ordered.some((e) =>
       ["alarm_raised", "power_isolated", "extinguisher_chosen", "withdrawn", "agent_on_fire"].includes(e.type),
     );
@@ -381,7 +564,9 @@ export function scoreSim3dEvents(
     deductedByCode.set(code, already + points);
     const wording = isTransformer
       ? { ...rule, ...(TRANSFORMER_RULE_OVERRIDES[code] ?? {}) }
-      : rule;
+      : isWarehouse
+        ? { ...rule, ...(WAREHOUSE_RULE_OVERRIDES[code] ?? {}) }
+        : rule;
     deductions.push({ code, points, atSeconds, reasonAr: wording.reasonAr, reasonEn: wording.reasonEn });
   };
 
@@ -395,6 +580,10 @@ export function scoreSim3dEvents(
   let alarmRaised = false;
   let powerIsolated = false;
   let controlNotified = false;
+  let exitConfirmed = false;
+  let flammablesThreatened = false;
+  let flammablesInvolved = false;
+  let sprayAfterInvolved = 0;
   let extinguisherType: string | null = null;
   let dischargedOnFire = false;
   let emptyOutstanding = false;
@@ -456,6 +645,22 @@ export function scoreSim3dEvents(
       case "control_notified":
         controlNotified = true;
         break;
+      case "exit_confirmed":
+        exitConfirmed = true;
+        break;
+      case "flammables_threatened":
+        flammablesThreatened = true;
+        break;
+      case "flammables_involved":
+        flammablesThreatened = true;
+        flammablesInvolved = true;
+        break;
+      case "flammables_handled":
+        if (isWarehouse) {
+          if (flammablesInvolved) addCritical("HANDLING_FLAMMABLES");
+          else deduct("HANDLING_FLAMMABLES", event.atSeconds);
+        }
+        break;
       case "extinguisher_chosen":
         extinguisherType = event.detail ?? extinguisherType;
         emptyOutstanding = false;
@@ -463,7 +668,10 @@ export function scoreSim3dEvents(
       case "extinguisher_swapped": {
         // Swapping before the pin is pulled is realistic and free;
         // pulling the water pin first, then swapping, costs 5.
-        if (extinguisherType === "WATER" && pinRemoved) {
+        if (
+          pinRemoved &&
+          (extinguisherType === "WATER" || isWarehouse)
+        ) {
           deduct("SWAP_AFTER_PIN", event.atSeconds);
         }
         extinguisherType = event.detail ?? extinguisherType;
@@ -480,9 +688,23 @@ export function scoreSim3dEvents(
           deduct("CONTROL_NOT_NOTIFIED", event.atSeconds);
         }
         const agent = event.detail ?? extinguisherType;
-        if (agent === "WATER") {
+        if (isWarehouse) {
+          if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
+          // Water / ABC are correct on the small Class A fire.
+          if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
+          if (agent === "WET_CHEMICAL") {
+            deduct("WRONG_EXTINGUISHER_WET_CHEMICAL", event.atSeconds);
+          }
+          if (flammablesInvolved) {
+            sprayAfterInvolved += 1;
+            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_FLAMMABLES");
+            else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
+          }
+        } else if (agent === "WATER") {
           if (!powerIsolated) {
-            addCritical(isTransformer ? "WATER_ON_LIVE_TRANSFORMER" : "WATER_ON_LIVE_PANEL");
+            addCritical(
+              isTransformer ? "WATER_ON_LIVE_TRANSFORMER" : "WATER_ON_LIVE_PANEL",
+            );
           } else deduct("WRONG_EXTINGUISHER_WATER", event.atSeconds);
         } else if (isTransformer && !powerIsolated && agent) {
           // CO2/ABC on a live transformer: heavily reduced effect and
@@ -502,9 +724,12 @@ export function scoreSim3dEvents(
         deduct("ARC_ZONE", event.atSeconds);
         break;
       case "panel_open_attempt":
-        // Transformer: touching while live OR still burning is
-        // critical (the client also emits the critical_error code).
-        if (!powerIsolated) {
+        if (isWarehouse) {
+          // Warehouse: trying to move the burning stock is critical.
+          addCritical("MOVING_BURNING_STOCK");
+        } else if (!powerIsolated) {
+          // Transformer: touching while live OR still burning is
+          // critical (the client also emits the critical_error code).
           addCritical(isTransformer ? "TRANSFORMER_TOUCHED_LIVE" : "PANEL_OPENED_LIVE");
         } else if (isTransformer && event.detail === "BURNING") {
           addCritical("TRANSFORMER_TOUCHED_LIVE");
@@ -561,10 +786,20 @@ export function scoreSim3dEvents(
   const correctWithdrawal =
     withdrawn &&
     !criticalFail &&
-    (emptyOutstanding ||
-      (dischargedOnFire && endAt >= 45) ||
-      (dischargedOnFire && powerIsolated && endAt >= 30) ||
-      endAt >= 120);
+    (isWarehouse
+      ? // Empty, or a serious attempt as the fire grows / smoke layer
+        // drops, or a prolonged incident, or alarm raised + exit
+        // confirmed then closing the fire door for the fire team.
+        // Early withdrawal without that is giving up and fails.
+        emptyOutstanding ||
+        flammablesThreatened ||
+        (dischargedOnFire && endAt >= 40) ||
+        endAt >= 90 ||
+        (alarmRaised && exitConfirmed && endAt >= 30)
+      : emptyOutstanding ||
+        (dischargedOnFire && endAt >= 45) ||
+        (dischargedOnFire && powerIsolated && endAt >= 30) ||
+        endAt >= 120);
   const unjustifiedWithdrawal = withdrawn && !correctWithdrawal && !criticalFail;
 
   if (options.requiresHeatIsolation && fireOut && !heatIsolated) {
@@ -572,7 +807,9 @@ export function scoreSim3dEvents(
   }
   if (isPanel && (fireOut || withdrawn)) {
     if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
-    if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
+    if (isWarehouse) {
+      if (!exitConfirmed) deduct("EXIT_NOT_CONFIRMED", endAt);
+    } else if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
   }
   if (isTransformer && (fireOut || withdrawn || timedOut) && !controlNotified) {
     deduct("CONTROL_NOT_NOTIFIED", endAt);
@@ -626,6 +863,7 @@ export function scoreSim3dEvents(
     alarmRaised,
     powerIsolated,
     controlNotified,
+    exitConfirmed,
     extinguisherType,
     failReasonsAr,
     failReasonsEn,
