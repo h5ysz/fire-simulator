@@ -2132,8 +2132,12 @@ export function Simulator3D({
         // CO2 hisses bright, powder whooshes lower, water lower still;
         // kitchen keeps the prototype 3400 Hz.
         audio.sprayFilter.frequency.setTargetAtTime(sprayFreq, audio.ctx.currentTime, 0.05);
+        // Audible fire bed: the prototype's 0.028 base through a
+        // 420 Hz lowpass was effectively silent on the live site
+        // (spawn gain ≈ 0.01). ~4x base keeps distance falloff but
+        // is clearly heard at spawn and strong near the fire.
         const fireTarget =
-          0.028 * fireLevel * Math.max(0.25, 1.6 - distToFire * 0.22);
+          0.11 * fireLevel * Math.max(0.35, 1.6 - distToFire * 0.22);
         audio.fireGain.gain.setTargetAtTime(
           Math.max(0, fireTarget),
           audio.ctx.currentTime,
@@ -2168,6 +2172,27 @@ export function Simulator3D({
 
   // No leaked audio after unmount (Exit, navigation, result close).
   useEffect(() => disposeAudio, [disposeAudio]);
+
+  // Autoplay-policy unlock: create/resume the context on ANY first
+  // pointer/key gesture anywhere in the simulator (start button,
+  // canvas click for pointer lock, action buttons, keys), and
+  // re-resume when the tab becomes visible again. Browsers can
+  // leave a context "suspended" if creation missed the gesture
+  // window; these listeners guarantee a later gesture revives it.
+  useEffect(() => {
+    const unlock = () => initAudio();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") initAudio();
+    };
+    document.addEventListener("pointerdown", unlock, true);
+    document.addEventListener("keydown", unlock, true);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("pointerdown", unlock, true);
+      document.removeEventListener("keydown", unlock, true);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [initAudio]);
 
   const handleExit = useCallback(() => {
     disposeAudio();
@@ -2599,6 +2624,9 @@ export function Simulator3D({
 
   const startRun = useCallback(() => {
     initAudio();
+    // Audible confirmation inside the start gesture itself, so the
+    // trainee immediately knows sound is on before the fire bed.
+    sndClick();
     const game = gameRef.current;
     game.started = true;
     setHud((h) => ({
@@ -2614,7 +2642,7 @@ export function Simulator3D({
             "تم إطلاق الإنذار. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
           ),
     }));
-  }, [initAudio, isPanelRoom, t]);
+  }, [initAudio, isPanelRoom, sndClick, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
@@ -3510,7 +3538,14 @@ export function Simulator3D({
           dischargingNow,
           game.intensity,
           Math.hypot(game.pos.x - refs.fireBase.x, game.pos.z - refs.fireBase.z),
-          refs.isPanel && !game.powerIsolated ? game.intensity : 0,
+          // Panel: electrical crackle while live. Kitchen: fire
+          // crackle layer so the oil fire is heard, not just felt
+          // as low rumble small speakers cannot reproduce.
+          refs.isPanel
+            ? game.powerIsolated
+              ? 0
+              : game.intensity
+            : game.intensity * 0.6,
           !refs.isPanel ? 0.16 : game.extType === "CO2" ? 0.2 : game.extType === "WATER" ? 0.1 : 0.125,
           !refs.isPanel ? 3400 : game.extType === "CO2" ? 5400 : game.extType === "WATER" ? 1700 : 2300,
         );
