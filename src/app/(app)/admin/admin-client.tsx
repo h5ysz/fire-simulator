@@ -801,6 +801,21 @@ export function AdminClient({
                   )}
                 </label>
 
+                <label className="flex items-center gap-2 rounded-lg border border-line-soft px-3 py-2.5 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={defaults.questionsEnabled}
+                    onChange={(event) =>
+                      setDefaults((current) => ({ ...current, questionsEnabled: event.target.checked }))
+                    }
+                    className="accent-[#ff6b2c]"
+                  />
+                  {t(
+                    "Show knowledge questions after the 3D simulator (final = 70% simulator + 30% questions). Off = simulator score only.",
+                    "إظهار أسئلة معرفية بعد المحاكي ثلاثي الأبعاد (النتيجة = 70% محاكي + 30% أسئلة). الإيقاف = درجة المحاكي فقط.",
+                  )}
+                </label>
+
                 {dialogError && (
                   <div className="rounded-lg border border-rose/35 bg-rose/10 px-3 py-2 text-xs text-rose">{dialogError}</div>
                 )}

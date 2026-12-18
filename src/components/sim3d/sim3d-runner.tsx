@@ -18,14 +18,28 @@ import { api, ApiError } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/context";
 import { Simulator3DLoader, type Simulator3DFinishPayload } from "./simulator-loader";
 
-type Phase = "claiming" | "claim_failed" | "already_started" | "playing";
+type Phase = "claiming" | "claim_failed" | "already_started" | "playing" | "questions";
 type SubmitState = "playing" | "submitting" | "failed" | "done";
+
+interface PublicQuestion {
+  id: string;
+  textEn: string;
+  textAr: string;
+  options: Array<{ id: string; en: string; ar: string }>;
+}
 
 interface StartClaimResponse {
   claimed: boolean;
   alreadyStarted?: boolean;
   alreadyFinished?: boolean;
   preview?: boolean;
+  questionsPending?: boolean;
+  questions?: PublicQuestion[];
+}
+
+interface SubmitResponse {
+  questionsRequired?: boolean;
+  questions?: PublicQuestion[];
 }
 
 export function Sim3dRunner({
@@ -46,6 +60,9 @@ export function Sim3dRunner({
   const [phase, setPhase] = useState<Phase>(preview ? "playing" : "claiming");
   const [submitState, setSubmitState] = useState<SubmitState>("playing");
   const [error, setError] = useState<string | null>(null);
+  const [questions, setQuestions] = useState<PublicQuestion[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [questionsBusy, setQuestionsBusy] = useState(false);
   const payloadRef = useRef<Pick<Simulator3DFinishPayload, "events" | "endedBy"> | null>(null);
   const inFlightRef = useRef(false);
   const claimStartedRef = useRef(false);
@@ -55,7 +72,11 @@ export function Sim3dRunner({
     setError(null);
     try {
       const result = await api.post<StartClaimResponse>(`${attemptApi}/sim3d-start`);
-      if (result.claimed) {
+      if (result.questionsPending && result.questions) {
+        // Refresh during questions: back to questions, never the scene.
+        setQuestions(result.questions);
+        setPhase("questions");
+      } else if (result.claimed) {
         setPhase("playing");
       } else if (result.alreadyFinished) {
         setSubmitState("done");
@@ -85,10 +106,16 @@ export function Sim3dRunner({
     setSubmitState("submitting");
     setError(null);
     try {
-      await api.post(`${attemptApi}/sim3d-submit`, {
+      const result = await api.post<SubmitResponse>(`${attemptApi}/sim3d-submit`, {
         events: payload.events,
         endedBy: payload.endedBy,
       });
+      if (result.questionsRequired && result.questions) {
+        setQuestions(result.questions);
+        setSubmitState("playing");
+        setPhase("questions");
+        return;
+      }
       setSubmitState("done");
       router.push(resultPath);
       router.refresh();
@@ -129,6 +156,87 @@ export function Sim3dRunner({
     };
     void submit();
   }, [submit]);
+
+  const submitQuestions = useCallback(async () => {
+    if (questionsBusy) return;
+    setQuestionsBusy(true);
+    setError(null);
+    try {
+      await api.post(`${attemptApi}/sim3d-questions`, { answers });
+      router.push(resultPath);
+      router.refresh();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        router.push(resultPath);
+        router.refresh();
+        return;
+      }
+      setError(cause instanceof Error ? cause.message : null);
+      setQuestionsBusy(false);
+    }
+  }, [answers, attemptApi, questionsBusy, resultPath, router]);
+
+  if (phase === "questions") {
+    const allAnswered = questions.every((q) => answers[q.id]);
+    return (
+      <div className="flex justify-center p-4">
+        <div className="w-full max-w-2xl border border-white/[.28] bg-[rgba(12,11,13,.94)] px-6 py-6 text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <h2 className="text-center text-[clamp(24px,5.5vw,32px)] font-black">
+            {t("Knowledge questions", "الأسئلة المعرفية")}
+          </h2>
+          <p className="mx-auto mb-5 mt-1 max-w-[52ch] text-center text-[15px] leading-[1.8] text-[#d8d3cc]">
+            {t(
+              "Answer all questions, then submit once. Final score = 70% simulator + 30% questions.",
+              "أجب عن كل الأسئلة ثم سلّم مرة واحدة. النتيجة النهائية = 70% محاكي + 30% أسئلة.",
+            )}
+          </p>
+          <div className="space-y-5">
+            {questions.map((q, qi) => (
+              <fieldset key={q.id} className="border border-white/[.14] bg-white/[.055] p-4">
+                <legend className="px-1 text-[15px] font-extrabold leading-[1.7]">
+                  {qi + 1}. {t(q.textEn, q.textAr)}
+                </legend>
+                <div className="mt-2 space-y-2">
+                  {q.options.map((option) => (
+                    <label
+                      key={option.id}
+                      className={
+                        "flex cursor-pointer items-center gap-2.5 border px-3 py-2.5 text-sm font-bold leading-[1.7] " +
+                        (answers[q.id] === option.id
+                          ? "border-[#ffb03a] bg-[rgba(255,176,58,.12)] text-[#ffe9c9]"
+                          : "border-white/[.2] bg-white/[.04] text-white")
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name={q.id}
+                        value={option.id}
+                        checked={answers[q.id] === option.id}
+                        onChange={() => setAnswers((a) => ({ ...a, [q.id]: option.id }))}
+                        className="accent-[#e63b2e]"
+                      />
+                      {t(option.en, option.ar)}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+          </div>
+          {error && <p className="mt-3 text-center text-sm font-bold text-[#ff8a70]">{error}</p>}
+          <button
+            type="button"
+            disabled={!allAnswered || questionsBusy}
+            onClick={() => void submitQuestions()}
+            className="mt-5 min-h-[58px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] text-[19px] font-black text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {questionsBusy
+              ? t("Submitting…", "جارٍ التسليم…")
+              : t("Submit answers", "تسليم الإجابات")}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (phase !== "playing") {
     return (
