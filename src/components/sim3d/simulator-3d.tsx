@@ -21,6 +21,8 @@ import {
   LogOut,
   MousePointer2,
   RotateCcw,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
@@ -1080,10 +1082,217 @@ export function Simulator3D({
 }: Simulator3DProps) {
   const isAssessment = mode === "assessment";
   const router = useRouter();
+
+  // ── Synthesized audio (exact port of the approved prototype) ──
+  // White-noise beds: spray hiss (bandpass 3400 Hz) + fire rumble
+  // (lowpass 420 Hz), plus oscillator beeps for error/ok/click.
+  // Created/resumed only from a user gesture (start button, action
+  // buttons/keys, joystick, canvas, mute toggle) per autoplay rules;
+  // every entry point is failure-proof if audio is unavailable.
+  // A master gain carries the mute toggle (classroom use); unmuted
+  // levels are the prototype's, unchanged.
+  interface SimAudio {
+    ctx: AudioContext;
+    master: GainNode;
+    sprayGain: GainNode;
+    fireGain: GainNode;
+    sources: AudioBufferSourceNode[];
+    timers: number[];
+  }
+  const audioRef = useRef<SimAudio | null>(null);
+  const disposeTimerRef = useRef<number | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const soundOnRef = useRef(true);
+
+  const disposeAudio = useCallback(() => {
+    if (disposeTimerRef.current !== null) {
+      window.clearTimeout(disposeTimerRef.current);
+      disposeTimerRef.current = null;
+    }
+    const audio = audioRef.current;
+    if (!audio) return;
+    audioRef.current = null;
+    audio.timers.forEach((timer) => window.clearTimeout(timer));
+    audio.sources.forEach((source) => {
+      try {
+        source.stop();
+      } catch {
+        /* already stopped */
+      }
+      try {
+        source.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+    });
+    try {
+      audio.master.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    void audio.ctx.close().catch(() => undefined);
+  }, []);
+
+  const initAudio = useCallback(() => {
+    // A fresh gesture cancels any pending post-result disposal.
+    if (disposeTimerRef.current !== null) {
+      window.clearTimeout(disposeTimerRef.current);
+      disposeTimerRef.current = null;
+    }
+    const existing = audioRef.current;
+    if (existing) {
+      if (existing.ctx.state === "suspended") {
+        void existing.ctx.resume().catch(() => undefined);
+      }
+      return;
+    }
+    try {
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!Ctor) return;
+      const ctx = new Ctor();
+      const master = ctx.createGain();
+      master.gain.value = soundOnRef.current ? 1 : 0;
+      master.connect(ctx.destination);
+      const len = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let j = 0; j < len; j += 1) data[j] = Math.random() * 2 - 1;
+      const noiseSrc = () => {
+        const source = ctx.createBufferSource();
+        source.buffer = buf;
+        source.loop = true;
+        return source;
+      };
+      // Spray hiss (prototype filter/gain values).
+      const sprayFilter = ctx.createBiquadFilter();
+      sprayFilter.type = "bandpass";
+      sprayFilter.frequency.value = 3400;
+      sprayFilter.Q.value = 0.6;
+      const sprayGain = ctx.createGain();
+      sprayGain.gain.value = 0;
+      const spraySrc = noiseSrc();
+      spraySrc.connect(sprayFilter);
+      sprayFilter.connect(sprayGain);
+      sprayGain.connect(master);
+      spraySrc.start();
+      // Fire rumble/crackle bed (prototype filter/gain values).
+      const fireFilter = ctx.createBiquadFilter();
+      fireFilter.type = "lowpass";
+      fireFilter.frequency.value = 420;
+      const fireGain = ctx.createGain();
+      fireGain.gain.value = 0;
+      const fireSrc = noiseSrc();
+      fireSrc.connect(fireFilter);
+      fireFilter.connect(fireGain);
+      fireGain.connect(master);
+      fireSrc.start();
+      audioRef.current = {
+        ctx,
+        master,
+        sprayGain,
+        fireGain,
+        sources: [spraySrc, fireSrc],
+        timers: [],
+      };
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => undefined);
+      }
+    } catch {
+      audioRef.current = null;
+    }
+  }, []);
+
+  const beep = useCallback(
+    (freq: number, dur: number, type: OscillatorType, vol: number) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      try {
+        const osc = audio.ctx.createOscillator();
+        const gain = audio.ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, audio.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audio.ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audio.master);
+        osc.start();
+        osc.stop(audio.ctx.currentTime + dur);
+      } catch {
+        /* audio unavailable — stay silent */
+      }
+    },
+    [],
+  );
+  const delaySnd = useCallback((fn: () => void, ms: number) => {
+    const audio = audioRef.current;
+    const timer = window.setTimeout(fn, ms);
+    if (audio) audio.timers.push(timer);
+  }, []);
+  // Prototype beep patterns, verbatim.
+  const sndError = useCallback(() => {
+    beep(165, 0.28, "square", 0.07);
+    delaySnd(() => beep(130, 0.32, "square", 0.07), 110);
+  }, [beep, delaySnd]);
+  const sndOk = useCallback(() => {
+    beep(660, 0.14, "sine", 0.1);
+    delaySnd(() => beep(880, 0.2, "sine", 0.1), 110);
+  }, [beep, delaySnd]);
+  const sndClick = useCallback(() => {
+    beep(1900, 0.06, "square", 0.05);
+  }, [beep]);
+
+  // Per-frame bed levels (prototype formulas): spray hiss while
+  // discharging; fire bed scales with intensity and closeness.
+  const setAudioLevels = useCallback(
+    (spraying: boolean, fireLevel: number, distToFire: number) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      try {
+        audio.sprayGain.gain.setTargetAtTime(
+          spraying ? 0.16 : 0,
+          audio.ctx.currentTime,
+          0.05,
+        );
+        const fireTarget =
+          0.028 * fireLevel * Math.max(0.25, 1.6 - distToFire * 0.22);
+        audio.fireGain.gain.setTargetAtTime(
+          Math.max(0, fireTarget),
+          audio.ctx.currentTime,
+          0.2,
+        );
+      } catch {
+        /* audio unavailable — stay silent */
+      }
+    },
+    [],
+  );
+
+  const toggleSound = useCallback(() => {
+    const next = !soundOnRef.current;
+    soundOnRef.current = next;
+    setSoundOn(next);
+    if (next) initAudio();
+    const audio = audioRef.current;
+    if (audio) {
+      try {
+        audio.master.gain.setTargetAtTime(next ? 1 : 0, audio.ctx.currentTime, 0.03);
+      } catch {
+        /* audio unavailable — stay silent */
+      }
+    }
+  }, [initAudio]);
+
+  // No leaked audio after unmount (Exit, navigation, result close).
+  useEffect(() => disposeAudio, [disposeAudio]);
+
   const handleExit = useCallback(() => {
+    disposeAudio();
     if (onExit) onExit();
     else router.push("/simulations");
-  }, [onExit, router]);
+  }, [disposeAudio, onExit, router]);
   const { t, isAr } = useI18n();
   const room: Sim3dRoomConfig =
     getSim3dRoom(scenarioCode) ?? (getSim3dRoom("KITCHEN_OIL_FIRE") as Sim3dRoomConfig);
@@ -1125,6 +1334,8 @@ export function Simulator3D({
       const scored = scoreSim3dEvents(game.events, { requiresHeatIsolation: true });
       const fresh = scored.deductions.slice(game.deductionCount);
       game.deductionCount = scored.deductions.length;
+      // Prototype: every deduction sounds the error beep.
+      if (fresh.length) sndError();
       setHud((h) => ({
         ...h,
         score: scored.score,
@@ -1134,7 +1345,7 @@ export function Simulator3D({
       }));
       return scored;
     },
-    [isAr],
+    [isAr, sndError],
   );
 
   const finish = useCallback(
@@ -1148,6 +1359,32 @@ export function Simulator3D({
       const scored = emit(type);
       setOutcome(scored);
       setHud((h) => ({ ...h, finished: true, spraying: false, score: scored.score }));
+      // Prototype sounds: ok beep the moment the fire goes out, then
+      // the result beep (ok if passed, error if not). In-site the
+      // result follows immediately, so sequence them instead of
+      // overlapping. Beds ramp down and the context is disposed
+      // once the beeps finish — no audio leaks past the result.
+      if (type === "fire_out") sndOk();
+      delaySnd(
+        () => {
+          if (scored.passed) sndOk();
+          else sndError();
+        },
+        type === "fire_out" ? 400 : 0,
+      );
+      const audio = audioRef.current;
+      if (audio) {
+        try {
+          audio.sprayGain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05);
+          audio.fireGain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.2);
+        } catch {
+          /* audio unavailable — stay silent */
+        }
+        if (disposeTimerRef.current !== null) {
+          window.clearTimeout(disposeTimerRef.current);
+        }
+        disposeTimerRef.current = window.setTimeout(disposeAudio, 1000);
+      }
       // Submit exactly once, whatever the ending (fire out, timeout,
       // empty, or preview end). The runner posts the event log and the
       // server re-scores it; this guard plus game.finished above make
@@ -1163,7 +1400,7 @@ export function Simulator3D({
         });
       }
     },
-    [emit, mode, room.scenarioCode],
+    [delaySnd, disposeAudio, emit, mode, room.scenarioCode, sndError, sndOk],
   );
   const finishRef = useRef(finish);
   finishRef.current = finish;
@@ -1172,6 +1409,7 @@ export function Simulator3D({
 
   // ── Actions (all available; no hinting at the correct order) ──
   const liftExtinguisher = useCallback(() => {
+    initAudio();
     const game = gameRef.current;
     const refs = sceneRef.current;
     if (!game.started || game.finished || game.hasExtinguisher) return;
@@ -1188,9 +1426,12 @@ export function Simulator3D({
     emit("extinguisher_lifted");
     say(t("Wet-chemical extinguisher lifted off the bracket.", "رفعت الطفاية الكيميائية الرطبة عن الحامل."));
     setHud((h) => ({ ...h, hasExtinguisher: true }));
-  }, [emit, say, t]);
+    sndClick();
+    delaySnd(sndOk, 120);
+  }, [delaySnd, emit, initAudio, say, sndClick, sndOk, t]);
 
   const pullPin = useCallback(() => {
+    initAudio();
     const game = gameRef.current;
     if (!game.started || game.finished || game.pinRemoved) return;
     if (!game.hasExtinguisher) {
@@ -1201,9 +1442,12 @@ export function Simulator3D({
     game.pinAnim = 0;
     emit("pin_removed");
     setHud((h) => ({ ...h, pinRemoved: true }));
-  }, [emit, say, t]);
+    sndClick();
+    delaySnd(sndOk, 90);
+  }, [delaySnd, emit, initAudio, say, sndClick, sndOk, t]);
 
   const grabHose = useCallback(() => {
+    initAudio();
     const game = gameRef.current;
     if (!game.started || game.finished || game.hoseGrabbed) return;
     if (!game.hasExtinguisher) {
@@ -1213,9 +1457,11 @@ export function Simulator3D({
     game.hoseGrabbed = true;
     emit("hose_grabbed", { pinRemoved: game.pinRemoved });
     setHud((h) => ({ ...h, hoseGrabbed: true }));
-  }, [emit, say, t]);
+    if (game.pinRemoved) sndOk();
+  }, [emit, initAudio, say, sndOk, t]);
 
   const isolateHeat = useCallback(() => {
+    initAudio();
     const game = gameRef.current;
     const refs = sceneRef.current;
     if (!game.started || game.finished) return;
@@ -1239,9 +1485,11 @@ export function Simulator3D({
     emit("heat_isolated");
     say(t("Gas isolated. Heat source off.", "تم إغلاق الغاز. مصدر الحرارة متوقف."));
     setHud((h) => ({ ...h, heatIsolated: true }));
-  }, [emit, say, t]);
+    sndOk();
+  }, [emit, initAudio, say, sndOk, t]);
 
   const squeezeStart = useCallback(() => {
+    initAudio();
     const game = gameRef.current;
     if (!game.started || game.finished || game.squeezing) return;
     if (!game.hasExtinguisher) {
@@ -1253,13 +1501,14 @@ export function Simulator3D({
     if (!game.pinRemoved) {
       say(t("Nothing comes out — the safety pin is still in.", "لا يخرج شيء — مسمار الأمان ما زال في مكانه."));
     }
-  }, [emit, say, t]);
+  }, [emit, initAudio, say, t]);
 
   const squeezeEnd = useCallback(() => {
     gameRef.current.squeezing = false;
   }, []);
 
   const startRun = useCallback(() => {
+    initAudio();
     const game = gameRef.current;
     game.started = true;
     setHud((h) => ({
@@ -1270,19 +1519,20 @@ export function Simulator3D({
         "تم إطلاق الإنذار. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
       ),
     }));
-  }, [t]);
+  }, [initAudio, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
   // retry must be reopened by the trainer from the site.
   const restart = useCallback(() => {
     if (mode !== "preview") return;
+    disposeAudio();
     gameRef.current = freshGame();
     finishNotifiedRef.current = false;
     setOutcome(null);
     setHud({ ...INITIAL_HUD, tier: hud.tier });
     setRunId((id) => id + 1);
-  }, [hud.tier, mode]);
+  }, [disposeAudio, hud.tier, mode]);
 
   const changeQuality = useCallback((setting: QualitySetting) => {
     setQualitySetting(setting);
@@ -1487,6 +1737,7 @@ export function Simulator3D({
     // Drag to look (touch, and mouse fallback when not pointer-locked).
     let dragging: { id: number; x: number; y: number } | null = null;
     const onPointerDown = (e: PointerEvent) => {
+      initAudio();
       if (e.pointerType === "mouse" && game.started && !game.finished && !isLocked()) {
         requestPointerLock();
       }
@@ -1534,6 +1785,9 @@ export function Simulator3D({
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e)) return;
+      // Not after finish: initAudio would cancel the post-result
+      // disposal and leave a silent context alive on the result.
+      if (!game.finished) initAudio();
       const key = keyOf(e);
       if (
         game.started &&
@@ -2000,6 +2254,22 @@ export function Simulator3D({
       (refs.blanket2.material as THREE.SpriteMaterial).opacity = 0.3 * game.blanketAmt;
       refs.blanket2.scale.set(0.14 + 0.14 * game.blanketAmt, 0.05 + 0.04 * game.blanketAmt, 1);
 
+      // Audio bed levels (prototype formulas in setAudioLevels).
+      if (!game.finished) {
+        const dischargingNow =
+          game.started &&
+          game.squeezing &&
+          game.hasExtinguisher &&
+          game.pinRemoved &&
+          game.hoseGrabbed &&
+          game.fill > 0;
+        setAudioLevels(
+          dischargingNow,
+          game.intensity,
+          Math.hypot(game.pos.x - refs.fireBase.x, game.pos.z - refs.fireBase.z),
+        );
+      }
+
       renderer.render(refs.scene, camera);
     };
     animate();
@@ -2232,6 +2502,17 @@ export function Simulator3D({
         >
           <Info className="h-4 w-4" />
         </button>
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={!soundOn}
+          aria-label={soundOn ? t("Mute sound", "كتم الصوت") : t("Unmute sound", "تشغيل الصوت")}
+          title={soundOn ? t("Mute sound", "كتم الصوت") : t("Unmute sound", "تشغيل الصوت")}
+          className="flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-white/80 hover:bg-white/15"
+        >
+          {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          <span className="hidden lg:inline">{t("Sound", "الصوت")}</span>
+        </button>
       </div>
 
       {/* Objective pill + toast (prototype) */}
@@ -2252,6 +2533,7 @@ export function Simulator3D({
           className="absolute bottom-[14px] start-[14px] z-20 h-[124px] w-[124px] touch-none rounded-full border-[1.5px] border-white/45"
           style={{ background: "radial-gradient(circle, rgba(255,255,255,.07) 0 55%, rgba(255,255,255,.14) 56% 100%)" }}
           onPointerDown={(e) => {
+            initAudio();
             e.currentTarget.setPointerCapture(e.pointerId);
             onJoystick(e);
           }}
