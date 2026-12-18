@@ -334,6 +334,32 @@ export function serializeScenario<T extends { stages?: ParsedStage[]; media?: un
   };
 }
 
+/**
+ * Trainee-safe serialisation: strips every grading flag (isCorrect,
+ * scoreDelta, critical/unsafe, branch target, consequence, explanation)
+ * so a published scenario fetched by a trainee account leaks no answers.
+ */
+export function serializeScenarioForTrainee<T extends { stages?: ParsedStage[]; media?: unknown[] }>(row: T) {
+  const full = serializeScenario(row);
+  return {
+    ...full,
+    stages: full.stages.map((stage) => ({
+      ...stage,
+      questions: stage.questions.map((question) => ({
+        ...question,
+        explanation: null,
+        explanationAr: null,
+        answers: question.answers.map((answer) => ({
+          id: answer.id,
+          text: answer.text,
+          textAr: answer.textAr,
+          order: answer.order,
+        })),
+      })),
+    })),
+  };
+}
+
 /** Cheap server-side shape guard — JSON columns must never crash a request. */
 export function safeJsonArray<T>(value: string | null | undefined, fallback: T[] = []): T[] {
   if (!value) return fallback;

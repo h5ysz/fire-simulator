@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { fail, handle, ok, pageParams, requireAction, requireUser } from "@/lib/api/http";
 import { nextRefNumber } from "@/lib/api/ref-number";
+import { assignmentOwnerWhere, isAdmin } from "@/lib/simulations/ownership";
 
 export async function GET(request: Request) {
   return handle(async () => {
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     const { skip, pageSize } = pageParams(request.url);
 
     const rows = await db.simulationAssignment.findMany({
-      where: { ...(scenarioId ? { scenarioId } : {}) },
+      where: { ...assignmentOwnerWhere(auth.user), ...(scenarioId ? { scenarioId } : {}) },
       include: {
         trainee: { select: { id: true, fullName: true, employeeId: true, email: true } },
         scenario: { select: { id: true, refNumber: true, title: true, titleAr: true, status: true } },
@@ -44,7 +45,13 @@ export async function POST(request: Request) {
     if (!trainee) return fail("Trainee not found", 404, "NOT_FOUND");
 
     const existing = await db.simulationAssignment.findFirst({
-      where: { scenarioId: scenario.id, traineeId: trainee.id, status: { in: ["ASSIGNED", "IN_PROGRESS"] } },
+      where: {
+        scenarioId: scenario.id,
+        traineeId: trainee.id,
+        status: { in: ["ASSIGNED", "IN_PROGRESS"] },
+        // Another trainer's assignment neither blocks nor leaks to this one.
+        ...(isAdmin(auth.user) ? {} : { assignedBy: auth.user.id }),
+      },
     });
     if (existing) return fail("This trainee already has an open assignment for the scenario", 409, "DUPLICATE");
 

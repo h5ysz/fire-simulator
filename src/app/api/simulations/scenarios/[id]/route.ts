@@ -3,6 +3,7 @@ import { fail, handle, ok, requireAction, requireUser } from "@/lib/api/http";
 import {
   isEditableStatus,
   serializeScenario,
+  serializeScenarioForTrainee,
   validateScenarioGraph,
   type ScenarioGraphInput,
 } from "@/lib/simulations/scenario";
@@ -25,7 +26,7 @@ export async function GET(_request: Request, ctx: Ctx) {
     if (auth.user.role === "TRAINEE" && scenario.status !== "PUBLISHED") {
       return fail("Scenario not found", 404, "NOT_FOUND");
     }
-    return ok(serializeScenario(scenario));
+    return ok(auth.user.role === "TRAINEE" ? serializeScenarioForTrainee(scenario) : serializeScenario(scenario));
   });
 }
 

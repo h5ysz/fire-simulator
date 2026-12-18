@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { fail, handle, ok, pageParams, requireUser } from "@/lib/api/http";
 import { can } from "@/lib/auth/rbac";
 import { startAttempt } from "@/lib/simulations/service";
+import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
 
 export async function POST(request: Request) {
   return handle(async () => {
@@ -9,7 +10,7 @@ export async function POST(request: Request) {
     if ("response" in auth) return auth.response;
 
     const body = (await request.json().catch(() => null)) as
-      | { scenarioId?: string; preview?: boolean; mode?: "TRAINING" | "ASSESSMENT" }
+      | { scenarioId?: string; preview?: boolean; mode?: "TRAINING" | "ASSESSMENT"; assignmentId?: string }
       | null;
     if (!body?.scenarioId) return fail("scenarioId is required");
 
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
       user: auth.user,
       preview: body.preview,
       mode: body.mode,
+      assignmentId: body.assignmentId ?? null,
     });
 
     return ok({
@@ -43,16 +45,17 @@ export async function GET(request: Request) {  return handle(async () => {
     const search = searchParams.get("q")?.trim();
 
     const where = {
+      ...(await attemptOwnerWhere(auth.user)),
       isPreview: false,
       ...(scenarioId ? { scenarioId } : {}),
       ...(status && status !== "ALL" ? { status: status as never } : {}),
       ...(search
         ? {
-            OR: [
+            AND: [{ OR: [
               { traineeName: { contains: search } },
               { employeeId: { contains: search } },
               { refNumber: { contains: search } },
-            ],
+            ] }],
           }
         : {}),
     };
@@ -60,7 +63,11 @@ export async function GET(request: Request) {  return handle(async () => {
     const [rows, total] = await Promise.all([
       db.simulationAttempt.findMany({
         where,
-        include: {
+        select: {
+          id: true, refNumber: true, traineeName: true, employeeId: true,
+          companyName: true, courseName: true, isPublic: true, mode: true,
+          status: true, scorePercent: true, passed: true, criticalFail: true,
+          timedOut: true, startedAt: true, submittedAt: true, durationSec: true,
           scenario: { select: { id: true, refNumber: true, title: true, titleAr: true, category: true, passScore: true } },
           result: { select: { grade: true, scorePercent: true, passed: true } },
         },

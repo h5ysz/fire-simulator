@@ -1,17 +1,20 @@
 import { db } from "@/lib/db";
 import { fail, handle, ok, requireAction } from "@/lib/api/http";
 import { nextRefNumber } from "@/lib/api/ref-number";
+import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
+import type { OwnerActor } from "@/lib/simulations/ownership";
 
-async function decorate(roomId: string) {
+async function decorate(roomId: string, user: OwnerActor) {
+  const owner = await attemptOwnerWhere(user);
   const [trainees, attempts, results, passed] = await Promise.all([
     db.simulationAttempt.findMany({
-      where: { roomId, nationalId: { not: null } },
+      where: { roomId, nationalId: { not: null }, ...owner },
       select: { nationalId: true },
       distinct: ["nationalId"],
     }),
-    db.simulationAttempt.count({ where: { roomId } }),
-    db.simulationAttempt.count({ where: { roomId, status: { in: ["SUBMITTED", "GRADED"] } } }),
-    db.simulationAttempt.count({ where: { roomId, passed: true } }),
+    db.simulationAttempt.count({ where: { roomId, ...owner } }),
+    db.simulationAttempt.count({ where: { roomId, status: { in: ["SUBMITTED", "GRADED"] }, ...owner } }),
+    db.simulationAttempt.count({ where: { roomId, passed: true, ...owner } }),
   ]);
   return {
     traineesEntered: trainees.length,
@@ -61,7 +64,7 @@ export async function GET() {
           openedAt: room.openedAt?.toISOString() ?? null,
           closedAt: room.closedAt?.toISOString() ?? null,
           scenarios: room.scenarios,
-          ...(await decorate(room.id)),
+          ...(await decorate(room.id, auth.user)),
         })),
       ),
     );

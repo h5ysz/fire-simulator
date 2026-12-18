@@ -6,7 +6,7 @@ import { TestsClient } from "./tests-client";
 export default async function AdminTestsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  if (user.role !== "ADMIN") redirect("/dashboard");
+  if (user.role !== "ADMIN" && user.role !== "TRAINER") redirect("/dashboard");
 
   const scenarios = await db.fireScenario.findMany({
     where: { deletedAt: null, status: "PUBLISHED", isActive: true },

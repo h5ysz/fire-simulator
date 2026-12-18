@@ -23,6 +23,7 @@ import {
   Sim3dValidationError,
 } from "./sim3d-submit";
 import { getSim3dRoom } from "@/components/sim3d/room-config";
+import { isAdmin, ownsAttempt } from "./ownership";
 import { loadSimulatorDefaults } from "./settings";
 import { gradeForPercent } from "./grading";
 import {
@@ -313,6 +314,37 @@ export async function startAttempt(params: {
 
   const trainee = await resolveTrainee(params.user);
 
+  // Bind the attempt to its assignment so it is attributed to the assigning
+  // trainer (isolation), never merely to the trainee's name. An explicit
+  // assignmentId must belong to this trainee / assigning trainer; otherwise
+  // an open assignment for this trainee+scenario is bound automatically.
+  let assignmentId: string | null = null;
+  if (params.assignmentId) {
+    const assignment = await db.simulationAssignment.findUnique({
+      where: { id: params.assignmentId },
+    });
+    const belongs =
+      assignment &&
+      assignment.scenarioId === scenario.id &&
+      (isAdmin(params.user) ||
+        assignment.assignedBy === params.user.id ||
+        (trainee && assignment.traineeId === trainee.id));
+    if (!belongs) {
+      throw new ServiceError("Assignment not found", "NOT_FOUND", 404);
+    }
+    assignmentId = assignment.id;
+  } else if (trainee && !preview) {
+    const openAssignment = await db.simulationAssignment.findFirst({
+      where: {
+        scenarioId: scenario.id,
+        traineeId: trainee.id,
+        status: { in: ["ASSIGNED", "IN_PROGRESS"] },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    assignmentId = openAssignment?.id ?? null;
+  }
+
   // Resume an open attempt instead of burning another try.
   const open = await db.simulationAttempt.findFirst({
     where: {
@@ -368,7 +400,7 @@ export async function startAttempt(params: {
       refNumber,
       scenarioId: scenario.id,
       scenarioVersion: scenario.version,
-      assignmentId: params.assignmentId ?? null,
+      assignmentId,
       traineeId: trainee?.id ?? null,
       companyId: trainee?.companyId ?? null,
       traineeName: trainee?.fullName ?? params.user.fullName,
@@ -390,6 +422,13 @@ export async function startAttempt(params: {
       isPreview: preview,
     },
   });
+
+  if (assignmentId) {
+    await db.simulationAssignment.updateMany({
+      where: { id: assignmentId, status: "ASSIGNED" },
+      data: { status: "IN_PROGRESS" },
+    });
+  }
 
   return { attempt, snapshot, resumed: false };
 }
@@ -1374,29 +1413,61 @@ export async function getResult(attemptId: string) {
   };
 }
 
-/** True when this attempt may be read by a given user (or by staff). */
+/** True when this attempt may be read by a given user. Admin sees all;
+ * trainers/reviewers only their own; trainees only themselves. */
 export function canViewAttempt(
-  attempt: { createdBy: string | null; traineeId: string | null },
+  attempt: {
+    createdBy: string | null;
+    traineeId: string | null;
+    testLinkCreatedBy?: string | null;
+    assignmentAssignedBy?: string | null;
+  },
   user: { id: string; role: string },
   traineeId?: string | null,
 ) {
-  if (user.role !== "TRAINEE") return true;
-  if (attempt.createdBy === user.id) return true;
-  return Boolean(traineeId && attempt.traineeId === traineeId);
+  if (isAdmin(user)) return true;
+  if (user.role === "TRAINEE") {
+    if (attempt.createdBy === user.id) return true;
+    return Boolean(traineeId && attempt.traineeId === traineeId);
+  }
+  return ownsAttempt(attempt, user);
 }
 
-/** Loads an attempt and enforces that the caller may see it. */
+/** Loads an attempt and enforces owner-or-admin (read and write alike). */
 export async function authorizeAttempt(
   attemptId: string,
   user: { id: string; email: string; role: string },
 ) {
   const attempt = await db.simulationAttempt.findUnique({
     where: { id: attemptId },
-    include: { trainee: { select: { id: true, email: true } } },
+    include: {
+      trainee: { select: { id: true, email: true } },
+      testLink: { select: { createdBy: true } },
+    },
   });
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
-  if (user.role !== "TRAINEE") return attempt;
-  const allowed = attempt.createdBy === user.id || attempt.trainee?.email === user.email;
+  if (isAdmin(user)) return attempt;
+  if (user.role === "TRAINEE") {
+    const allowed = attempt.createdBy === user.id || attempt.trainee?.email === user.email;
+    if (!allowed) throw new ServiceError("You cannot access this attempt", "FORBIDDEN", 403);
+    return attempt;
+  }
+  let assignmentAssignedBy: string | null = null;
+  if (attempt.assignmentId) {
+    const assignment = await db.simulationAssignment.findUnique({
+      where: { id: attempt.assignmentId },
+      select: { assignedBy: true },
+    });
+    assignmentAssignedBy = assignment?.assignedBy ?? null;
+  }
+  const allowed = ownsAttempt(
+    {
+      createdBy: attempt.createdBy,
+      testLinkCreatedBy: attempt.testLink?.createdBy ?? null,
+      assignmentAssignedBy,
+    },
+    user,
+  );
   if (!allowed) throw new ServiceError("You cannot access this attempt", "FORBIDDEN", 403);
   return attempt;
 }
