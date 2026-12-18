@@ -2240,6 +2240,13 @@ export function Simulator3D({
   const [panelOpen, setPanelOpen] = useState(true);
   const [runId, setRunId] = useState(0);
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  const [joyBase, setJoyBase] = useState<{ x: number; y: number } | null>(null);
+  const joyTouchRef = useRef<{ id: number; startX: number; startY: number; at: number } | null>(null);
+  // Compact choice bar hides after a pick; reappears on re-entering range.
+  const [choiceBarHidden, setChoiceBarHidden] = useState(false);
+  // Spray-button pointer tracked separately so holding spray never
+  // blocks move/look touches, and sliding the spray thumb aims.
+  const sprayTouchRef = useRef<{ id: number; x: number; y: number } | null>(null);
   // Desktop FPS control: pointer lock hides the cursor and mouse
   // movement looks/aims. `isDesktop` = fine pointer (mouse) device.
   const [pointerLocked, setPointerLocked] = useState(false);
@@ -2936,12 +2943,14 @@ export function Simulator3D({
     };
     const onPointerMove = (e: PointerEvent) => {
       if (isLocked() || !dragging || dragging.id !== e.pointerId) return;
-      game.yaw -= (e.clientX - dragging.x) * 0.0036;
-      game.pitch = THREE.MathUtils.clamp(game.pitch - (e.clientY - dragging.y) * 0.0036, -1.15, 1.15);
+      const sens = game.squeezing ? 0.005 : 0.0036;
+      game.yaw -= (e.clientX - dragging.x) * sens;
+      game.pitch = THREE.MathUtils.clamp(game.pitch - (e.clientY - dragging.y) * sens, -1.15, 1.15);
       dragging.x = e.clientX;
       dragging.y = e.clientY;
     };
     const onPointerUp = (e: PointerEvent) => {
+      if (dragging && dragging.id !== e.pointerId) return;
       dragging = null;
       if (e.pointerType === "touch" && tapStart && game.started && !game.finished) {
         const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
@@ -3702,19 +3711,43 @@ export function Simulator3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId]);
 
-  const onJoystick = (e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const dx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    const dy = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-    const len = Math.hypot(dx, dy);
-    const scale = len > 1 ? 1 / len : 1;
-    gameRef.current.joy = { x: dx * scale, y: dy * scale };
-    setJoyKnob({ x: dx * scale * 35, y: dy * scale * 35 });
-  };
-  const endJoystick = () => {
-    gameRef.current.joy = { x: 0, y: 0 };
+  // Floating joystick: touch-drag anywhere on the left half spawns the
+  // stick under the thumb; drag direction/magnitude = walk direction/speed.
+  const joyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyTouchRef.current) return;
+    initAudio();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = e.currentTarget.parentElement?.getBoundingClientRect();
+    joyTouchRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, at: performance.now() };
+    setJoyBase({ x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0) });
     setJoyKnob({ x: 0, y: 0 });
   };
+  const joyMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const t0 = joyTouchRef.current;
+    if (!t0 || t0.id !== e.pointerId) return;
+    let dx = (e.clientX - t0.startX) / 55;
+    let dy = (e.clientY - t0.startY) / 55;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    if (len < 0.08) { dx = 0; dy = 0; }
+    gameRef.current.joy = { x: dx, y: dy };
+    setJoyKnob({ x: dx * 35, y: dy * 35 });
+  };
+  const joyUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const t0 = joyTouchRef.current;
+    if (!t0 || t0.id !== e.pointerId) return;
+    const moved = Math.hypot(e.clientX - t0.startX, e.clientY - t0.startY);
+    joyTouchRef.current = null;
+    gameRef.current.joy = { x: 0, y: 0 };
+    setJoyKnob({ x: 0, y: 0 });
+    setJoyBase(null);
+    // Short tap (not a drag) still acts on the object at the crosshair.
+    if (moved < 12 && performance.now() - t0.at < 350) directInteract();
+  };
+
+  useEffect(() => {
+    if (!hud.nearBracket) setChoiceBarHidden(false);
+  }, [hud.nearBracket]);
 
   // Prototype .act button look.
   const actionButton =
@@ -3959,60 +3992,53 @@ export function Simulator3D({
         </p>
       )}
 
-      {/* Joystick (touch devices only — desktop uses WASD + pointer lock).
-          Same bottom-start corner in every room (kitchen standard): raising
-          it for the panel room's taller action bar made mobile movement
-          feel wrong, so panel buttons move to the end side instead. */}
+      {/* Floating joystick (touch): drag anywhere on the left half —
+          stick spawns under the thumb, no fixed button. Right half
+          drag = look (canvas), buttons stay tappable on the right. */}
       {hud.started && !hud.finished && !isDesktop && (
         <div
-          className="absolute bottom-[14px] left-[14px] z-20 h-[124px] w-[124px] touch-none rounded-full border-[1.5px] border-white/45"
-          style={{ background: "radial-gradient(circle, rgba(255,255,255,.07) 0 55%, rgba(255,255,255,.14) 56% 100%)" }}
-          onPointerDown={(e) => {
-            initAudio();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            onJoystick(e);
-          }}
-          onPointerMove={(e) => {
-            if (e.buttons > 0) onJoystick(e);
-          }}
-          onPointerUp={endJoystick}
-          onPointerCancel={endJoystick}
-          aria-label={t("Move joystick", "عصا التحكم بالحركة")}
+          className="absolute top-0 z-[10] h-full w-1/2 touch-none"
+          style={{ left: 0, right: "auto" }}
+          onPointerDown={joyDown}
+          onPointerMove={joyMove}
+          onPointerUp={joyUp}
+          onPointerCancel={joyUp}
+          aria-label={t("Drag left side to move", "اسحب الجهة اليسرى للتحرك")}
         >
-          <div className="absolute left-1/2 top-[10%] h-[80%] w-px bg-white/[.22]" />
-          <div className="absolute left-[10%] top-1/2 h-px w-[80%] bg-white/[.22]" />
-          <span className="absolute inset-x-0 top-[7px] text-center text-[11px] font-bold text-white/85 [text-shadow:0_1px_4px_#000]">
-            {t("Move", "التحرك")}
-          </span>
-          <div
-            className="absolute left-1/2 top-1/2 h-[54px] w-[54px] rounded-full border-[1.5px] border-white/65 shadow-[0_6px_16px_rgba(0,0,0,.55)]"
-            style={{
-              background: "radial-gradient(circle at 35% 30%, #5a5f68, #22252b 70%)",
-              transform: `translate(calc(-50% + ${joyKnob.x}px), calc(-50% + ${joyKnob.y}px))`,
-            }}
-          />
+          {joyBase && (
+            <div
+              className="pointer-events-none absolute h-[124px] w-[124px] rounded-full border-[1.5px] border-white/45"
+              style={{ left: joyBase.x - 62, top: joyBase.y - 62, background: "radial-gradient(circle, rgba(255,255,255,.07) 0 55%, rgba(255,255,255,.14) 56% 100%)" }}
+            >
+              <div className="absolute left-1/2 top-1/2 h-[54px] w-[54px] rounded-full border-[1.5px] border-white/65 shadow-[0_6px_16px_rgba(0,0,0,.55)]"
+                style={{ background: "radial-gradient(circle at 35% 30%, #5a5f68, #22252b 70%)", transform: `translate(calc(-50% + ${joyKnob.x}px), calc(-50% + ${joyKnob.y}px))` }} />
+            </div>
+          )}
+          {!joyBase && (
+            <span className="pointer-events-none absolute bottom-[18px] left-[16px] rounded-full bg-black/45 px-3 py-1 text-[12px] font-bold text-white/85">
+              {t("Drag here to walk", "اسحب هنا للمشي")}
+            </span>
+          )}
         </div>
       )}
 
-      {/* Extinguisher choice prompt — appears near the choice point */}
-      {isPanelRoom && hud.started && !hud.finished && hud.nearBracket && (
-        <div className="pointer-events-none absolute bottom-[118px] left-1/2 z-[16] w-[min(560px,94vw)] -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-3 py-2.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)] max-[820px]:bottom-[148px]">
-          <div className="mb-2 text-[15px] font-black">
-            {t("Choose an extinguisher — press 8, 9 or 0, or tap:", "اختر الطفاية — اضغط 8 أو 9 أو 0، أو انقر:")}
+      {/* Extinguisher choice — compact top bar, never covers centre
+          view or the move/look zones; hides after a pick. */}
+      {isPanelRoom && hud.started && !hud.finished && hud.nearBracket && !choiceBarHidden && (
+        <div className="pointer-events-none absolute left-1/2 top-[54px] z-[16] w-[min(430px,94vw)] -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]">
+          <div className="mb-1 text-[13px] font-black leading-tight">
+            {t("Choose extinguisher:", "اختر الطفاية:")}
           </div>
-          <div className="flex justify-center gap-2" dir="ltr">
-            <button type="button" onClick={() => liftExtinguisher("CO2")} className="pointer-events-auto min-h-11 flex-1 border border-white/40 bg-[#111111] px-2 text-[14px] font-black text-white">
+          <div className="flex justify-center gap-1.5" dir="ltr">
+            <button type="button" onClick={() => { liftExtinguisher("CO2"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#111111] px-1 text-[14px] font-black text-white" style={{ borderTop: "5px solid #000000", boxShadow: "inset 0 1px 0 rgba(255,255,255,.65)" }}>
               8 · CO₂
             </button>
-            <button type="button" onClick={() => liftExtinguisher("DRY_POWDER_ABC")} className="pointer-events-auto min-h-11 flex-1 border border-white/40 bg-[#1d4ed8] px-2 text-[14px] font-black text-white">
+            <button type="button" onClick={() => { liftExtinguisher("DRY_POWDER_ABC"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#1d4ed8] px-1 text-[14px] font-black text-white" style={{ borderTop: "5px solid #2563eb" }}>
               9 · {t("ABC powder", "بودرة ABC")}
             </button>
-            <button type="button" onClick={() => liftExtinguisher("WATER")} className="pointer-events-auto min-h-11 flex-1 border border-white/40 bg-[#8f1210] px-2 text-[14px] font-black text-white">
+            <button type="button" onClick={() => { liftExtinguisher("WATER"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#8f1210] px-1 text-[14px] font-black text-white" style={{ borderTop: "5px solid #dc2626" }}>
               0 · {t("Water", "ماء")}
             </button>
-          </div>
-          <div className="mt-1.5 text-[12px] font-bold opacity-80">
-            {t("E takes the nearest one.", "حرف E يأخذ أقرب واحدة.")}
           </div>
         </div>
       )}
@@ -4021,7 +4047,7 @@ export function Simulator3D({
       {hud.started && !hud.finished && (
         <div
           className={cn(
-            "absolute bottom-[14px] z-[15] grid gap-2.5",
+            "absolute bottom-[14px] z-[15] grid touch-none gap-2.5",
             isPanelRoom
               ? isDesktop
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(4,152px)] gap-2.5 max-[820px]:grid-cols-[repeat(4,118px)]"
@@ -4030,6 +4056,7 @@ export function Simulator3D({
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(5,138px)] gap-3 max-[820px]:grid-cols-[repeat(3,150px)]"
                 : "right-[14px] grid-cols-[repeat(2,92px)]",
           )}
+          style={isDesktop ? undefined : { right: 14, left: "auto" }}
           dir="ltr"
         >
           {isPanelRoom && (
@@ -4098,11 +4125,32 @@ export function Simulator3D({
             className={cn(actionButton, "border-[#ff9a86] bg-[rgba(120,16,10,.85)]", hud.spraying && "scale-[.97] bg-[#d92c1a]")}
             onPointerDown={(e) => {
               e.preventDefault();
+              // Capture only this pointer: other fingers keep moving/
+              // looking independently, and sliding this thumb aims
+              // while spraying (no pointer-leave cutoff).
+              try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* best-effort */ }
+              sprayTouchRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
               squeezeStart();
             }}
-            onPointerUp={squeezeEnd}
-            onPointerLeave={squeezeEnd}
-            onPointerCancel={squeezeEnd}
+            onPointerMove={(e) => {
+              const st = sprayTouchRef.current;
+              if (!st || st.id !== e.pointerId || e.pointerType === "mouse") return;
+              const game = gameRef.current;
+              game.yaw -= (e.clientX - st.x) * 0.005;
+              game.pitch = Math.max(-1.15, Math.min(1.15, game.pitch - (e.clientY - st.y) * 0.005));
+              st.x = e.clientX;
+              st.y = e.clientY;
+            }}
+            onPointerUp={(e) => {
+              if (sprayTouchRef.current?.id !== e.pointerId) return;
+              sprayTouchRef.current = null;
+              squeezeEnd();
+            }}
+            onPointerCancel={(e) => {
+              if (sprayTouchRef.current?.id !== e.pointerId) return;
+              sprayTouchRef.current = null;
+              squeezeEnd();
+            }}
             onContextMenu={(e) => e.preventDefault()}
           >
             <span>{t("Squeeze & spray", "الضغط والرش")}<kbd className={kbdChip}>Space</kbd></span>
