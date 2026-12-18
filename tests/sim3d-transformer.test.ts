@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { scoreSim3dEvents, type Sim3dEvent } from "@/lib/simulations/sim3d-scoring";
+import {
+  scoreSim3dEvents,
+  SIM3D_PANEL_RUBRIC,
+  SIM3D_RUBRIC,
+  SIM3D_TRANSFORMER_RUBRIC,
+  type Sim3dEvent,
+} from "@/lib/simulations/sim3d-scoring";
 import { buildSim3dResult, validateSim3dSubmission } from "@/lib/simulations/sim3d-submit";
 import {
   getSim3dQuestions,
@@ -33,6 +39,18 @@ const co2Pass: Sim3dEvent[] = [
 ];
 
 describe("transformer yard scoring", () => {
+  it("rubric listing shows the mandatory control-notification row (-10, ar/en)", () => {
+    const row = SIM3D_TRANSFORMER_RUBRIC.find(
+      (r) => r.code === "CONTROL_NOT_NOTIFIED",
+    );
+    expect(row).toMatchObject({ points: -10, cap: -10 });
+    expect(row?.reasonAr).toContain("إبلاغ غرفة التحكم");
+    expect(row?.reasonEn).toContain("notify the control room");
+    // Kitchen and panel listings stay unchanged (no such step there).
+    expect(SIM3D_RUBRIC.some((r) => r.code === "CONTROL_NOT_NOTIFIED")).toBe(false);
+    expect(SIM3D_PANEL_RUBRIC.some((r) => r.code === "CONTROL_NOT_NOTIFIED")).toBe(false);
+  });
+
   it("room config is implemented with CO2/ABC correct and water critical", () => {
     const room = getSim3dRoom("ELECTRICAL_TRANSFORMER_FIRE");
     expect(room?.implemented).toBe(true);

@@ -304,10 +304,21 @@ const TRANSFORMER_RULE_OVERRIDES: Partial<
   },
 };
 
-/** Rubric rows for the transformer yard (shared rules, own wording). */
-export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = SIM3D_PANEL_RUBRIC.map(
-  (row) => ({ ...row, ...(TRANSFORMER_RULE_OVERRIDES[row.code] ?? {}) }),
-);
+/**
+ * Rubric rows for the transformer yard (shared rules, own wording).
+ * Derived from RULES rather than the panel rubric so the transformer-only
+ * CONTROL_NOT_NOTIFIED row (mandatory control-room notification, -10) is
+ * listed; the panel rubric filters that code out.
+ */
+export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = (
+  Object.keys(RULES) as DeductionCode[]
+)
+  .filter((code) => code !== "HEAT_NOT_ISOLATED")
+  .map((code) => ({
+    code,
+    ...RULES[code],
+    ...(TRANSFORMER_RULE_OVERRIDES[code] ?? {}),
+  }));
 
 /** Bilingual fail reasons for known critical-error detail codes. */
 const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
