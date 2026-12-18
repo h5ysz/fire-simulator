@@ -3,6 +3,7 @@ import { scoreSim3dEvents, type Sim3dEvent } from "@/lib/simulations/sim3d-scori
 import { buildSim3dResult, validateSim3dSubmission } from "@/lib/simulations/sim3d-submit";
 import {
   combineSim3dScores,
+  getSim3dQuestions,
   gradeSim3dQuestions,
   publicSim3dQuestions,
   SIM3D_PANEL_QUESTIONS,
@@ -273,16 +274,16 @@ describe("panel question bank", () => {
       expect(q.textAr.length).toBeGreaterThan(0);
       expect(q.options.length).toBeGreaterThanOrEqual(3);
     }
-    expect(publicSim3dQuestions("ELECTRICAL_PANEL_FIRE").map((q) => q.id)).toEqual(
+    expect(publicSim3dQuestions(getSim3dQuestions("ELECTRICAL_PANEL_FIRE")).map((q) => q.id)).toEqual(
       SIM3D_PANEL_QUESTIONS.map((q) => q.id),
     );
     expect(publicSim3dQuestions().map((q) => q.id)).toEqual(SIM3D_QUESTIONS.map((q) => q.id));
-    expect(JSON.stringify(publicSim3dQuestions("ELECTRICAL_PANEL_FIRE"))).not.toContain("correctId");
+    expect(JSON.stringify(publicSim3dQuestions(getSim3dQuestions("ELECTRICAL_PANEL_FIRE")))).not.toContain("correctId");
   });
 
   it("grades against the panel bank and combines with correct withdrawal", () => {
     const allRight = Object.fromEntries(SIM3D_PANEL_QUESTIONS.map((q) => [q.id, q.correctId]));
-    expect(gradeSim3dQuestions(allRight, "ELECTRICAL_PANEL_FIRE")).toMatchObject({
+    expect(gradeSim3dQuestions(allRight, getSim3dQuestions("ELECTRICAL_PANEL_FIRE"))).toMatchObject({
       correct: 5, scorePercent: 100,
     });
     expect(gradeSim3dQuestions(allRight)).toMatchObject({ correct: 0 }); // wrong bank

@@ -1,20 +1,21 @@
 // GCC LAB Fire Simulator — optional post-simulator questions
 // =====================================================================
 // When the administrator enables questions (SystemSetting defaults,
-// questionsEnabled, default OFF), the trainee answers 5 knowledge
-// questions AFTER the 3D simulator and before the final result.
+// questionsEnabled, default OFF), the trainee answers the editable
+// question bank (defaults.sim3dQuestions, 1-10 questions; the 5 below
+// are the factory default) AFTER the 3D simulator and before the
+// final result. The bank is frozen into the pending attempt at
+// simulator submit, so editing it mid-attempt cannot break grading.
 // Final score = 70% simulator + 30% questions; pass >= 70 and the
 // fire must be out; a simulator critical fail fails overall.
 // Pure/DB-free so weighting + grading are unit-tested directly.
 // The pending state lives in the attempt's existing answers JSON
 // (no schema change); correct answers never leave the server.
 //
-// Banks are keyed by scenarioCode: SIM3D_QUESTIONS is the kitchen bank
-// (unchanged, and the default for legacy no-arg callers); the panel
-// room has its own bank. NOTE for merging with the questions-editor
-// branch (PR #7, not in this branch): that editor stores an editable
-// bank in settings — when merging, key the stored bank by scenarioCode
-// the same way, or fall back to these code banks per scenario.
+// Banks are keyed by scenarioCode: the kitchen bank is admin-editable
+// (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel
+// room uses its code bank below until an editor exists for it. Either
+// way the bank is frozen into the pending attempt at submit time.
 
 export interface Sim3dQuestion {
   id: string;
@@ -146,10 +147,104 @@ export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   return scenarioCode === "ELECTRICAL_PANEL_FIRE" ? SIM3D_PANEL_QUESTIONS : SIM3D_QUESTIONS;
 }
 
+export const SIM3D_QUESTIONS_MIN = 1;
+export const SIM3D_QUESTIONS_MAX = 10;
+export const SIM3D_OPTIONS_MIN = 2;
+export const SIM3D_OPTIONS_MAX = 6;
+
+export interface Sim3dBankError { en: string; ar: string }
+export type Sim3dBankValidation =
+  | { ok: true; questions: Sim3dQuestion[] }
+  | { ok: false; errors: Sim3dBankError[] };
+
+const OPTION_IDS = ["a", "b", "c", "d", "e", "f"];
+const MAX_TEXT = 500;
+
+function cleanText(value: unknown): string {
+  return typeof value === "string" ? value.trim().slice(0, MAX_TEXT) : "";
+}
+
+/**
+ * Validates + normalises an admin-edited question bank. Used by the
+ * admin editor (client), the settings save endpoint (server — junk is
+ * rejected, never stored) and pending-attempt reads. Option ids are
+ * re-lettered by position; the correct answer may arrive as correctId
+ * or correctIndex. Question ids are kept when unique, else generated.
+ */
+export function validateSim3dQuestionBank(input: unknown): Sim3dBankValidation {
+  const errors: Sim3dBankError[] = [];
+  if (!Array.isArray(input) || input.length < SIM3D_QUESTIONS_MIN) {
+    return { ok: false, errors: [{ en: "Add at least one question.", ar: "أضف سؤالًا واحدًا على الأقل." }] };
+  }
+  if (input.length > SIM3D_QUESTIONS_MAX) {
+    return { ok: false, errors: [{ en: `At most ${SIM3D_QUESTIONS_MAX} questions are allowed.`, ar: `الحد الأقصى ${SIM3D_QUESTIONS_MAX} أسئلة.` }] };
+  }
+  const usedIds = new Set<string>();
+  const questions: Sim3dQuestion[] = [];
+  input.forEach((raw, qi) => {
+    const q = (raw ?? {}) as Record<string, unknown>;
+    const labelEn = `Question ${qi + 1}`;
+    const labelAr = `السؤال ${qi + 1}`;
+    const textEn = cleanText(q.textEn);
+    const textAr = cleanText(q.textAr);
+    if (!textAr) errors.push({ en: `${labelEn}: Arabic text is required.`, ar: `${labelAr}: النص العربي مطلوب.` });
+    if (!textEn) errors.push({ en: `${labelEn}: English text is required.`, ar: `${labelAr}: النص الإنجليزي مطلوب.` });
+    const rawOptions = Array.isArray(q.options) ? q.options : [];
+    if (rawOptions.length < SIM3D_OPTIONS_MIN) {
+      errors.push({ en: `${labelEn}: at least ${SIM3D_OPTIONS_MIN} options are required.`, ar: `${labelAr}: يلزم خياران على الأقل.` });
+    }
+    if (rawOptions.length > SIM3D_OPTIONS_MAX) {
+      errors.push({ en: `${labelEn}: at most ${SIM3D_OPTIONS_MAX} options are allowed.`, ar: `${labelAr}: الحد الأقصى ${SIM3D_OPTIONS_MAX} خيارات.` });
+    }
+    const options = rawOptions.slice(0, SIM3D_OPTIONS_MAX).map((rawOption, oi) => {
+      const option = (rawOption ?? {}) as Record<string, unknown>;
+      const en = cleanText(option.en);
+      const ar = cleanText(option.ar);
+      if (!ar) errors.push({ en: `${labelEn}, option ${oi + 1}: Arabic text is required.`, ar: `${labelAr}، الخيار ${oi + 1}: النص العربي مطلوب.` });
+      if (!en) errors.push({ en: `${labelEn}, option ${oi + 1}: English text is required.`, ar: `${labelAr}، الخيار ${oi + 1}: النص الإنجليزي مطلوب.` });
+      return { id: OPTION_IDS[oi], en, ar, sourceId: typeof option.id === "string" ? option.id : null };
+    });
+    // Correct answer: correctIndex wins, else match correctId against
+    // the options' incoming ids (before re-lettering).
+    let correctIndex = -1;
+    if (typeof q.correctIndex === "number" && Number.isInteger(q.correctIndex)) {
+      correctIndex = q.correctIndex;
+    } else if (typeof q.correctId === "string") {
+      correctIndex = options.findIndex((o) => o.sourceId === q.correctId || o.id === q.correctId);
+    }
+    if (correctIndex < 0 || correctIndex >= options.length) {
+      errors.push({ en: `${labelEn}: choose the correct answer.`, ar: `${labelAr}: اختر الإجابة الصحيحة.` });
+      correctIndex = 0;
+    }
+    let id = typeof q.id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(q.id) ? q.id : `q${qi + 1}`;
+    if (usedIds.has(id)) id = `q${qi + 1}-${usedIds.size + 1}`;
+    usedIds.add(id);
+    questions.push({
+      id,
+      textEn,
+      textAr,
+      options: options.map(({ id: optionId, en, ar }) => ({ id: optionId, en, ar })),
+      correctId: OPTION_IDS[correctIndex] ?? "a",
+    });
+  });
+  return errors.length ? { ok: false, errors } : { ok: true, questions };
+}
+
+/** Stored/edited bank if valid, otherwise the factory default bank. */
+export function resolveSim3dQuestionBank(input: unknown, scenarioCode?: string): Sim3dQuestion[] {
+  const fallback = () => cloneSim3dQuestions(getSim3dQuestions(scenarioCode));
+  if (input === undefined || input === null) return fallback();
+  const result = validateSim3dQuestionBank(input);
+  return result.ok ? result.questions : fallback();
+}
+
+export function cloneSim3dQuestions(bank: Sim3dQuestion[]): Sim3dQuestion[] {
+  return bank.map((q) => ({ ...q, options: q.options.map((o) => ({ ...o })) }));
+}
+
 /** Questions as sent to the trainee — no correct answers. */
-export function publicSim3dQuestions(scenarioCode?: string) {
-  return getSim3dQuestions(scenarioCode).map((q) => ({
-    id: q.id,
+export function publicSim3dQuestions(bank: Sim3dQuestion[] = SIM3D_QUESTIONS) {
+  return bank.map((q) => ({    id: q.id,
     textEn: q.textEn,
     textAr: q.textAr,
     options: q.options,
@@ -164,8 +259,10 @@ export interface Sim3dQuestionsGrade {
 }
 
 /** Grades submitted answers ({questionId: optionId}); unknown ids ignored. */
-export function gradeSim3dQuestions(input: unknown, scenarioCode?: string): Sim3dQuestionsGrade {
-  const bank = getSim3dQuestions(scenarioCode);
+export function gradeSim3dQuestions(
+  input: unknown,
+  bank: Sim3dQuestion[] = SIM3D_QUESTIONS,
+): Sim3dQuestionsGrade {
   const answers =
     input && typeof input === "object" && !Array.isArray(input)
       ? (input as Record<string, unknown>)
@@ -179,7 +276,7 @@ export function gradeSim3dQuestions(input: unknown, scenarioCode?: string): Sim3
   return {
     correct,
     total: bank.length,
-    scorePercent: Math.round((correct / bank.length) * 100),
+    scorePercent: bank.length ? Math.round((correct / bank.length) * 100) : 0,
     detail,
   };
 }
@@ -214,6 +311,9 @@ export interface Sim3dPendingQuestions {
     submittedAt: string;
     /** Server-computed simulator mapping, frozen at simulator submit. */
     mapping: unknown;
+    /** Question bank frozen at simulator submit (incl. correct ids,
+     *  server-side only) so mid-attempt edits cannot break grading. */
+    questions: Sim3dQuestion[];
   };
 }
 
@@ -222,6 +322,7 @@ export function buildPendingQuestionsAnswers(
   scenarioCode: string,
   mapping: unknown,
   now: Date,
+  bank: Sim3dQuestion[] = SIM3D_QUESTIONS,
 ): string {
   const parsed = JSON.parse(existingAnswersJson) as Record<string, unknown>;
   return JSON.stringify({
@@ -230,6 +331,7 @@ export function buildPendingQuestionsAnswers(
       scenarioCode,
       submittedAt: now.toISOString(),
       mapping,
+      questions: cloneSim3dQuestions(bank),
     },
   });
 }
@@ -242,7 +344,8 @@ export function readPendingQuestions(
     const parsed = JSON.parse(answers) as Partial<Sim3dPendingQuestions>;
     const pending = parsed?.sim3dPendingQuestions;
     if (pending && typeof pending.scenarioCode === "string" && pending.mapping) {
-      return pending;
+      // Legacy pending rows have no frozen bank: factory default.
+      return { ...pending, questions: resolveSim3dQuestionBank(pending.questions, pending.scenarioCode) };
     }
   } catch {
     // Not JSON / legacy answers: no pending questions.
