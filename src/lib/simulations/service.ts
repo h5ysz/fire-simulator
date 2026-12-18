@@ -23,6 +23,15 @@ import {
   Sim3dValidationError,
 } from "./sim3d-submit";
 import { getSim3dRoom } from "@/components/sim3d/room-config";
+import { loadSimulatorDefaults } from "./settings";
+import { gradeForPercent } from "./grading";
+import {
+  buildPendingQuestionsAnswers,
+  combineSim3dScores,
+  gradeSim3dQuestions,
+  publicSim3dQuestions,
+  readPendingQuestions,
+} from "./sim3d-questions";
 
 export class ServiceError extends Error {
   status: number;
@@ -970,6 +979,13 @@ export async function claimSim3dStart(attemptId: string) {
       now: new Date(),
     });
 
+  // Simulator submitted, questions pending (toggle was on): refresh
+  // returns to the questions screen, never to a fresh scene.
+  const pending = readPendingQuestions(attempt.answers);
+  if (pending && attempt.status === "IN_PROGRESS" && !attempt.isPreview) {
+    return { claimed: false, questionsPending: true, questions: publicSim3dQuestions() };
+  }
+
   const decision = decide(attempt);
   if (decision.action === "reject") {
     throw new ServiceError(decision.message, decision.code, decision.status);
@@ -1066,6 +1082,40 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     startClaimedAt: readSim3dStartClaim(attempt.answers)?.claimedAt ?? null,
   });
 
+  // Optional post-simulator questions (admin toggle, default off).
+  // When on, freeze the server-computed simulator mapping in the
+  // answers JSON and keep the attempt IN_PROGRESS; the questions
+  // submit finalizes with 70% simulator + 30% questions. The exact
+  // answers value is the optimistic lock: a concurrent/duplicate
+  // simulator submit updates zero rows.
+  const defaults = await loadSimulatorDefaults();
+  if (defaults.questionsEnabled) {
+    const pendingAnswers = buildPendingQuestionsAnswers(
+      mapping.attempt.answers,
+      snapshot.scenario.code,
+      mapping,
+      new Date(),
+    );
+    const stored = await db.simulationAttempt.updateMany({
+      where: { id: attempt.id, status: "IN_PROGRESS", answers: attempt.answers },
+      data: { answers: pendingAnswers },
+    });
+    if (stored.count === 0) {
+      const fresh = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+      if (fresh && readPendingQuestions(fresh.answers)) {
+        return { questionsRequired: true, questions: publicSim3dQuestions(), alreadyFinished: false };
+      }
+      const existing = await db.simulationResult.findUnique({ where: { attemptId } });
+      return { resultId: existing?.id ?? null, alreadyFinished: true };
+    }
+    return {
+      questionsRequired: true,
+      questions: publicSim3dQuestions(),
+      alreadyFinished: false,
+      score: mapping.outcome.score,
+    };
+  }
+
   try {
     const result = await db.$transaction(async (tx) => {
       const claimed = await tx.simulationAttempt.updateMany({
@@ -1107,6 +1157,129 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     };
   } catch (error) {
     // Unique attemptId on SimulationResult: a concurrent submit won.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const existing = await db.simulationResult.findUnique({ where: { attemptId } });
+      return { resultId: existing?.id ?? null, alreadyFinished: true };
+    }
+    throw error;
+  }
+}
+
+/**
+ * Submits the optional post-simulator questions exactly once and
+ * finalizes the attempt: final = 70% simulator + 30% questions,
+ * pass >= 70 with the fire out; a simulator critical fail fails
+ * overall. Atomic: the update matches the exact pending answers
+ * value, so a double-submit/refresh/second tab can never change
+ * submitted answers — it returns the stored result.
+ */
+export async function submitSim3dQuestions(attemptId: string, body: unknown) {
+  const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
+  if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  if (attempt.status === "SUBMITTED" || attempt.status === "GRADED") {
+    const existing = await db.simulationResult.findUnique({ where: { attemptId } });
+    return { resultId: existing?.id ?? null, alreadyFinished: true };
+  }
+  if (attempt.isPreview) {
+    throw new ServiceError("Preview attempts are not recorded", "PREVIEW_NOT_RECORDED", 409);
+  }
+  const pending = readPendingQuestions(attempt.answers);
+  if (!pending) {
+    throw new ServiceError("No questions are pending for this attempt", "NO_QUESTIONS_PENDING", 409);
+  }
+  const mapping = pending.mapping as ReturnType<typeof buildSim3dResult>;
+  const answersInput =
+    body && typeof body === "object" && "answers" in (body as Record<string, unknown>)
+      ? (body as Record<string, unknown>).answers
+      : body;
+  const grade = gradeSim3dQuestions(answersInput);
+  const combined = combineSim3dScores({
+    simulatorScore: mapping.outcome.score,
+    questionsScorePercent: grade.scorePercent,
+    fireOut: mapping.outcome.fireOut,
+    criticalFail: mapping.outcome.criticalFail,
+  });
+
+  const strengths = safeJsonArray<{ en: string; ar: string }>(mapping.result.strengths, []);
+  strengths.push({
+    en: `Simulator ${mapping.outcome.score}/100 (70%) • Questions ${grade.correct}/${grade.total} = ${grade.scorePercent}/100 (30%)`,
+    ar: `المحاكي ${mapping.outcome.score}/100 (70%) • الأسئلة ${grade.correct}/${grade.total} = ${grade.scorePercent}/100 (30%)`,
+  });
+  const competencies = safeJsonArray<{ type: string; en: string; ar: string; correct: number; total: number }>(
+    mapping.result.competencies,
+    [],
+  );
+  competencies.push({
+    type: "KNOWLEDGE",
+    en: "Knowledge questions",
+    ar: "الأسئلة المعرفية",
+    correct: grade.correct,
+    total: grade.total,
+  });
+  const finalAnswers = JSON.stringify({
+    ...(JSON.parse(mapping.attempt.answers) as Record<string, unknown>),
+    sim3dQuestions: {
+      correct: grade.correct,
+      total: grade.total,
+      scorePercent: grade.scorePercent,
+      detail: grade.detail,
+      simulatorScore: mapping.outcome.score,
+      finalScore: combined.finalScore,
+      weighting: "70% simulator + 30% questions",
+    },
+  });
+
+  try {
+    const result = await db.$transaction(async (tx) => {
+      const claimed = await tx.simulationAttempt.updateMany({
+        where: { id: attempt.id, status: "IN_PROGRESS", answers: attempt.answers },
+        data: {
+          status: "SUBMITTED",
+          score: combined.finalScore,
+          maxScore: 100,
+          scorePercent: combined.finalScore,
+          passed: combined.passed,
+          criticalFail: mapping.attempt.criticalFail,
+          timedOut: mapping.attempt.timedOut,
+          durationSec: mapping.attempt.durationSec,
+          answers: finalAnswers,
+          submittedAt: new Date(),
+          currentStageKey: null,
+        },
+      });
+      if (claimed.count === 0) return null;
+      const created = await tx.simulationResult.create({
+        data: {
+          attemptId: attempt.id,
+          scorePercent: combined.finalScore,
+          passed: combined.passed,
+          grade: combined.passed ? gradeForPercent(combined.finalScore, 70) : "FAIL",
+          criticalFail: mapping.result.criticalFail,
+          criticalErrors: mapping.result.criticalErrors,
+          competencies: JSON.stringify(competencies),
+          strengths: JSON.stringify(strengths),
+          weaknesses: mapping.result.weaknesses,
+        },
+      });
+      await tx.simulationTestLink.updateMany({
+        where: { attemptId: attempt.id },
+        data: { status: "COMPLETED" },
+      });
+      return created;
+    });
+    if (!result) {
+      const existing = await db.simulationResult.findUnique({ where: { attemptId } });
+      return { resultId: existing?.id ?? null, alreadyFinished: true };
+    }
+    return {
+      resultId: result.id,
+      alreadyFinished: false,
+      score: combined.finalScore,
+      simulatorScore: mapping.outcome.score,
+      questionsScore: grade.scorePercent,
+      passed: combined.passed,
+    };
+  } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const existing = await db.simulationResult.findUnique({ where: { attemptId } });
       return { resultId: existing?.id ?? null, alreadyFinished: true };
