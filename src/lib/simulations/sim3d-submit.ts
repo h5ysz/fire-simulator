@@ -255,7 +255,8 @@ export function buildSim3dResult(
     startClaimedAt?: string | null;
   },
 ): Sim3dResultMapping {
-  const isPanel = options.scenarioCode === "ELECTRICAL_PANEL_FIRE";
+  const isTransformer = options.scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE";
+  const isPanel = options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer;
   const scored = scoreSim3dEvents(submission.events, {
     passScore: SIM3D_PASS_SCORE,
     scenarioSeconds: options.scenarioSeconds,
@@ -291,10 +292,17 @@ export function buildSim3dResult(
     });
   }
   if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
-    weaknesses.push({
-      en: "ABC powder works but its residue damages panel electronics — CO₂ is preferred",
-      ar: "بودرة ABC فعالة لكن رواسبها تتلف إلكترونيات اللوحة — CO₂ هو الأفضل",
-    });
+    weaknesses.push(
+      isTransformer
+        ? {
+            en: "ABC powder works on the oil pool but leaves heavy residue — CO₂ is preferred",
+            ar: "بودرة ABC فعالة على بركة الزيت لكنها تترك رواسب كثيفة — CO₂ هو الأفضل",
+          }
+        : {
+            en: "ABC powder works but its residue damages panel electronics — CO₂ is preferred",
+            ar: "بودرة ABC فعالة لكن رواسبها تتلف إلكترونيات اللوحة — CO₂ هو الأفضل",
+          },
+    );
   }
 
   const strengths: Array<{ en: string; ar: string }> = [];
@@ -311,10 +319,17 @@ export function buildSim3dResult(
     strengths.push({ en: "Raised the fire alarm", ar: "أطلق إنذار الحريق" });
   }
   if (isPanel && outcome.powerIsolated) {
-    strengths.push({
-      en: "Isolated power at the main breaker",
-      ar: "عزل التيار من القاطع الرئيسي",
-    });
+    strengths.push(
+      isTransformer
+        ? {
+            en: "Isolated the transformer before approaching",
+            ar: "عزل المحول قبل الاقتراب منه",
+          }
+        : {
+            en: "Isolated power at the main breaker",
+            ar: "عزل التيار من القاطع الرئيسي",
+          },
+    );
   }
   if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
     strengths.push({
@@ -355,7 +370,7 @@ export function buildSim3dResult(
           type: "EXTINGUISHER_CHOICE",
           en: "Choosing the correct extinguisher",
           ar: "اختيار الطفاية الصحيحة",
-          deductionCodes: ["WRONG_EXTINGUISHER_WATER", "SWAP_AFTER_PIN"],
+          deductionCodes: ["WRONG_EXTINGUISHER_WATER", "SWAP_AFTER_PIN", "SPRAY_BEFORE_ISOLATION"],
         },
         ...(outcome.withdrawn
           ? [
@@ -384,7 +399,9 @@ export function buildSim3dResult(
     criticalErrors.push(
       isPanel &&
         submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
-        ? "WATER_ON_LIVE_PANEL"
+        ? isTransformer
+          ? "WATER_ON_LIVE_TRANSFORMER"
+          : "WATER_ON_LIVE_PANEL"
         : "CRITICAL_ERROR",
     );
   }

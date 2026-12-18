@@ -6,7 +6,7 @@
 // and the PASS test loop from this config. Each room adds its own
 // environment builder keyed by `environment`, plus the scenario rules
 // below (pre-steps, correct/wrong extinguisher, critical errors,
-// safe-withdrawal decision). Kitchen + electrical panel are implemented; the rest are
+// safe-withdrawal decision). Kitchen + electrical panel + transformer yard are implemented; the rest are
 // approved design specs ready to build against.
 //
 // Trainer notes that apply to every room:
@@ -125,7 +125,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     scenarioCode: "ELECTRICAL_TRANSFORMER_FIRE",
     roomCode: "TRANSFORMER_YARD",
     title: { ar: "ساحة المحولات الكهربائية", en: "Electrical transformer yard" },
-    implemented: false,
+    implemented: true,
     environment: "transformer-yard",
     learningObjective: {
       ar: "التعرف على أن حريق المحول لا يُقترب منه قبل العزل الكهربائي من جهة مختصة، والتعامل فقط مع حريق صغير بعد التأكد من فصل التيار ومن مسافة آمنة.",
