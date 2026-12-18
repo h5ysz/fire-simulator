@@ -3959,10 +3959,13 @@ export function Simulator3D({
         </p>
       )}
 
-      {/* Joystick (touch devices only — desktop uses WASD + pointer lock) */}
+      {/* Joystick (touch devices only — desktop uses WASD + pointer lock).
+          Same bottom-start corner in every room (kitchen standard): raising
+          it for the panel room's taller action bar made mobile movement
+          feel wrong, so panel buttons move to the end side instead. */}
       {hud.started && !hud.finished && !isDesktop && (
         <div
-          className={cn("absolute start-[14px] z-20 h-[124px] w-[124px] touch-none rounded-full border-[1.5px] border-white/45", isPanelRoom ? "bottom-[158px]" : "bottom-[14px]")}
+          className="absolute bottom-[14px] left-[14px] z-20 h-[124px] w-[124px] touch-none rounded-full border-[1.5px] border-white/45"
           style={{ background: "radial-gradient(circle, rgba(255,255,255,.07) 0 55%, rgba(255,255,255,.14) 56% 100%)" }}
           onPointerDown={(e) => {
             initAudio();
@@ -3993,18 +3996,18 @@ export function Simulator3D({
 
       {/* Extinguisher choice prompt — appears near the choice point */}
       {isPanelRoom && hud.started && !hud.finished && hud.nearBracket && (
-        <div className="absolute bottom-[118px] left-1/2 z-[16] w-[min(560px,94vw)] -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-3 py-2.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)] max-[820px]:bottom-[132px]">
+        <div className="pointer-events-none absolute bottom-[118px] left-1/2 z-[16] w-[min(560px,94vw)] -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-3 py-2.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)] max-[820px]:bottom-[148px]">
           <div className="mb-2 text-[15px] font-black">
             {t("Choose an extinguisher — press 8, 9 or 0, or tap:", "اختر الطفاية — اضغط 8 أو 9 أو 0، أو انقر:")}
           </div>
           <div className="flex justify-center gap-2" dir="ltr">
-            <button type="button" onClick={() => liftExtinguisher("CO2")} className="min-h-11 flex-1 border border-white/40 bg-[#111111] px-2 text-[14px] font-black text-white">
+            <button type="button" onClick={() => liftExtinguisher("CO2")} className="pointer-events-auto min-h-11 flex-1 border border-white/40 bg-[#111111] px-2 text-[14px] font-black text-white">
               8 · CO₂
             </button>
-            <button type="button" onClick={() => liftExtinguisher("DRY_POWDER_ABC")} className="min-h-11 flex-1 border border-white/40 bg-[#1d4ed8] px-2 text-[14px] font-black text-white">
+            <button type="button" onClick={() => liftExtinguisher("DRY_POWDER_ABC")} className="pointer-events-auto min-h-11 flex-1 border border-white/40 bg-[#1d4ed8] px-2 text-[14px] font-black text-white">
               9 · {t("ABC powder", "بودرة ABC")}
             </button>
-            <button type="button" onClick={() => liftExtinguisher("WATER")} className="min-h-11 flex-1 border border-white/40 bg-[#8f1210] px-2 text-[14px] font-black text-white">
+            <button type="button" onClick={() => liftExtinguisher("WATER")} className="pointer-events-auto min-h-11 flex-1 border border-white/40 bg-[#8f1210] px-2 text-[14px] font-black text-white">
               0 · {t("Water", "ماء")}
             </button>
           </div>
@@ -4022,10 +4025,10 @@ export function Simulator3D({
             isPanelRoom
               ? isDesktop
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(4,152px)] gap-2.5 max-[820px]:grid-cols-[repeat(4,118px)]"
-                : "inset-x-[8px] grid-cols-4 gap-1.5 [&>button]:min-h-14 [&>button]:px-1 [&>button]:text-[12px]"
+                : "right-[14px] grid-cols-[repeat(2,92px)] gap-1.5 [&>button]:min-h-14 [&>button]:px-1 [&>button]:text-[12px]"
               : isDesktop
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(5,138px)] gap-3 max-[820px]:grid-cols-[repeat(3,150px)]"
-                : "end-[14px] grid-cols-[repeat(2,92px)]",
+                : "right-[14px] grid-cols-[repeat(2,92px)]",
           )}
           dir="ltr"
         >
