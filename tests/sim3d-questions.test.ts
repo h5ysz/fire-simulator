@@ -5,7 +5,10 @@ import {
   gradeSim3dQuestions,
   publicSim3dQuestions,
   readPendingQuestions,
+  resolveSim3dQuestionBank,
   SIM3D_QUESTIONS,
+  validateSim3dQuestionBank,
+  type Sim3dQuestion,
 } from "@/lib/simulations/sim3d-questions";
 import {
   DEFAULT_SIMULATOR_SETTINGS,
@@ -72,5 +75,118 @@ describe("pending state in answers JSON", () => {
     expect(readPendingQuestions(null)).toBeNull();
     expect(readPendingQuestions("[]")).toBeNull();
     expect(readPendingQuestions(JSON.stringify({ sim3dStart: {} }))).toBeNull();
+  });
+});
+
+const customBank: Sim3dQuestion[] = [
+  {
+    id: "custom-1",
+    textEn: "Custom question one?",
+    textAr: "سؤال مخصص أول؟",
+    options: [
+      { id: "a", en: "Wrong", ar: "خطأ" },
+      { id: "b", en: "Right", ar: "صح" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "custom-2",
+    textEn: "Custom question two?",
+    textAr: "سؤال مخصص ثانٍ؟",
+    options: [
+      { id: "a", en: "Right", ar: "صح" },
+      { id: "b", en: "Wrong", ar: "خطأ" },
+      { id: "c", en: "Also wrong", ar: "خطأ أيضًا" },
+    ],
+    correctId: "a",
+  },
+];
+
+describe("editable question bank", () => {
+  it("defaults to the factory bank when unset or stored junk", () => {
+    expect(normalizeSimulatorDefaults({}).sim3dQuestions).toHaveLength(5);
+    expect(normalizeSimulatorDefaults({ sim3dQuestions: "junk" }).sim3dQuestions).toHaveLength(5);
+    expect(resolveSim3dQuestionBank(undefined)).toEqual(SIM3D_QUESTIONS);
+    expect(resolveSim3dQuestionBank([])).toEqual(SIM3D_QUESTIONS);
+    // Defaults are clones: mutating one cannot corrupt the factory bank.
+    const defaults = normalizeSimulatorDefaults({});
+    defaults.sim3dQuestions[0].textAr = "changed";
+    expect(SIM3D_QUESTIONS[0].textAr).not.toBe("changed");
+  });
+
+  it("accepts and normalises a valid edited bank (correctIndex or correctId)", () => {
+    const byIndex = validateSim3dQuestionBank([
+      { ...customBank[0], correctId: undefined, correctIndex: 1 },
+    ]);
+    expect(byIndex.ok).toBe(true);
+    if (byIndex.ok) expect(byIndex.questions[0].correctId).toBe("b");
+    const stored = normalizeSimulatorDefaults({ sim3dQuestions: customBank });
+    expect(stored.sim3dQuestions.map((q) => q.id)).toEqual(["custom-1", "custom-2"]);
+  });
+
+  it("rejects malformed banks with bilingual errors", () => {
+    const cases: unknown[] = [
+      [],
+      Array.from({ length: 11 }, (_, i) => ({ ...customBank[0], id: `q${i}` })),
+      [{ ...customBank[0], textAr: "  " }],
+      [{ ...customBank[0], textEn: "" }],
+      [{ ...customBank[0], options: [customBank[0].options[0]] }],
+      [{ ...customBank[0], options: [{ id: "a", en: "x", ar: "" }, customBank[0].options[1]] }],
+      [{ ...customBank[0], correctId: "zzz" }],
+      [{ ...customBank[0], correctId: undefined, correctIndex: 9 }],
+      "not-a-bank",
+      null,
+    ];
+    for (const bank of cases) {
+      const result = validateSim3dQuestionBank(bank);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.errors[0].en.length).toBeGreaterThan(0);
+        expect(result.errors[0].ar.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("grades against the edited bank and never leaks its answers", () => {
+    expect(publicSim3dQuestions(customBank)).toHaveLength(2);
+    expect(JSON.stringify(publicSim3dQuestions(customBank))).not.toContain("correctId");
+    expect(gradeSim3dQuestions({ "custom-1": "b", "custom-2": "a" }, customBank))
+      .toMatchObject({ correct: 2, total: 2, scorePercent: 100 });
+    expect(gradeSim3dQuestions({ "custom-1": "b", "custom-2": "b" }, customBank))
+      .toMatchObject({ correct: 1, total: 2, scorePercent: 50 });
+    // Factory answers do not count against a custom bank.
+    expect(gradeSim3dQuestions({ "water-on-oil": "b" }, customBank).correct).toBe(0);
+  });
+
+  it("30% weight splits across however many questions exist", () => {
+    const oneOfTwo = gradeSim3dQuestions({ "custom-1": "b" }, customBank);
+    expect(oneOfTwo.scorePercent).toBe(50);
+    expect(combineSim3dScores({
+      simulatorScore: 100, questionsScorePercent: oneOfTwo.scorePercent,
+      fireOut: true, criticalFail: false,
+    })).toEqual({ finalScore: 85, passed: true });
+    const ten = Array.from({ length: 10 }, (_, i) => ({ ...customBank[0], id: `t${i}` }));
+    const seven = Object.fromEntries(ten.slice(0, 7).map((q) => [q.id, "b"]));
+    expect(gradeSim3dQuestions(seven, ten).scorePercent).toBe(70);
+  });
+
+  it("freezes the bank into the pending attempt; legacy rows use defaults", () => {
+    const answers = buildPendingQuestionsAnswers(
+      JSON.stringify({ sim3d: { events: [] } }),
+      "KITCHEN_OIL_FIRE",
+      { outcome: { score: 90 } },
+      new Date("2026-12-18T00:00:00Z"),
+      customBank,
+    );
+    const pending = readPendingQuestions(answers);
+    expect(pending?.questions.map((q) => q.id)).toEqual(["custom-1", "custom-2"]);
+    // Editing the bank afterwards cannot change the frozen copy.
+    customBank[0].correctId = "a";
+    expect(readPendingQuestions(answers)?.questions[0].correctId).toBe("b");
+    customBank[0].correctId = "b";
+    const legacy = JSON.stringify({
+      sim3dPendingQuestions: { scenarioCode: "KITCHEN_OIL_FIRE", submittedAt: "x", mapping: {} },
+    });
+    expect(readPendingQuestions(legacy)?.questions).toHaveLength(5);
   });
 });

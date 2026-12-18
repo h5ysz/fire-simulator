@@ -11,6 +11,7 @@ import {
   KeyRound,
   Pencil,
   Plus,
+  RotateCcw,
   Save,
   Search,
   Settings2,
@@ -34,6 +35,16 @@ import { Modal } from "@/components/bits";
 import { api, ApiError } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { SimulatorDefaults } from "@/lib/simulations/settings";
+import {
+  cloneSim3dQuestions,
+  SIM3D_OPTIONS_MAX,
+  SIM3D_OPTIONS_MIN,
+  SIM3D_QUESTIONS,
+  SIM3D_QUESTIONS_MAX,
+  SIM3D_QUESTIONS_MIN,
+  validateSim3dQuestionBank,
+  type Sim3dQuestion,
+} from "@/lib/simulations/sim3d-questions";
 import { cn } from "@/lib/utils";
 
 interface AdminUser {
@@ -422,10 +433,15 @@ export function AdminClient({
   }
 
   async function saveDefaults() {
+    const bank = validateSim3dQuestionBank(defaults.sim3dQuestions);
+    if (!bank.ok) {
+      setDialogError(bank.errors.map((e) => t(e.en, e.ar)).join(" "));
+      return;
+    }
     setDialogBusy(true);
     setDialogError(null);
     try {
-      const response = await api.put<{ defaults: SimulatorDefaults }>("/api/admin/settings", defaults);
+      const response = await api.put<{ defaults: SimulatorDefaults }>("/api/admin/settings", { ...defaults, sim3dQuestions: bank.questions });
       setDefaults(response.defaults);
       flash(t("Defaults saved. New scenarios will use them.", "حُفظت الافتراضيات. ستُستخدم في السيناريوهات الجديدة."));
       await load();
@@ -434,6 +450,58 @@ export function AdminClient({
     } finally {
       setDialogBusy(false);
     }
+  }
+
+
+  // ── Post-simulator question bank editor ───────────────────────────────
+  function setQuestions(next: Sim3dQuestion[]) {
+    setDefaults((current) => ({ ...current, sim3dQuestions: next }));
+  }
+  function patchQuestion(index: number, patch: Partial<Sim3dQuestion>) {
+    setQuestions(defaults.sim3dQuestions.map((q, i) => (i === index ? { ...q, ...patch } : q)));
+  }
+  function patchOption(qIndex: number, oIndex: number, patch: Partial<Sim3dQuestion["options"][number]>) {
+    const question = defaults.sim3dQuestions[qIndex];
+    patchQuestion(qIndex, {
+      options: question.options.map((o, i) => (i === oIndex ? { ...o, ...patch } : o)),
+    });
+  }
+  function addQuestion() {
+    if (defaults.sim3dQuestions.length >= SIM3D_QUESTIONS_MAX) return;
+    setQuestions([
+      ...defaults.sim3dQuestions,
+      {
+        id: `q-${Date.now().toString(36)}`,
+        textAr: "",
+        textEn: "",
+        options: [
+          { id: "a", ar: "", en: "" },
+          { id: "b", ar: "", en: "" },
+          { id: "c", ar: "", en: "" },
+        ],
+        correctId: "a",
+      },
+    ]);
+  }
+  function removeQuestion(index: number) {
+    if (defaults.sim3dQuestions.length <= SIM3D_QUESTIONS_MIN) return;
+    setQuestions(defaults.sim3dQuestions.filter((_, i) => i !== index));
+  }
+  function addOption(qIndex: number) {
+    const question = defaults.sim3dQuestions[qIndex];
+    if (question.options.length >= SIM3D_OPTIONS_MAX) return;
+    const used = new Set(question.options.map((o) => o.id));
+    const id = ["a", "b", "c", "d", "e", "f"].find((letter) => !used.has(letter)) ?? "f";
+    patchQuestion(qIndex, { options: [...question.options, { id, ar: "", en: "" }] });
+  }
+  function removeOption(qIndex: number, oIndex: number) {
+    const question = defaults.sim3dQuestions[qIndex];
+    if (question.options.length <= SIM3D_OPTIONS_MIN) return;
+    const options = question.options.filter((_, i) => i !== oIndex);
+    patchQuestion(qIndex, {
+      options,
+      correctId: options.some((o) => o.id === question.correctId) ? question.correctId : options[0].id,
+    });
   }
 
   const tabs: Array<{ key: Tab; en: string; ar: string; icon: React.ElementType }> = [
@@ -815,6 +883,132 @@ export function AdminClient({
                     "إظهار أسئلة معرفية بعد المحاكي ثلاثي الأبعاد (النتيجة = 70% محاكي + 30% أسئلة). الإيقاف = درجة المحاكي فقط.",
                   )}
                 </label>
+
+
+                <div className="space-y-3 rounded-xl border border-line-soft p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-white">
+                        {t("Post-simulator questions", "أسئلة ما بعد المحاكي")}
+                        {` (${defaults.sim3dQuestions.length}/${SIM3D_QUESTIONS_MAX})`}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-5 subtle">
+                        {t(
+                          "Edit the questions trainees answer after the simulator. Mark the correct answer with the circle. Saved with Save defaults below; attempts already answering keep the questions they started with.",
+                          "عدّل الأسئلة التي يجيب عنها المتدرب بعد المحاكي، وحدّد الإجابة الصحيحة بالدائرة. تُحفظ مع «حفظ الافتراضيات» بالأسفل، والمحاولات الجارية تحتفظ بأسئلتها كما بدأت.",
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setQuestions(cloneSim3dQuestions(SIM3D_QUESTIONS))}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {t("Reset to default questions", "استعادة الأسئلة الافتراضية")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={addQuestion}
+                        disabled={defaults.sim3dQuestions.length >= SIM3D_QUESTIONS_MAX}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {t("Add question", "إضافة سؤال")}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {defaults.sim3dQuestions.map((question, qIndex) => (
+                    <div key={question.id} className="space-y-2 rounded-lg border border-line-soft/70 bg-black/20 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-200">
+                          {t(`Question ${qIndex + 1}`, `السؤال ${qIndex + 1}`)}
+                        </p>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeQuestion(qIndex)}
+                          disabled={defaults.sim3dQuestions.length <= SIM3D_QUESTIONS_MIN}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          {t("Delete question", "حذف السؤال")}
+                        </Button>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <Label>{t("Question (Arabic)", "السؤال (عربي)")}</Label>
+                          <Textarea
+                            dir="rtl"
+                            className="min-h-14"
+                            value={question.textAr}
+                            onChange={(event) => patchQuestion(qIndex, { textAr: event.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <Label>{t("Question (English)", "السؤال (إنجليزي)")}</Label>
+                          <Textarea
+                            dir="ltr"
+                            className="min-h-14"
+                            value={question.textEn}
+                            onChange={(event) => patchQuestion(qIndex, { textEn: event.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] font-semibold text-slate-400">
+                        {t("Options — select the correct answer", "الخيارات — حدّد الإجابة الصحيحة")}
+                      </p>
+                      {question.options.map((option, oIndex) => (
+                        <div key={option.id} className="flex items-start gap-2">
+                          <input
+                            type="radio"
+                            name={`correct-${question.id}`}
+                            checked={question.correctId === option.id}
+                            onChange={() => patchQuestion(qIndex, { correctId: option.id })}
+                            className="mt-2.5 shrink-0 accent-[#2fbf71]"
+                            aria-label={t(
+                              `Mark option ${oIndex + 1} correct`,
+                              `تحديد الخيار ${oIndex + 1} كإجابة صحيحة`,
+                            )}
+                          />
+                          <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                            <Input
+                              dir="rtl"
+                              placeholder={t("Option in Arabic", "الخيار بالعربي")}
+                              value={option.ar}
+                              onChange={(event) => patchOption(qIndex, oIndex, { ar: event.target.value })}
+                            />
+                            <Input
+                              dir="ltr"
+                              placeholder={t("Option in English", "الخيار بالإنجليزي")}
+                              value={option.en}
+                              onChange={(event) => patchOption(qIndex, oIndex, { en: event.target.value })}
+                            />
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => removeOption(qIndex, oIndex)}
+                            disabled={question.options.length <= SIM3D_OPTIONS_MIN}
+                            aria-label={t(`Delete option ${oIndex + 1}`, `حذف الخيار ${oIndex + 1}`)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => addOption(qIndex)}
+                        disabled={question.options.length >= SIM3D_OPTIONS_MAX}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {t("Add option", "إضافة خيار")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
 
                 {dialogError && (
                   <div className="rounded-lg border border-rose/35 bg-rose/10 px-3 py-2 text-xs text-rose">{dialogError}</div>
