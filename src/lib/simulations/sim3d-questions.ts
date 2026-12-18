@@ -11,6 +11,11 @@
 // Pure/DB-free so weighting + grading are unit-tested directly.
 // The pending state lives in the attempt's existing answers JSON
 // (no schema change); correct answers never leave the server.
+//
+// Banks are keyed by scenarioCode: the kitchen bank is admin-editable
+// (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel
+// room uses its code bank below until an editor exists for it. Either
+// way the bank is frozen into the pending attempt at submit time.
 
 export interface Sim3dQuestion {
   id: string;
@@ -78,6 +83,69 @@ export const SIM3D_QUESTIONS: Sim3dQuestion[] = [
   },
 ];
 
+
+export const SIM3D_PANEL_QUESTIONS: Sim3dQuestion[] = [
+  {
+    id: "panel-water-danger",
+    textEn: "A distribution panel is arcing and still live. What happens if you spray water on it?",
+    textAr: "لوحة توزيع تُحدث قوسًا كهربائيًا وما زالت حية. ماذا يحدث إذا رششت الماء عليها؟",
+    options: [
+      { id: "a", en: "Water cools the cables and is the fastest option", ar: "الماء يبرّد الكابلات وهو الخيار الأسرع" },
+      { id: "b", en: "Water conducts electricity — serious shock hazard; never use it before isolation", ar: "الماء موصل للكهرباء — خطر صعق شديد؛ لا تستخدمه أبدًا قبل العزل" },
+      { id: "c", en: "Water is fine if you stand far enough away", ar: "الماء مقبول إذا وقفت بعيدًا بما يكفي" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "panel-co2-choice",
+    textEn: "Which extinguisher is preferred for an electrical panel fire?",
+    textAr: "ما الطفاية المفضلة لحريق لوحة كهرباء؟",
+    options: [
+      { id: "a", en: "Water", ar: "الماء" },
+      { id: "b", en: "CO₂ — non-conductive and leaves no residue (ABC powder also works but damages electronics)", ar: "CO₂ — غير موصل ولا يترك رواسب (بودرة ABC تعمل أيضًا لكنها تتلف الإلكترونيات)" },
+      { id: "c", en: "Wet chemical", ar: "الكيميائية الرطبة" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "panel-isolation-first",
+    textEn: "The main breaker is safely reachable away from the arcing panel. What do you do first?",
+    textAr: "القاطع الرئيسي يمكن الوصول إليه بأمان بعيدًا عن اللوحة المشتعلة. ماذا تفعل أولًا؟",
+    options: [
+      { id: "a", en: "Open the panel door to see the fault", ar: "أفتح باب اللوحة لرؤية العطل" },
+      { id: "b", en: "Raise the alarm and isolate power at the main breaker if safe", ar: "أطلق الإنذار وأعزل التيار من القاطع الرئيسي إن كان آمنًا" },
+      { id: "c", en: "Start spraying immediately, isolation can wait", ar: "أبدأ الرش فورًا، والعزل يمكن أن ينتظر" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "panel-arc-distance",
+    textEn: "Where should you stand while a panel is arcing?",
+    textAr: "أين تقف أثناء حدوث قوس كهربائي في اللوحة؟",
+    options: [
+      { id: "a", en: "Directly in front of the panel, close, for the best aim", ar: "مباشرة أمام اللوحة وقريبًا منها لأفضل توجيه" },
+      { id: "b", en: "Outside the marked arc-flash zone, to the side, at a safe distance with the exit behind you", ar: "خارج منطقة القوس المحددة، من الجانب، على مسافة آمنة والمخرج خلفك" },
+      { id: "c", en: "Behind the panel", ar: "خلف اللوحة" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "panel-withdrawal",
+    textEn: "Arcing continues, you cannot isolate, and your extinguisher is empty. What do you do?",
+    textAr: "القوس مستمر، ولا تستطيع العزل، وطفايتك فرغت. ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Try water from the nearest tap", ar: "أجرّب الماء من أقرب صنبور" },
+      { id: "b", en: "Withdraw, close the door if safe, ensure the alarm is raised and evacuate", ar: "أنسحب، وأغلق الباب إن كان آمنًا، وأتأكد من إطلاق الإنذار وأخلي المكان" },
+      { id: "c", en: "Open the panel and pull the cables out", ar: "أفتح اللوحة وأسحب الكابلات" },
+    ],
+    correctId: "b",
+  },
+];
+
+/** Question bank for a scenario (kitchen bank is the legacy default). */
+export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
+  return scenarioCode === "ELECTRICAL_PANEL_FIRE" ? SIM3D_PANEL_QUESTIONS : SIM3D_QUESTIONS;
+}
 
 export const SIM3D_QUESTIONS_MIN = 1;
 export const SIM3D_QUESTIONS_MAX = 10;
@@ -163,10 +231,11 @@ export function validateSim3dQuestionBank(input: unknown): Sim3dBankValidation {
 }
 
 /** Stored/edited bank if valid, otherwise the factory default bank. */
-export function resolveSim3dQuestionBank(input: unknown): Sim3dQuestion[] {
-  if (input === undefined || input === null) return cloneSim3dQuestions(SIM3D_QUESTIONS);
+export function resolveSim3dQuestionBank(input: unknown, scenarioCode?: string): Sim3dQuestion[] {
+  const fallback = () => cloneSim3dQuestions(getSim3dQuestions(scenarioCode));
+  if (input === undefined || input === null) return fallback();
   const result = validateSim3dQuestionBank(input);
-  return result.ok ? result.questions : cloneSim3dQuestions(SIM3D_QUESTIONS);
+  return result.ok ? result.questions : fallback();
 }
 
 export function cloneSim3dQuestions(bank: Sim3dQuestion[]): Sim3dQuestion[] {
@@ -175,8 +244,7 @@ export function cloneSim3dQuestions(bank: Sim3dQuestion[]): Sim3dQuestion[] {
 
 /** Questions as sent to the trainee — no correct answers. */
 export function publicSim3dQuestions(bank: Sim3dQuestion[] = SIM3D_QUESTIONS) {
-  return bank.map((q) => ({
-    id: q.id,
+  return bank.map((q) => ({    id: q.id,
     textEn: q.textEn,
     textAr: q.textAr,
     options: q.options,
@@ -222,6 +290,8 @@ export function combineSim3dScores(input: {
   questionsScorePercent: number;
   fireOut: boolean;
   criticalFail: boolean;
+  /** Panel room: a correct withdrawal passes like a fire-out. */
+  correctWithdrawal?: boolean;
 }): { finalScore: number; passed: boolean } {
   const finalScore = Math.round(
     input.simulatorScore * SIM3D_SIM_WEIGHT +
@@ -229,7 +299,7 @@ export function combineSim3dScores(input: {
   );
   return {
     finalScore,
-    passed: input.fireOut && !input.criticalFail && finalScore >= 70,
+    passed: (input.fireOut || Boolean(input.correctWithdrawal)) && !input.criticalFail && finalScore >= 70,
   };
 }
 
@@ -275,7 +345,7 @@ export function readPendingQuestions(
     const pending = parsed?.sim3dPendingQuestions;
     if (pending && typeof pending.scenarioCode === "string" && pending.mapping) {
       // Legacy pending rows have no frozen bank: factory default.
-      return { ...pending, questions: resolveSim3dQuestionBank(pending.questions) };
+      return { ...pending, questions: resolveSim3dQuestionBank(pending.questions, pending.scenarioCode) };
     }
   } catch {
     // Not JSON / legacy answers: no pending questions.

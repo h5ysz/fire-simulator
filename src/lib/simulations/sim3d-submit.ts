@@ -16,7 +16,13 @@ import {
   type Sim3dScoreOutcome,
 } from "./sim3d-scoring";
 
-export type Sim3dEndedBy = "fire_out" | "timeout" | "ended_early" | "extinguisher_empty";
+export type Sim3dEndedBy =
+  | "fire_out"
+  | "timeout"
+  | "ended_early"
+  | "extinguisher_empty"
+  | "withdrawn" // panel room: evacuated through the exit (may pass)
+  | "critical"; // run ended by a critical safety error
 
 export const SIM3D_MAX_EVENTS = 500;
 export const SIM3D_MAX_BODY_BYTES = 64 * 1024;
@@ -34,10 +40,20 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "waste_agent",
   "no_sweep",
   "heat_isolated",
+  "alarm_raised",
+  "power_isolated",
+  "extinguisher_chosen",
+  "extinguisher_swapped",
+  "agent_on_fire",
+  "agent_empty",
+  "arc_zone",
+  "panel_open_attempt",
   "critical_error",
   "extinguisher_empty",
   "fire_out",
   "timeout",
+  "withdrawn",
+  "critical",
   "ended_early",
 ]);
 
@@ -46,6 +62,8 @@ const TERMINAL_TYPES: ReadonlySet<string> = new Set([
   "timeout",
   "ended_early",
   "extinguisher_empty",
+  "withdrawn",
+  "critical",
 ]);
 
 export class Sim3dValidationError extends Error {
@@ -95,7 +113,7 @@ export function validateSim3dSubmission(
   const { events: rawEvents, endedBy } = body as { events?: unknown; endedBy?: unknown };
 
   if (typeof endedBy !== "string" || !TERMINAL_TYPES.has(endedBy)) {
-    invalid("endedBy must be one of fire_out, timeout, ended_early, extinguisher_empty");
+    invalid("endedBy must be one of fire_out, timeout, ended_early, extinguisher_empty, withdrawn, critical");
   }
   if (!Array.isArray(rawEvents) || rawEvents.length === 0) {
     invalid("Event log is missing or empty");
@@ -237,10 +255,12 @@ export function buildSim3dResult(
     startClaimedAt?: string | null;
   },
 ): Sim3dResultMapping {
+  const isPanel = options.scenarioCode === "ELECTRICAL_PANEL_FIRE";
   const scored = scoreSim3dEvents(submission.events, {
     passScore: SIM3D_PASS_SCORE,
     scenarioSeconds: options.scenarioSeconds,
     requiresHeatIsolation: options.requiresHeatIsolation,
+    scenarioCode: options.scenarioCode,
   });
   const outcome: Sim3dScoreOutcome = options.forceTimedOut
     ? { ...scored, passed: false, timedOut: true }
@@ -264,10 +284,16 @@ export function buildSim3dResult(
     en: `${item.reasonEn} (${item.points})`,
     ar: `${item.reasonAr} (${item.points})`,
   }));
-  if (!outcome.fireOut) {
+  if (!outcome.fireOut && !outcome.correctWithdrawal) {
     weaknesses.push({
       en: "The fire was not extinguished",
       ar: "لم يتم إطفاء الحريق",
+    });
+  }
+  if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+    weaknesses.push({
+      en: "ABC powder works but its residue damages panel electronics — CO₂ is preferred",
+      ar: "بودرة ABC فعالة لكن رواسبها تتلف إلكترونيات اللوحة — CO₂ هو الأفضل",
     });
   }
 
@@ -279,6 +305,27 @@ export function buildSim3dResult(
     strengths.push({
       en: "Isolated the heat/gas source safely",
       ar: "عزل مصدر الحرارة/الغاز بأمان",
+    });
+  }
+  if (isPanel && outcome.alarmRaised) {
+    strengths.push({ en: "Raised the fire alarm", ar: "أطلق إنذار الحريق" });
+  }
+  if (isPanel && outcome.powerIsolated) {
+    strengths.push({
+      en: "Isolated power at the main breaker",
+      ar: "عزل التيار من القاطع الرئيسي",
+    });
+  }
+  if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
+    strengths.push({
+      en: "Chose CO₂ — correct for electrical fires, no residue",
+      ar: "اختار CO₂ — الصحيح لحرائق الكهرباء ودون رواسب",
+    });
+  }
+  if (outcome.correctWithdrawal) {
+    strengths.push({
+      en: "Withdrew safely when conditions exceeded a portable extinguisher",
+      ar: "انسحب بأمان عندما تجاوزت الظروف قدرة طفاية محمولة",
     });
   }
   const sequenceCodes = new Set(COMPETENCY_BUCKETS[0].deductionCodes);
@@ -293,7 +340,36 @@ export function buildSim3dResult(
   }
 
   const deductedCodes = new Set(outcome.deductions.map((deduction) => deduction.code));
-  const competencies = COMPETENCY_BUCKETS.map((bucket) => ({
+  const buckets = isPanel
+    ? [
+        COMPETENCY_BUCKETS[0],
+        COMPETENCY_BUCKETS[1],
+        { ...COMPETENCY_BUCKETS[2], deductionCodes: ["TOO_CLOSE", "ARC_ZONE"] },
+        {
+          type: "ALARM_AND_ISOLATION",
+          en: "Raising the alarm and isolating power",
+          ar: "إطلاق الإنذار وعزل التيار",
+          deductionCodes: ["ALARM_NOT_RAISED", "POWER_NOT_ISOLATED"],
+        },
+        {
+          type: "EXTINGUISHER_CHOICE",
+          en: "Choosing the correct extinguisher",
+          ar: "اختيار الطفاية الصحيحة",
+          deductionCodes: ["WRONG_EXTINGUISHER_WATER", "SWAP_AFTER_PIN"],
+        },
+        ...(outcome.withdrawn
+          ? [
+              {
+                type: "WITHDRAWAL_DECISION",
+                en: "Safe withdrawal decision",
+                ar: "قرار الانسحاب الآمن",
+                deductionCodes: ["UNJUSTIFIED_WITHDRAWAL"],
+              },
+            ]
+          : []),
+      ]
+    : COMPETENCY_BUCKETS;
+  const competencies = buckets.map((bucket) => ({
     type: bucket.type,
     en: bucket.en,
     ar: bucket.ar,
@@ -305,7 +381,12 @@ export function buildSim3dResult(
     .filter((event) => event.type === "critical_error")
     .map((event) => event.detail ?? "CRITICAL_ERROR");
   if (outcome.criticalFail && criticalErrors.length === 0) {
-    criticalErrors.push("CRITICAL_ERROR");
+    criticalErrors.push(
+      isPanel &&
+        submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
+        ? "WATER_ON_LIVE_PANEL"
+        : "CRITICAL_ERROR",
+    );
   }
 
   return {

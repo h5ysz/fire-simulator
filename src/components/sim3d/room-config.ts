@@ -6,7 +6,7 @@
 // and the PASS test loop from this config. Each room adds its own
 // environment builder keyed by `environment`, plus the scenario rules
 // below (pre-steps, correct/wrong extinguisher, critical errors,
-// safe-withdrawal decision). Kitchen is implemented; the other six are
+// safe-withdrawal decision). Kitchen + electrical panel are implemented; the rest are
 // approved design specs ready to build against.
 //
 // Trainer notes that apply to every room:
@@ -331,7 +331,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     scenarioCode: "ELECTRICAL_PANEL_FIRE",
     roomCode: "ELECTRICAL_PANEL",
     title: { ar: "غرفة لوحات الكهرباء", en: "Electrical panel room" },
-    implemented: false,
+    implemented: true,
     environment: "electrical-panel-room",
     learningObjective: {
       ar: "عزل التيار عن اللوحة أولًا إن كان آمنًا، ثم الإطفاء بـCO₂ أو البودرة، وعدم استخدام الماء قبل العزل أبدًا.",

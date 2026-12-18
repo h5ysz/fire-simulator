@@ -19,6 +19,20 @@
 //   extinguisher empty, fire still burning .. -15 and automatic fail
 //   fire not out within the scenario time ... automatic fail
 // Pass requires the fire fully extinguished AND score >= 70.
+//
+// Electrical panel room (scenarioCode ELECTRICAL_PANEL_FIRE) adds:
+//   alarm not raised ........................ -5 (fire out / withdrawn)
+//   power not isolated ...................... -5 (fire out / withdrawn)
+//   water discharged after isolation ........ -20 (wrong agent, ineffective)
+//   water discharged on a LIVE panel ........ critical fail
+//   pin pulled on water, then swapped ....... -5
+//   standing in the marked arc-flash zone ... -5 each, capped -10
+//     (sustained >2 s in the zone while live = critical, client-emitted)
+//   opening/touching the live panel ......... critical fail
+//   unjustified withdrawal (gave up) ........ -20 and automatic fail
+//   correct withdrawal (agent empty, or a reasonable discharge attempt
+//     against continuing arcing, or >=120 s) can PASS at >= 70 with the
+//     fire still burning — stopping and evacuating is sometimes right.
 // Elapsed time is reported only; there is no speed bonus.
 
 export type Sim3dEventType =
@@ -31,10 +45,20 @@ export type Sim3dEventType =
   | "waste_agent" // sustained spray away from the fire
   | "no_sweep" // effective discharge without side-to-side sweeping
   | "heat_isolated" // stove/gas/energy source turned off safely
+  | "alarm_raised" // panel room: fire alarm call point operated
+  | "power_isolated" // panel room: main breaker/isolator opened
+  | "extinguisher_chosen" // panel room: detail = CO2 | DRY_POWDER_ABC | WATER
+  | "extinguisher_swapped" // panel room: put one back, took another (detail = new type)
+  | "agent_on_fire" // discharge actually reached the fire (detail = agent type)
+  | "agent_empty" // panel room: agent exhausted (non-terminal; may swap/withdraw)
+  | "arc_zone" // panel room: entered the marked arc-flash zone while live
+  | "panel_open_attempt" // panel room: tried to open/touch the arcing panel
   | "critical_error" // scenario-defined, immediate fail (see room config)
   | "extinguisher_empty"
   | "fire_out"
   | "timeout"
+  | "withdrawn" // panel room terminal: evacuated through the exit door
+  | "critical" // terminal: run ended by a critical error
   | "ended_early"; // trainee/trainer ended the run with the fire burning
 
 export interface Sim3dEvent {
@@ -57,6 +81,12 @@ export type DeductionCode =
   | "WASTE_AGENT"
   | "NO_SWEEP"
   | "HEAT_NOT_ISOLATED"
+  | "ALARM_NOT_RAISED"
+  | "POWER_NOT_ISOLATED"
+  | "WRONG_EXTINGUISHER_WATER"
+  | "SWAP_AFTER_PIN"
+  | "ARC_ZONE"
+  | "UNJUSTIFIED_WITHDRAWAL"
   | "EXTINGUISHER_EMPTY";
 
 export interface Sim3dDeduction {
@@ -75,6 +105,14 @@ export interface Sim3dScoreOutcome {
   fireOut: boolean;
   timedOut: boolean;
   criticalFail: boolean;
+  /** Panel room: trainee withdrew through the exit door. */
+  withdrawn: boolean;
+  /** Withdrawal met the safe-withdrawal conditions (can pass). */
+  correctWithdrawal: boolean;
+  alarmRaised: boolean;
+  powerIsolated: boolean;
+  /** Last extinguisher type chosen (panel room), if any. */
+  extinguisherType: string | null;
   failReasonsAr: string[];
   failReasonsEn: string[];
   deductions: Sim3dDeduction[];
@@ -136,6 +174,42 @@ const RULES: Record<
     reasonAr: "عدم إغلاق مصدر الحرارة/الغاز بأمان",
     reasonEn: "Did not safely turn off the heat/gas source",
   },
+  ALARM_NOT_RAISED: {
+    points: -5,
+    cap: -5,
+    reasonAr: "عدم إطلاق إنذار الحريق",
+    reasonEn: "Did not raise the fire alarm",
+  },
+  POWER_NOT_ISOLATED: {
+    points: -5,
+    cap: -5,
+    reasonAr: "عدم عزل التيار من القاطع الرئيسي",
+    reasonEn: "Did not isolate power at the main breaker",
+  },
+  WRONG_EXTINGUISHER_WATER: {
+    points: -20,
+    cap: -20,
+    reasonAr: "استخدام الماء على حريق لوحة كهرباء (حتى بعد العزل: طفاية خاطئة وغير فعالة)",
+    reasonEn: "Used water on an electrical panel fire (wrong agent even after isolation)",
+  },
+  SWAP_AFTER_PIN: {
+    points: -5,
+    cap: -5,
+    reasonAr: "سحب مسمار طفاية الماء ثم تبديلها",
+    reasonEn: "Pulled the pin on the water extinguisher, then swapped it",
+  },
+  ARC_ZONE: {
+    points: -5,
+    cap: -10,
+    reasonAr: "الوقوف داخل منطقة القوس الكهربائي أمام اللوحة الحية",
+    reasonEn: "Stood in the arc-flash zone in front of the live panel",
+  },
+  UNJUSTIFIED_WITHDRAWAL: {
+    points: -20,
+    cap: -20,
+    reasonAr: "الانسحاب دون محاولة جدية رغم إمكانية التعامل مع الحريق",
+    reasonEn: "Withdrew without a serious attempt although the fire was fightable",
+  },
   EXTINGUISHER_EMPTY: {
     points: -15,
     cap: -15,
@@ -144,22 +218,70 @@ const RULES: Record<
   },
 };
 
-/** Rubric rows for the «طريقة احتساب الدرجات» listing in the UI. */
-export const SIM3D_RUBRIC: Array<{
+const PANEL_ONLY_CODES: DeductionCode[] = [
+  "ALARM_NOT_RAISED",
+  "POWER_NOT_ISOLATED",
+  "WRONG_EXTINGUISHER_WATER",
+  "SWAP_AFTER_PIN",
+  "ARC_ZONE",
+  "UNJUSTIFIED_WITHDRAWAL",
+];
+
+export type Sim3dRubricRow = {
   code: DeductionCode;
   points: number;
   cap: number;
   reasonAr: string;
   reasonEn: string;
-}> = (Object.keys(RULES) as DeductionCode[]).map((code) => ({ code, ...RULES[code] }));
+};
+
+/** Rubric rows for the «طريقة احتساب الدرجات» listing in the UI (kitchen). */
+export const SIM3D_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCode[])
+  .filter((code) => !PANEL_ONLY_CODES.includes(code))
+  .map((code) => ({ code, ...RULES[code] }));
+
+/** Rubric rows for the electrical panel room (heat row replaced). */
+export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCode[])
+  .filter((code) => code !== "HEAT_NOT_ISOLATED")
+  .map((code) => ({ code, ...RULES[code] }));
+
+export const SIM3D_PANEL_SCENARIO_CODE = "ELECTRICAL_PANEL_FIRE";
+
+/** Bilingual fail reasons for known critical-error detail codes. */
+const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
+  WATER_ON_LIVE_PANEL: {
+    ar: "رش الماء على لوحة كهرباء حية قبل عزل التيار — خطر صعق",
+    en: "Sprayed water on a live electrical panel before isolating power — shock hazard",
+  },
+  ARC_FLASH_ZONE: {
+    ar: "البقاء في مسار انفجار القوس الكهربائي أمام اللوحة الحية",
+    en: "Stayed in the arc-flash path in front of the live panel",
+  },
+  PANEL_OPENED_LIVE: {
+    ar: "فتح أو لمس اللوحة أثناء القوس الكهربائي",
+    en: "Opened or touched the panel during arcing",
+  },
+};
 
 export function scoreSim3dEvents(
   events: Sim3dEvent[],
-  options: { passScore?: number; scenarioSeconds?: number; requiresHeatIsolation?: boolean } = {},
+  options: {
+    passScore?: number;
+    scenarioSeconds?: number;
+    requiresHeatIsolation?: boolean;
+    /** Scenario-aware rules (electrical panel). Inferred from panel-only
+     *  event types when omitted, so old kitchen callers are unchanged. */
+    scenarioCode?: string;
+  } = {},
 ): Sim3dScoreOutcome {
   const passScore = options.passScore ?? SIM3D_PASS_SCORE;
   const scenarioSeconds = options.scenarioSeconds ?? SIM3D_SCENARIO_SECONDS;
   const ordered = [...events].sort((a, b) => a.atSeconds - b.atSeconds);
+  const isPanel =
+    options.scenarioCode === SIM3D_PANEL_SCENARIO_CODE ||
+    ordered.some((e) =>
+      ["alarm_raised", "power_isolated", "extinguisher_chosen", "withdrawn", "agent_on_fire"].includes(e.type),
+    );
 
   const deductions: Sim3dDeduction[] = [];
   const deductedByCode = new Map<DeductionCode, number>();
@@ -179,9 +301,23 @@ export function scoreSim3dEvents(
   let criticalFail = false;
   let emptyBeforeOut = false;
   let heatIsolated = false;
+  let alarmRaised = false;
+  let powerIsolated = false;
+  let extinguisherType: string | null = null;
+  let dischargedOnFire = false;
+  let emptyOutstanding = false;
+  let emptyAtSeconds = 0;
+  let withdrawn = false;
   let durationSeconds: number | null = null;
   const failReasonsAr: string[] = [];
   const failReasonsEn: string[] = [];
+  const addCritical = (detail: string | undefined) => {
+    if (criticalFail) return;
+    criticalFail = true;
+    const known = detail ? CRITICAL_REASONS[detail] : undefined;
+    failReasonsAr.push(known?.ar ?? detail ?? "خطأ حرج يهدد السلامة");
+    failReasonsEn.push(known?.en ?? "Critical safety error");
+  };
 
   for (const event of ordered) {
     switch (event.type) {
@@ -216,17 +352,62 @@ export function scoreSim3dEvents(
       case "heat_isolated":
         heatIsolated = true;
         break;
-      case "critical_error":
-        if (!criticalFail) {
-          criticalFail = true;
-          failReasonsAr.push(event.detail ?? "خطأ حرج يهدد السلامة");
-          failReasonsEn.push("Critical safety error");
+      case "alarm_raised":
+        alarmRaised = true;
+        break;
+      case "power_isolated":
+        powerIsolated = true;
+        break;
+      case "extinguisher_chosen":
+        extinguisherType = event.detail ?? extinguisherType;
+        emptyOutstanding = false;
+        break;
+      case "extinguisher_swapped": {
+        // Swapping before the pin is pulled is realistic and free;
+        // pulling the water pin first, then swapping, costs 5.
+        if (extinguisherType === "WATER" && pinRemoved) {
+          deduct("SWAP_AFTER_PIN", event.atSeconds);
         }
+        extinguisherType = event.detail ?? extinguisherType;
+        pinRemoved = false;
+        hoseGrabbed = false;
+        emptyOutstanding = false;
+        break;
+      }
+      case "agent_on_fire": {
+        dischargedOnFire = true;
+        const agent = event.detail ?? extinguisherType;
+        if (agent === "WATER") {
+          if (!powerIsolated) addCritical("WATER_ON_LIVE_PANEL");
+          else deduct("WRONG_EXTINGUISHER_WATER", event.atSeconds);
+        }
+        break;
+      }
+      case "agent_empty":
+        if (!fireOut) {
+          emptyBeforeOut = true;
+          emptyOutstanding = true;
+          emptyAtSeconds = event.atSeconds;
+        }
+        break;
+      case "arc_zone":
+        deduct("ARC_ZONE", event.atSeconds);
+        break;
+      case "panel_open_attempt":
+        if (!powerIsolated) addCritical("PANEL_OPENED_LIVE");
+        break;
+      case "critical_error":
+        addCritical(event.detail);
         break;
       case "extinguisher_empty":
         if (!fireOut) {
           emptyBeforeOut = true;
-          deduct("EXTINGUISHER_EMPTY", event.atSeconds);
+          emptyOutstanding = true;
+          emptyAtSeconds = event.atSeconds;
+          // Kitchen legacy: immediate deduction. Panel uses agent_empty
+          // and the deduction is decided at the terminal (below), so a
+          // correct withdrawal after emptying is not punished for it.
+          if (!isPanel) deduct("EXTINGUISHER_EMPTY", event.atSeconds);
         }
         break;
       case "fire_out":
@@ -241,18 +422,52 @@ export function scoreSim3dEvents(
         timedOut = true;
         durationSeconds = durationSeconds ?? event.atSeconds;
         break;
+      case "withdrawn":
+        withdrawn = true;
+        durationSeconds = durationSeconds ?? event.atSeconds;
+        break;
+      case "critical":
+        addCritical(event.detail);
+        durationSeconds = durationSeconds ?? event.atSeconds;
+        break;
       case "ended_early":
         durationSeconds = durationSeconds ?? event.atSeconds;
         break;
       case "extinguisher_lifted":
+        if (event.detail) extinguisherType = event.detail;
         break;
     }
   }
 
+  const endAt = durationSeconds ?? scenarioSeconds;
+  // Safe withdrawal: agent exhausted with nothing fresh taken, or a
+  // reasonable discharge attempt against continuing arcing (longer if
+  // power was never isolated), or a prolonged incident. Withdrawing
+  // immediately with a full extinguisher is giving up.
+  const correctWithdrawal =
+    withdrawn &&
+    !criticalFail &&
+    (emptyOutstanding ||
+      (dischargedOnFire && endAt >= 45) ||
+      (dischargedOnFire && powerIsolated && endAt >= 30) ||
+      endAt >= 120);
+  const unjustifiedWithdrawal = withdrawn && !correctWithdrawal && !criticalFail;
+
   if (options.requiresHeatIsolation && fireOut && !heatIsolated) {
-    deduct("HEAT_NOT_ISOLATED", durationSeconds ?? scenarioSeconds);
+    deduct("HEAT_NOT_ISOLATED", endAt);
   }
-  if (emptyBeforeOut) {
+  if (isPanel && (fireOut || withdrawn)) {
+    if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
+    if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
+  }
+  if (unjustifiedWithdrawal) deduct("UNJUSTIFIED_WITHDRAWAL", endAt);
+  if (isPanel && emptyOutstanding && !fireOut && !correctWithdrawal) {
+    deduct("EXTINGUISHER_EMPTY", emptyAtSeconds);
+  }
+  // Keep deductions in time order for the result breakdown.
+  deductions.sort((a, b) => a.atSeconds - b.atSeconds);
+
+  if (emptyOutstanding && !fireOut && !correctWithdrawal) {
     failReasonsAr.push("نفدت الطفاية والحريق ما زال مشتعلًا");
     failReasonsEn.push("The extinguisher ran empty with the fire still burning");
   }
@@ -260,19 +475,28 @@ export function scoreSim3dEvents(
     failReasonsAr.push("لم يُطفأ الحريق خلال وقت السيناريو (03:00)");
     failReasonsEn.push("The fire was not extinguished within the scenario time (03:00)");
   }
-  if (!fireOut && !timedOut && !emptyBeforeOut && !criticalFail) {
+  if (unjustifiedWithdrawal) {
+    failReasonsAr.push("انسحبت قبل محاولة جدية رغم أن الحريق كان قابلًا للتعامل معه");
+    failReasonsEn.push("You withdrew before a serious attempt although the fire was fightable");
+  }
+  if (!fireOut && !correctWithdrawal && !timedOut && !emptyBeforeOut && !criticalFail && !withdrawn) {
     failReasonsAr.push("انتهى التدريب والحريق ما زال مشتعلًا");
     failReasonsEn.push("Training ended with the fire still burning");
   }
 
   const totalDeducted = deductions.reduce((sum, d) => sum + d.points, 0);
   const score = Math.max(0, Math.min(100, 100 + totalDeducted));
-  if (fireOut && score < passScore) {
+  if ((fireOut || correctWithdrawal) && score < passScore) {
     failReasonsAr.push(`الدرجة ${score} أقل من درجة النجاح ${passScore}`);
     failReasonsEn.push(`Score ${score} is below the pass mark ${passScore}`);
   }
 
-  const passed = fireOut && !timedOut && !criticalFail && !emptyBeforeOut && score >= passScore;
+  const passed =
+    (fireOut || correctWithdrawal) &&
+    !timedOut &&
+    !criticalFail &&
+    (!emptyOutstanding || correctWithdrawal || fireOut) &&
+    score >= passScore;
   return {
     score,
     maxScore: 100,
@@ -280,6 +504,11 @@ export function scoreSim3dEvents(
     fireOut,
     timedOut,
     criticalFail,
+    withdrawn,
+    correctWithdrawal,
+    alarmRaised,
+    powerIsolated,
+    extinguisherType,
     failReasonsAr,
     failReasonsEn,
     deductions,

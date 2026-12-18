@@ -28,6 +28,7 @@ import { gradeForPercent } from "./grading";
 import {
   buildPendingQuestionsAnswers,
   combineSim3dScores,
+  getSim3dQuestions,
   gradeSim3dQuestions,
   publicSim3dQuestions,
   readPendingQuestions,
@@ -1091,13 +1092,19 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
   const defaults = await loadSimulatorDefaults();
   if (defaults.questionsEnabled) {
     // Freeze the current bank into the attempt: later admin edits
-    // must not change what this trainee is graded against.
+    // must not change what this trainee is graded against. The
+    // admin-editable bank is the kitchen bank; other rooms use
+    // their scenario code bank.
+    const questionBank =
+      snapshot.scenario.code === "KITCHEN_OIL_FIRE"
+        ? defaults.sim3dQuestions
+        : getSim3dQuestions(snapshot.scenario.code);
     const pendingAnswers = buildPendingQuestionsAnswers(
       mapping.attempt.answers,
       snapshot.scenario.code,
       mapping,
       new Date(),
-      defaults.sim3dQuestions,
+      questionBank,
     );
     const stored = await db.simulationAttempt.updateMany({
       where: { id: attempt.id, status: "IN_PROGRESS", answers: attempt.answers },
@@ -1114,7 +1121,7 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     }
     return {
       questionsRequired: true,
-      questions: publicSim3dQuestions(defaults.sim3dQuestions),
+      questions: publicSim3dQuestions(questionBank),
       alreadyFinished: false,
       score: mapping.outcome.score,
     };
@@ -1202,6 +1209,7 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
     questionsScorePercent: grade.scorePercent,
     fireOut: mapping.outcome.fireOut,
     criticalFail: mapping.outcome.criticalFail,
+    correctWithdrawal: mapping.outcome.correctWithdrawal,
   });
 
   const strengths = safeJsonArray<{ en: string; ar: string }>(mapping.result.strengths, []);
