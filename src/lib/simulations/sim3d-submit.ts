@@ -42,6 +42,7 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "heat_isolated",
   "alarm_raised",
   "power_isolated",
+  "control_notified",
   "extinguisher_chosen",
   "extinguisher_swapped",
   "agent_on_fire",
@@ -319,17 +320,38 @@ export function buildSim3dResult(
     strengths.push({ en: "Raised the fire alarm", ar: "أطلق إنذار الحريق" });
   }
   if (isPanel && outcome.powerIsolated) {
+    const isoDetail = submission.events.find((e) => e.type === "power_isolated")?.detail;
     strengths.push(
       isTransformer
-        ? {
-            en: "Isolated the transformer before approaching",
-            ar: "عزل المحول قبل الاقتراب منه",
-          }
+        ? isoDetail === "CONTROL"
+          ? {
+              en: "Requested isolation from the control room before approaching (control notified)",
+              ar: "طلب العزل من غرفة التحكم قبل الاقتراب (تم إبلاغ التحكم)",
+            }
+          : isoDetail === "TECHNICIAN"
+            ? {
+                en: "Isolated the transformer at the local switch (technician) before approaching",
+                ar: "عزل المحول من مفتاح العزل المحلي (الفني) قبل الاقتراب منه",
+              }
+            : {
+                en: "Isolated the transformer before approaching",
+                ar: "عزل المحول قبل الاقتراب منه",
+              }
         : {
             en: "Isolated power at the main breaker",
             ar: "عزل التيار من القاطع الرئيسي",
           },
     );
+  }
+  if (
+    isTransformer &&
+    outcome.controlNotified &&
+    submission.events.some((e) => e.type === "control_notified")
+  ) {
+    strengths.push({
+      en: "Notified the control room as required",
+      ar: "أبلغ غرفة التحكم كما هو مطلوب",
+    });
   }
   if (isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
     strengths.push({
@@ -364,7 +386,7 @@ export function buildSim3dResult(
           type: "ALARM_AND_ISOLATION",
           en: "Raising the alarm and isolating power",
           ar: "إطلاق الإنذار وعزل التيار",
-          deductionCodes: ["ALARM_NOT_RAISED", "POWER_NOT_ISOLATED"],
+          deductionCodes: ["ALARM_NOT_RAISED", "POWER_NOT_ISOLATED", "CONTROL_NOT_NOTIFIED"],
         },
         {
           type: "EXTINGUISHER_CHOICE",

@@ -68,6 +68,8 @@ interface HudState {
   heatIsolated: boolean;
   alarmRaised: boolean;
   powerIsolated: boolean;
+  controlNotified: boolean;
+  controlPending: boolean;
   extinguisherType: string | null;
   arcWarning: boolean;
   nearBracket: boolean;
@@ -96,6 +98,8 @@ const INITIAL_HUD: HudState = {
   heatIsolated: false,
   alarmRaised: false,
   powerIsolated: false,
+  controlNotified: false,
+  controlPending: false,
   extinguisherType: null,
   arcWarning: false,
   nearBracket: false,
@@ -635,6 +639,9 @@ interface SceneRefs {
   indicatorMats: THREE.MeshBasicMaterial[];
   alarmPos: THREE.Vector3;
   alarmMat: THREE.MeshStandardMaterial | null;
+  /** Transformer yard: control-room phone/radio point by the gate. */
+  controlPos: THREE.Vector3 | null;
+  controlMat: THREE.MeshStandardMaterial | null;
   exitPos: THREE.Vector3;
   panelPos: THREE.Vector3;
 }
@@ -1090,6 +1097,8 @@ function buildKitchen(): SceneRefs {
     indicatorMats: [],
     alarmPos: new THREE.Vector3(-3.95, 1.42, 3.05),
     alarmMat: null,
+    controlPos: null,
+    controlMat: null,
     exitPos: new THREE.Vector3(-4.0, 1.05, 2.3),
     panelPos: FIRE_POS.clone(),
   };
@@ -1774,6 +1783,8 @@ function buildPanelRoom(): SceneRefs {
     indicatorMats,
     alarmPos: new THREE.Vector3(-3.95, 1.42, 3.05),
     alarmMat,
+    controlPos: null,
+    controlMat: null,
     exitPos: new THREE.Vector3(-4.0, 1.05, 2.3),
     panelPos: new THREE.Vector3(ARC_PANEL_X, 1.1, -2.75),
   };
@@ -2273,6 +2284,58 @@ function buildTransformerYard(): SceneRefs {
   const sounder = cyl(0.09, 0.1, 0.06, M.red, -1.85, 2.42, 4.9, scene, 20);
   sounder.rotation.x = Math.PI / 2;
 
+  // ── Control-room phone/radio point by the gate (east post) ──
+  // Request isolation from control here, or notify control after a
+  // local technician isolation — notification is mandatory either way.
+  cyl(0.045, 0.045, 1.9, M.steelDark, 1.85, 0.95, 4.95, scene, 12);
+  const controlMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.45, metalness: 0.2 });
+  box(0.36, 0.48, 0.13, controlMat, 1.85, 1.42, 4.88);
+  box(0.26, 0.3, 0.03, M.white, 1.85, 1.5, 4.81, scene, false); // keypad plate
+  for (let r = 0; r < 3; r += 1) {
+    for (let c = 0; c < 3; c += 1) {
+      box(0.045, 0.045, 0.02, M.black, 1.78 + c * 0.07, 1.58 - r * 0.08, 4.79, scene, false);
+    }
+  }
+  // Handset on the side + coiled cord
+  box(0.07, 0.34, 0.09, M.black, 2.08, 1.42, 4.86);
+  box(0.09, 0.08, 0.11, M.black, 2.08, 1.58, 4.86, scene, false);
+  box(0.09, 0.08, 0.11, M.black, 2.08, 1.26, 4.86, scene, false);
+  const cord = new THREE.Mesh(
+    new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.08, 1.24, 4.86),
+        new THREE.Vector3(2.16, 1.05, 4.82),
+        new THREE.Vector3(2.02, 0.92, 4.84),
+        new THREE.Vector3(1.95, 1.12, 4.87),
+      ]),
+      20, 0.012, 8,
+    ),
+    M.rubber,
+  );
+  cord.castShadow = true;
+  scene.add(cord);
+  // Antenna + status lamp (dims once isolated, like the other lamps)
+  const antenna = cyl(0.008, 0.012, 0.55, M.black, 1.72, 1.95, 4.9, scene, 8);
+  antenna.rotation.z = 0.18;
+  const controlLampMat = new THREE.MeshBasicMaterial({ color: 0xffc23e });
+  controlLampMat.userData.base = 0xffc23e;
+  controlLampMat.userData.arcPanel = true;
+  indicatorMats.push(controlLampMat);
+  const controlLamp = cyl(0.035, 0.04, 0.04, controlLampMat, 1.98, 1.62, 4.8, scene, 14);
+  controlLamp.rotation.x = Math.PI / 2;
+  const controlSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.62),
+    new THREE.MeshBasicMaterial({
+      map: plateTexture(
+        ["طلب العزل من التحكم", "REQUEST ISOLATION", "CONTROL ROOM • إبلاغ التحكم"],
+        "#1e3a8a", "#ffffff", 640, 360,
+      ),
+    }),
+  );
+  controlSign.rotation.y = Math.PI;
+  controlSign.position.set(1.85, 2.18, 4.9);
+  scene.add(controlSign);
+
   // ── Isolation switch on the east fence (clear of the barrier) ──
   box(0.5, 0.1, 1.1, padMat, 5.15, 0.05, 0.9, scene, false);
   for (const pz of [0.55, 1.25]) cyl(0.04, 0.04, 1.1, M.steelDark, 5.25, 0.55, pz, scene, 10);
@@ -2576,6 +2639,8 @@ function buildTransformerYard(): SceneRefs {
     indicatorMats,
     alarmPos: new THREE.Vector3(-1.85, 1.42, 4.88),
     alarmMat,
+    controlPos: new THREE.Vector3(1.85, 1.42, 4.88),
+    controlMat,
     exitPos: new THREE.Vector3(0, 1.05, 5.3),
     panelPos: new THREE.Vector3(TX, 1.2, TZ + 0.95),
   };
@@ -2600,6 +2665,8 @@ interface GameState {
   heatIsolated: boolean;
   alarmRaised: boolean;
   powerIsolated: boolean;
+  controlNotified: boolean;
+  controlPending: boolean;
   extType: ExtinguisherVariant | null;
   arcZoneTime: number;
   lastArcZoneAt: number;
@@ -2659,6 +2726,8 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
     heatIsolated: false,
     alarmRaised: false,
     powerIsolated: false,
+    controlNotified: false,
+    controlPending: false,
     extType: null,
     arcZoneTime: 0,
     lastArcZoneAt: -99,
@@ -2936,6 +3005,19 @@ export function Simulator3D({
     for (let i = 0; i < 12; i += 1) {
       delaySnd(() => beep(i % 2 === 0 ? 880 : 622, 0.34, "square", 0.11), i * 350);
     }
+  }, [beep, delaySnd]);
+  // Control-room phone/radio: two-tone ring bursts while the call
+  // connects, then a distinct ascending confirmation chirp — pitched
+  // where phone speakers reproduce it clearly.
+  const sndRadioRing = useCallback(() => {
+    for (let i = 0; i < 6; i += 1) {
+      delaySnd(() => beep(i % 2 === 0 ? 1046 : 1318, 0.13, "square", 0.09), i * 170);
+    }
+  }, [beep, delaySnd]);
+  const sndRadioConfirm = useCallback(() => {
+    beep(880, 0.12, "sine", 0.12);
+    delaySnd(() => beep(1174, 0.12, "sine", 0.12), 130);
+    delaySnd(() => beep(1568, 0.22, "sine", 0.12), 260);
   }, [beep, delaySnd]);
   // Short arc-pop burst (panel room): filtered noise snap.
   const sndArcPop = useCallback(() => {
@@ -3416,7 +3498,12 @@ export function Simulator3D({
     if (!game.started || game.finished) return;
     if (game.powerIsolated) {
       say(isTransformerRoom
-        ? t("Transformer already isolated.", "المحول معزول بالفعل.")
+        ? game.controlNotified
+          ? t("Transformer already isolated.", "المحول معزول بالفعل.")
+          : t(
+              "Transformer already isolated — now notify the control room at the phone/radio point by the gate.",
+              "المحول معزول بالفعل — الآن أبلغ غرفة التحكم من نقطة الهاتف/اللاسلكي قرب البوابة.",
+            )
         : t("Power already isolated.", "التيار معزول بالفعل."));
       return;
     }
@@ -3436,12 +3523,20 @@ export function Simulator3D({
     game.powerIsolated = true;
     game.valveAnim = 0;
     if (refs) refs.valveWheelMat.color.setHex(0x2e9e4f);
-    emit("power_isolated");
+    // Technician's local emergency isolation: correct with no
+    // deduction, same as control-room isolation — but notifying
+    // control afterwards is still mandatory before fighting.
+    emit("power_isolated", isTransformerRoom ? { detail: "TECHNICIAN" } : {});
     say(isTransformerRoom
-      ? t(
-          "Transformer isolated — de-energisation confirmed. Arcing stopped; now tackle the oil-pool fire from a safe distance.",
-          "تم عزل المحول — تأكد فصل التيار. توقف القوس الكهربائي؛ الآن عالج حريق بركة الزيت من مسافة آمنة.",
-        )
+      ? game.controlNotified
+        ? t(
+            "Transformer isolated by the technician — de-energisation confirmed. Arcing stopped; now tackle the oil-pool fire from a safe distance.",
+            "عزل الفني المحول محليًا — تأكد فصل التيار. توقف القوس الكهربائي؛ الآن عالج حريق بركة الزيت من مسافة آمنة.",
+          )
+        : t(
+            "Transformer isolated by the technician — arcing stopped. Now notify the control room at the phone/radio point by the gate before fighting the fire.",
+            "عزل الفني المحول محليًا — توقف القوس الكهربائي. الآن أبلغ غرفة التحكم من نقطة الهاتف/اللاسلكي قرب البوابة قبل مكافحة الحريق.",
+          )
       : t(
           "Power isolated at the main breaker. Arcing stopped — now it is an ordinary cable fire.",
           "تم عزل التيار من القاطع الرئيسي. توقف القوس الكهربائي — الآن هو حريق كابلات عادي.",
@@ -3449,6 +3544,104 @@ export function Simulator3D({
     setHud((h) => ({ ...h, powerIsolated: true }));
     sndOk();
   }, [emit, initAudio, isTransformerRoom, say, sndOk, t]);
+
+  // Control-room phone/radio point (transformer yard). Before
+  // isolation: request isolation from control — the call itself
+  // notifies control (mandatory), confirmation lands after a short
+  // ringing delay and arcing stops. After a local technician
+  // isolation: notify control. Either isolation path is correct
+  // with no deduction; using the second path afterwards is free.
+  const requestControl = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!isTransformerRoom || !game.started || game.finished) return;
+    if (game.controlPending) {
+      say(t(
+        "Confirming with the control room…",
+        "جارٍ تأكيد العزل من التحكم…",
+      ));
+      return;
+    }
+    if (game.powerIsolated && game.controlNotified) {
+      say(t(
+        "Transformer already isolated and the control room already notified.",
+        "المحول معزول بالفعل وغرفة التحكم مُبلَّغة بالفعل.",
+      ));
+      sndClick();
+      return;
+    }
+    const phone = refs?.controlPos ?? new THREE.Vector3(1.85, 1.42, 4.88);
+    if (Math.hypot(game.pos.x - phone.x, game.pos.z - phone.z) > 2.4) {
+      say(game.powerIsolated
+        ? t(
+            "Move closer to the control-room phone/radio point by the gate to notify control.",
+            "اقترب من نقطة هاتف/لاسلكي غرفة التحكم قرب البوابة لإبلاغ التحكم.",
+          )
+        : t(
+            "Move closer to the control-room phone/radio point by the gate to request isolation — or isolate locally at the technician switch on the side fence.",
+            "اقترب من نقطة هاتف/لاسلكي غرفة التحكم قرب البوابة لطلب العزل — أو اعزل محليًا من مفتاح الفني على السور الجانبي.",
+          ));
+      return;
+    }
+    const notifyOnly = game.powerIsolated;
+    game.controlPending = true;
+    setHud((h) => ({ ...h, controlPending: true }));
+    if (!notifyOnly) {
+      // The call itself notifies control of the emergency; the
+      // isolation confirmation follows after the ringing delay.
+      game.controlNotified = true;
+      emit("control_notified");
+      setHud((h) => ({ ...h, controlNotified: true }));
+    }
+    say(notifyOnly
+      ? t("Notifying the control room…", "جارٍ إبلاغ غرفة التحكم…")
+      : t(
+          "Confirming isolation with the control room…",
+          "جارٍ تأكيد العزل من التحكم…",
+        ));
+    sndRadioRing();
+    window.setTimeout(() => {
+      // Stale timer after a preview restart / finish: never emit
+      // into a different run or after the terminal event.
+      if (gameRef.current !== game) return;
+      game.controlPending = false;
+      setHud((h) => ({ ...h, controlPending: false }));
+      if (game.finished || !game.started) return;
+      if (notifyOnly) {
+        game.controlNotified = true;
+        emit("control_notified");
+        if (refs?.controlMat) refs.controlMat.color.setHex(0x2e9e4f);
+        setHud((h) => ({ ...h, controlNotified: true }));
+        say(t(
+          "Control room notified — isolation confirmed with control. Now tackle the oil-pool fire from a safe distance.",
+          "تم إبلاغ غرفة التحكم — تأكد العزل لدى التحكم. الآن عالج حريق بركة الزيت من مسافة آمنة.",
+        ));
+        sndRadioConfirm();
+        return;
+      }
+      if (game.powerIsolated) {
+        // Technician isolated locally while the call was confirming:
+        // already isolated and notified — no duplicate event.
+        if (refs?.controlMat) refs.controlMat.color.setHex(0x2e9e4f);
+        say(t(
+          "Control room confirms: transformer already isolated and control notified.",
+          "غرفة التحكم تؤكد: المحول معزول بالفعل والتحكم مُبلَّغ.",
+        ));
+        sndRadioConfirm();
+        return;
+      }
+      game.powerIsolated = true;
+      if (refs?.controlMat) refs.controlMat.color.setHex(0x2e9e4f);
+      emit("power_isolated", { detail: "CONTROL" });
+      say(t(
+        "Control room isolated the transformer — de-energisation confirmed. Arcing stopped; now tackle the oil-pool fire from a safe distance.",
+        "عزلت غرفة التحكم المحول — تأكد فصل التيار. توقف القوس الكهربائي؛ الآن عالج حريق بركة الزيت من مسافة آمنة.",
+      ));
+      setHud((h) => ({ ...h, powerIsolated: true }));
+      sndRadioConfirm();
+    }, notifyOnly ? 1300 : 1800);
+  }, [emit, initAudio, isTransformerRoom, say, sndClick, sndRadioConfirm, sndRadioRing, t]);
 
   const openPanel = useCallback(() => {
     initAudio();
@@ -3553,13 +3746,14 @@ export function Simulator3D({
       case "ext:lift": liftExtinguisher(); return;
       case "alarm": raiseAlarm(); return;
       case "breaker": isolatePower(); return;
+      case "control": requestControl(); return;
       case "valve": isolateHeat(); return;
       case "panel": openPanel(); return;
       case "exit": withdraw(); return;
       default: break;
     }
     squeezeStart();
-  }, [isolateHeat, isolatePower, liftExtinguisher, openPanel, raiseAlarm, squeezeStart, withdraw]);
+  }, [isolateHeat, isolatePower, liftExtinguisher, openPanel, raiseAlarm, requestControl, squeezeStart, withdraw]);
 
   const startRun = useCallback(() => {
     initAudio();
@@ -3842,7 +4036,7 @@ export function Simulator3D({
     // Keyboard: use e.code (physical key position) so WASD works even
     // with an Arabic keyboard layout active, where e.key is not "w/a/s/d".
     const KEY_BY_CODE: Record<string, string> = {
-      KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyE: "e",
+      KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyE: "e", KeyC: "c",
       ArrowUp: "arrowup", ArrowDown: "arrowdown",
       ArrowLeft: "arrowleft", ArrowRight: "arrowright",
       Space: " ", Digit1: "1", Digit2: "2", Digit3: "3", Digit4: "4",
@@ -3881,6 +4075,7 @@ export function Simulator3D({
       else if (key === "2") grabHose();
       else if (key === "3" || key === " ") squeezeStart();
       else if (key === "4") { if (isChoiceRoom) isolatePower(); else isolateHeat(); }
+      else if (key === "c" && isTransformerRoom) requestControl();
       else if (key === "5" && isChoiceRoom) raiseAlarm();
       else if (key === "6" && isChoiceRoom) openPanel();
       else if (key === "7" && isChoiceRoom) withdraw();
@@ -4010,8 +4205,21 @@ export function Simulator3D({
                   range: 2.6,
                 })),
                 { action: "alarm", pos: refs.alarmPos, ar: "إطلاق الإنذار", en: "Raise alarm", range: 2.2 },
+                ...(refs.kind === "transformer" && refs.controlPos
+                  ? [{
+                      action: "control",
+                      pos: refs.controlPos,
+                      ar: game.powerIsolated && !game.controlNotified
+                        ? "إبلاغ التحكم"
+                        : "طلب العزل من التحكم",
+                      en: game.powerIsolated && !game.controlNotified
+                        ? "Notify control room"
+                        : "Request isolation — control room",
+                      range: 2.4,
+                    }]
+                  : []),
                 refs.kind === "transformer"
-                  ? { action: "breaker", pos: refs.valvePos, ar: "عزل المحول", en: "Isolate transformer", range: 2.7 }
+                  ? { action: "breaker", pos: refs.valvePos, ar: "عزل الفني (مفتاح العزل)", en: "Technician isolation switch", range: 2.7 }
                   : { action: "breaker", pos: refs.valvePos, ar: "عزل القاطع الرئيسي", en: "Isolate main breaker", range: 2.7 },
                 refs.kind === "transformer"
                   ? { action: "panel", pos: refs.panelPos, ar: "لمس المحول", en: "Touch transformer", range: 2.2 }
@@ -4747,8 +4955,8 @@ export function Simulator3D({
         <p className="pointer-events-none absolute bottom-[104px] left-1/2 z-[6] max-w-[96%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-black/50 px-4 py-[5px] text-[12.5px] font-bold text-white/[.88] [text-shadow:0_1px_5px_#000]">
           {isTransformerRoom
             ? t(
-                "WASD walk • 5 alarm • 8/9/0 choose extinguisher (E nearest) • 4 isolate transformer • 1 pin • 2 hose • hold Space to spray • 7 withdraw at gate",
-                "WASD للمشي • 5 للإنذار • E لاختيار/تبديل الطفاية • 4 لعزل المحول • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند البوابة",
+                "WASD walk • 5 alarm • C control-room isolation/notify • 4 technician isolation • 8/9/0 choose extinguisher (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at gate",
+                "WASD للمشي • 5 للإنذار • C لطلب العزل/إبلاغ التحكم • 4 لعزل الفني • E لاختيار/تبديل الطفاية • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند البوابة",
               )
             : isPanelRoom
               ? t(
@@ -4981,7 +5189,11 @@ export function Simulator3D({
         <div
           className={cn(
             "absolute bottom-[14px] z-[15] grid touch-none gap-2.5",
-            isChoiceRoom
+            isTransformerRoom
+              ? isDesktop
+                ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(5,148px)] gap-2.5 max-[820px]:grid-cols-[repeat(5,116px)]"
+                : "right-[10px] grid-cols-[repeat(3,88px)] gap-1.5 [&>button]:min-h-14 [&>button]:px-1 [&>button]:text-[12px]"
+              : isChoiceRoom
               ? isDesktop
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(4,152px)] gap-2.5 max-[820px]:grid-cols-[repeat(4,118px)]"
                 : "right-[14px] grid-cols-[repeat(2,92px)] gap-1.5 [&>button]:min-h-14 [&>button]:px-1 [&>button]:text-[12px]"
@@ -5030,17 +5242,38 @@ export function Simulator3D({
           </button>
           {isChoiceRoom ? (
             <button type="button" className={cn(actionButton, hud.powerIsolated && doneButton)} onClick={isolatePower}>
-              <span>{isTransformerRoom ? t("Isolate transformer", "عزل المحول") : t("Main breaker", "القاطع الرئيسي")}<kbd className={kbdChip}>4</kbd></span>
+              <span>{isTransformerRoom ? t("Technician isolation", "عزل الفني") : t("Main breaker", "القاطع الرئيسي")}<kbd className={kbdChip}>4</kbd></span>
               <small className="text-[11px] font-bold opacity-75">
                 {hud.powerIsolated
                   ? isTransformerRoom ? t("transformer isolated ✓", "تم عزل المحول ✓") : t("power isolated ✓", "تم عزل التيار ✓")
-                  : isTransformerRoom ? t("isolation switch (side fence)", "مفتاح العزل (السور الجانبي)") : t("isolate power (side wall)", "عزل التيار (جدار جانبي)")}
+                  : isTransformerRoom ? t("local switch (side fence)", "مفتاح العزل (السور الجانبي)") : t("isolate power (side wall)", "عزل التيار (جدار جانبي)")}
               </small>
             </button>
           ) : (
             <button type="button" className={cn(actionButton, hud.heatIsolated && doneButton)} onClick={isolateHeat}>
               <span>{t("Gas valve", "محبس الغاز")}<kbd className={kbdChip}>4</kbd></span>
               <small className="text-[11px] font-bold opacity-75">{hud.heatIsolated ? t("gas isolated ✓", "تم إغلاق الغاز ✓") : t("isolate heat/gas", "إغلاق الغاز / الحرارة")}</small>
+            </button>
+          )}
+          {isTransformerRoom && (
+            <button type="button" className={cn(actionButton, hud.controlNotified && hud.powerIsolated && doneButton, hud.powerIsolated && !hud.controlNotified && "border-[#ffcf4d] shadow-[0_0_18px_rgba(255,207,77,.55)]")} onClick={requestControl}>
+              <span>
+                {hud.controlNotified && hud.powerIsolated
+                  ? t("Control notified", "تم إبلاغ التحكم")
+                  : hud.powerIsolated
+                    ? t("Notify control room", "إبلاغ التحكم")
+                    : t("Control-room isolation", "طلب العزل من التحكم")}
+                <kbd className={kbdChip}>C</kbd>
+              </span>
+              <small className="text-[11px] font-bold opacity-75">
+                {hud.controlPending
+                  ? t("confirming with control…", "جارٍ التأكيد من التحكم…")
+                  : hud.controlNotified && hud.powerIsolated
+                    ? t("control notified ✓", "تم إبلاغ التحكم ✓")
+                    : hud.powerIsolated
+                      ? t("mandatory — phone/radio by gate", "إلزامي — هاتف/لاسلكي قرب البوابة")
+                      : t("phone/radio by gate", "هاتف/لاسلكي قرب البوابة")}
+              </small>
             </button>
           )}
           {isChoiceRoom && (
@@ -5113,8 +5346,8 @@ export function Simulator3D({
               <p className="font-extrabold">
                 {isTransformerRoom
                   ? t(
-                      "Extinguisher point by the gate: CO₂ (black), ABC dry powder (blue), water (red). Choose correctly — water/foam on a live transformer can kill. Isolation switch is on the side fence; stay behind the marked safety barrier until isolation is confirmed.",
-                      "نقطة الطفايات قرب البوابة: CO₂ (أسود)، بودرة ABC (أزرق)، ماء (أحمر). اختر الصحيح — الماء/الرغوة على محول حي قد يقتل. مفتاح العزل على السور الجانبي؛ ابق خلف حاجز الأمان المحدد حتى تأكيد العزل.",
+                      "Extinguisher point by the gate: CO₂ (black), ABC dry powder (blue), water (red). Choose correctly — water/foam on a live transformer can kill. Isolation: request it from the control room at the phone/radio point by the gate, or the technician isolates locally at the switch on the side fence — both are correct in this emergency, but notifying the control room is mandatory in all cases before fighting the fire. Stay behind the marked safety barrier until isolation is confirmed.",
+                      "نقطة الطفايات قرب البوابة: CO₂ (أسود)، بودرة ABC (أزرق)، ماء (أحمر). اختر الصحيح — الماء/الرغوة على محول حي قد يقتل. العزل: اطلبه من غرفة التحكم من نقطة الهاتف/اللاسلكي قرب البوابة، أو يعزل الفني محليًا من المفتاح على السور الجانبي — كلاهما صحيح في حالة الطوارئ، لكن إبلاغ غرفة التحكم إلزامي في جميع الحالات قبل مكافحة الحريق. ابق خلف حاجز الأمان المحدد حتى تأكيد العزل.",
                     )
                   : isPanelRoom
                     ? t(
@@ -5151,8 +5384,8 @@ export function Simulator3D({
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
               {isTransformerRoom
                 ? t(
-                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, 8 CO2 / 9 ABC / 0 water to choose at the point by the gate (E takes nearest), 4 isolate transformer, 1 pin, 2 hose, hold Space to spray at the pool base, 6 touch transformer, 7 withdraw at the gate. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
-                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار، E لاختيار/تبديل الطفاية من النقطة قرب البوابة، 4 لعزل المحول، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة البركة، 6 للمس المحول، 7 للانسحاب عند البوابة. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
+                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, C request isolation from / notify the control room (phone/radio by the gate), 4 technician isolation switch, 8 CO2 / 9 ABC / 0 water to choose at the point by the gate (E takes nearest), 1 pin, 2 hose, hold Space to spray at the pool base, 6 touch transformer, 7 withdraw at the gate. You can also click the objects themselves. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
+                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار، C لطلب العزل من التحكم/إبلاغه (الهاتف/اللاسلكي قرب البوابة)، 4 لمفتاح عزل الفني، E لاختيار/تبديل الطفاية من النقطة قرب البوابة، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة البركة، 6 للمس المحول، 7 للانسحاب عند البوابة. ويمكنك أيضًا النقر على الأشياء نفسها. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
                   )
                 : isPanelRoom
                   ? t(
@@ -5302,8 +5535,8 @@ export function Simulator3D({
             <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">
               {isTransformerRoom
                 ? t(
-                    "Start at 100. Pass requires the fire fully out — or a correct safe withdrawal — within 03:00 and a score of at least 70. Water/foam on a live transformer, touching it while live or burning, or staying beyond the safety barrier before isolation is an immediate fail.",
-                    "تبدأ من 100. النجاح يشترط إطفاء الحريق كاملًا — أو انسحابًا آمنًا صحيحًا — خلال 03:00 ودرجة لا تقل عن 70. الماء/الرغوة على محول حي، أو لمسه وهو حي أو مشتعل، أو البقاء خلف حاجز الأمان قبل العزل = رسوب فوري.",
+                    "Start at 100. Pass requires the fire fully out — or a correct safe withdrawal — within 03:00 and a score of at least 70. Isolation via the control room or the technician locally are both correct with no deduction, but notifying the control room is mandatory in all cases (-10 if missed). Water/foam on a live transformer, touching it while live or burning, or staying beyond the safety barrier before isolation is an immediate fail.",
+                    "تبدأ من 100. النجاح يشترط إطفاء الحريق كاملًا — أو انسحابًا آمنًا صحيحًا — خلال 03:00 ودرجة لا تقل عن 70. العزل من غرفة التحكم أو من الفني محليًا كلاهما صحيح بدون خصم، لكن إبلاغ غرفة التحكم إلزامي في جميع الحالات (خصم 10 عند تركه). الماء/الرغوة على محول حي، أو لمسه وهو حي أو مشتعل، أو البقاء خلف حاجز الأمان قبل العزل = رسوب فوري.",
                   )
                 : isPanelRoom
                   ? t(

@@ -18,10 +18,11 @@ const ev = (type: Sim3dEvent["type"], atSeconds: number, extra: Partial<Sim3dEve
 const yard = (events: Sim3dEvent[]) =>
   scoreSim3dEvents(events, { scenarioCode: "ELECTRICAL_TRANSFORMER_FIRE" });
 
-/** Alarm + isolate + CO2 + PASS, pool fire out. */
+/** Alarm + technician isolate + notify control + CO2 + PASS, fire out. */
 const co2Pass: Sim3dEvent[] = [
   ev("alarm_raised", 5),
-  ev("power_isolated", 14),
+  ev("power_isolated", 14, { detail: "TECHNICIAN" }),
+  ev("control_notified", 18),
   ev("extinguisher_chosen", 22, { detail: "CO2" }),
   ev("extinguisher_lifted", 22, { detail: "CO2" }),
   ev("pin_removed", 27),
@@ -78,7 +79,8 @@ describe("transformer yard scoring", () => {
   it("water after isolation spreads the oil pool: -20, not critical", () => {
     const result = yard([
       ev("alarm_raised", 5),
-      ev("power_isolated", 14),
+      ev("power_isolated", 14, { detail: "TECHNICIAN" }),
+      ev("control_notified", 18),
       ev("extinguisher_chosen", 22, { detail: "WATER" }),
       ev("pin_removed", 27),
       ev("hose_grabbed", 30, { pinRemoved: true }),
@@ -97,8 +99,9 @@ describe("transformer yard scoring", () => {
       ev("extinguisher_chosen", 14, { detail: "CO2" }),
       ev("pin_removed", 19),
       ev("hose_grabbed", 22, { pinRemoved: true }),
+      ev("control_notified", 24),
       ev("agent_on_fire", 26, { detail: "CO2" }),
-      ev("power_isolated", 48),
+      ev("power_isolated", 48, { detail: "CONTROL" }),
       ev("agent_on_fire", 55, { detail: "CO2" }),
       ev("fire_out", 80),
     ]);
@@ -145,7 +148,8 @@ describe("transformer yard scoring", () => {
   it("out-of-order pin/hose deducts like every room", () => {
     const result = yard([
       ev("alarm_raised", 5),
-      ev("power_isolated", 14),
+      ev("power_isolated", 14, { detail: "TECHNICIAN" }),
+      ev("control_notified", 18),
       ev("extinguisher_chosen", 22, { detail: "CO2" }),
       ev("hose_grabbed", 26, { pinRemoved: false }),
       ev("squeeze_attempt", 28, { pinRemoved: false, hoseGrabbed: true }),
@@ -161,6 +165,7 @@ describe("transformer yard scoring", () => {
 
   it("no alarm / no isolation deduct 5 each with transformer wording", () => {
     const events = co2Pass.filter((e) => e.type !== "alarm_raised" && e.type !== "power_isolated");
+    // control_notified stays, so only alarm/isolation/spray deduct.
     const result = yard(events);
     // Also sprayed before isolation (-10): total 100-5-5-10.
     expect(result.score).toBe(80);
@@ -169,13 +174,14 @@ describe("transformer yard scoring", () => {
     );
     expect(
       result.deductions.find((d) => d.code === "POWER_NOT_ISOLATED")?.reasonEn,
-    ).toContain("isolation switch");
+    ).toContain("control room");
   });
 
   it("correct withdrawal: empty extinguisher after alarm + isolation passes", () => {
     const result = yard([
       ev("alarm_raised", 5),
-      ev("power_isolated", 14),
+      ev("power_isolated", 14, { detail: "TECHNICIAN" }),
+      ev("control_notified", 18),
       ev("extinguisher_chosen", 22, { detail: "CO2" }),
       ev("pin_removed", 27),
       ev("hose_grabbed", 30, { pinRemoved: true }),
@@ -192,6 +198,108 @@ describe("transformer yard scoring", () => {
     const result = yard([ev("alarm_raised", 5), ev("withdrawn", 12)]);
     expect(result).toMatchObject({ passed: false, correctWithdrawal: false });
     expect(result.deductions.map((d) => d.code)).toContain("UNJUSTIFIED_WITHDRAWAL");
+  });
+
+  it("control-room isolation (notification inherent) scores the same as technician + notify", () => {
+    const viaControl = co2Pass
+      .filter((e) => e.type !== "control_notified")
+      .map((e) => (e.type === "power_isolated" ? { ...e, detail: "CONTROL" } : e));
+    expect(yard(viaControl)).toMatchObject({ score: 100, passed: true, controlNotified: true });
+    expect(yard(viaControl).deductions).toEqual([]);
+    // Client emits control_notified at the call, isolation on confirm.
+    const callThenConfirm = [
+      ev("alarm_raised", 5),
+      ev("control_notified", 12),
+      ev("power_isolated", 14, { detail: "CONTROL" }),
+      ...co2Pass.slice(3),
+    ];
+    expect(yard(callThenConfirm)).toMatchObject({ score: 100, passed: true });
+    // Technician path (co2Pass) is also 100 — identical outcome.
+    expect(yard(co2Pass).score).toBe(yard(viaControl).score);
+  });
+
+  it("notify before local isolation is also correct (either order, no deduction)", () => {
+    const notifyFirst = [
+      ev("alarm_raised", 5),
+      ev("control_notified", 10),
+      ev("power_isolated", 16, { detail: "TECHNICIAN" }),
+      ...co2Pass.slice(3),
+    ];
+    expect(yard(notifyFirst)).toMatchObject({ score: 100, passed: true });
+    expect(yard(notifyFirst).deductions).toEqual([]);
+  });
+
+  it("using both isolation paths is free (no extra deduction)", () => {
+    const both = [
+      ev("alarm_raised", 5),
+      ev("power_isolated", 14, { detail: "TECHNICIAN" }),
+      ev("control_notified", 18),
+      ev("power_isolated", 20, { detail: "CONTROL" }),
+      ...co2Pass.slice(3),
+    ];
+    expect(yard(both)).toMatchObject({ score: 100, passed: true });
+    const bothReverse = [
+      ev("alarm_raised", 5),
+      ev("control_notified", 12),
+      ev("power_isolated", 14, { detail: "CONTROL" }),
+      ev("power_isolated", 20, { detail: "TECHNICIAN" }),
+      ...co2Pass.slice(3),
+    ];
+    expect(yard(bothReverse)).toMatchObject({ score: 100, passed: true });
+  });
+
+  it("local isolation without notifying control: -10 once, not critical", () => {
+    const noNotify = co2Pass.filter((e) => e.type !== "control_notified");
+    const result = yard(noNotify);
+    expect(result.criticalFail).toBe(false);
+    expect(result.controlNotified).toBe(false);
+    expect(result.score).toBe(90);
+    // Spraying before notification triggers it; end check must not double-count.
+    expect(result.deductions).toMatchObject([{ code: "CONTROL_NOT_NOTIFIED", points: -10 }]);
+    expect(result.deductions[0].reasonEn).toContain("mandatory");
+    expect(result.deductions[0].reasonAr).toContain("إبلاغ غرفة التحكم");
+  });
+
+  it("spray before notification deducts -10 even if notified afterwards", () => {
+    const lateNotify = [
+      ev("alarm_raised", 5),
+      ev("power_isolated", 14, { detail: "TECHNICIAN" }),
+      ...co2Pass.slice(3, 7), // choose/lift/pin/hose
+      ev("agent_on_fire", 34, { detail: "CO2" }),
+      ev("control_notified", 44),
+      ev("fire_out", 62),
+    ];
+    const result = yard(lateNotify);
+    expect(result.score).toBe(90);
+    expect(result.deductions).toMatchObject([{ code: "CONTROL_NOT_NOTIFIED", points: -10 }]);
+  });
+
+  it("missing notification at withdrawal/timeout also deducts -10 once", () => {
+    const withdrew = yard([
+      ev("alarm_raised", 5),
+      ev("power_isolated", 14, { detail: "TECHNICIAN" }),
+      ev("extinguisher_chosen", 22, { detail: "CO2" }),
+      ev("pin_removed", 27),
+      ev("hose_grabbed", 30, { pinRemoved: true }),
+      ev("agent_empty", 66),
+      ev("withdrawn", 74),
+    ]);
+    expect(withdrew.deductions).toMatchObject([{ code: "CONTROL_NOT_NOTIFIED", points: -10 }]);
+    expect(withdrew.score).toBe(90);
+  });
+
+  it("water on live transformer stays critical whichever isolation path follows", () => {
+    const result = yard([
+      ev("alarm_raised", 5),
+      ev("control_notified", 10),
+      ev("extinguisher_chosen", 14, { detail: "WATER" }),
+      ev("pin_removed", 19),
+      ev("hose_grabbed", 22, { pinRemoved: true }),
+      ev("agent_on_fire", 26, { detail: "WATER" }),
+      ev("power_isolated", 40, { detail: "CONTROL" }),
+      ev("critical", 40, { detail: "WATER_ON_LIVE_TRANSFORMER" }),
+    ]);
+    expect(result).toMatchObject({ passed: false, criticalFail: true });
   });
 
   it("panel scoring is untouched by transformer rules", () => {
@@ -230,7 +338,8 @@ describe("transformer submission mapping + questions", () => {
     expect(weaknesses.some((w) => w.en.includes("oil pool"))).toBe(true);
     const co2 = build(co2Pass, "fire_out");
     const strengths = JSON.parse(co2.result.strengths) as Array<{ en: string }>;
-    expect(strengths.some((s) => s.en.includes("Isolated the transformer"))).toBe(true);
+    expect(strengths.some((s) => s.en.includes("local switch (technician)"))).toBe(true);
+    expect(strengths.some((s) => s.en.includes("Notified the control room"))).toBe(true);
     const competencies = JSON.parse(co2.result.competencies) as Array<{ type: string; correct: number }>;
     expect(competencies.find((c) => c.type === "EXTINGUISHER_CHOICE")?.correct).toBe(1);
     expect(competencies.find((c) => c.type === "ALARM_AND_ISOLATION")?.correct).toBe(1);
@@ -248,8 +357,8 @@ describe("transformer submission mapping + questions", () => {
     expect(JSON.parse(critical.result.criticalErrors)).toEqual(["TRANSFORMER_BARRIER_CROSSED"]);
   });
 
-  it("has 5 bilingual transformer questions; panel bank unchanged", () => {
-    expect(SIM3D_TRANSFORMER_QUESTIONS).toHaveLength(5);
+  it("has 6 bilingual transformer questions; panel bank unchanged", () => {
+    expect(SIM3D_TRANSFORMER_QUESTIONS).toHaveLength(6);
     for (const q of SIM3D_TRANSFORMER_QUESTIONS) {
       expect(q.textAr.length).toBeGreaterThan(0);
       expect(q.textEn.length).toBeGreaterThan(0);
@@ -271,6 +380,8 @@ describe("transformer submission mapping + questions", () => {
     );
     expect(
       gradeSim3dQuestions(allRight, getSim3dQuestions("ELECTRICAL_TRANSFORMER_FIRE")),
-    ).toMatchObject({ correct: 5, scorePercent: 100 });
+    ).toMatchObject({ correct: 6, scorePercent: 100 });
+    const notifyQ = SIM3D_TRANSFORMER_QUESTIONS.find((q) => q.id === "transformer-notify-control");
+    expect(notifyQ?.options.find((o) => o.id === notifyQ.correctId)?.en).toContain("mandatory");
   });
 });

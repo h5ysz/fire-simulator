@@ -204,7 +204,7 @@ export const SIM3D_TRANSFORMER_QUESTIONS: Sim3dQuestion[] = [
     textAr: "محول زيتي يُحدث قوسًا كهربائيًا وبركة زيته مشتعلة. ماذا تفعل أولًا؟",
     options: [
       { id: "a", en: "Cross the barrier and start spraying from close range", ar: "أتجاوز الحاجز وأبدأ الرش من مسافة قريبة" },
-      { id: "b", en: "Raise the alarm, keep everyone behind the safety barrier, and isolate the transformer before approaching", ar: "أطلق الإنذار، وأبقي الجميع خلف حاجز الأمان، وأعزل المحول قبل الاقتراب" },
+      { id: "b", en: "Raise the alarm, keep everyone behind the safety barrier, notify the control room, and isolate the transformer (via control or the technician switch) before approaching", ar: "أطلق الإنذار، وأبقي الجميع خلف حاجز الأمان، وأبلغ غرفة التحكم، وأعزل المحول (من التحكم أو مفتاح الفني) قبل الاقتراب" },
       { id: "c", en: "Touch the tank to check how hot it is", ar: "ألمس جسم المحول لفحص حرارته" },
     ],
     correctId: "b",
@@ -252,6 +252,17 @@ export const SIM3D_TRANSFORMER_QUESTIONS: Sim3dQuestion[] = [
       { id: "c", en: "Climb up and pull the cables off the bushings", ar: "أتسلق وأسحب الكابلات عن العوازل" },
     ],
     correctId: "a",
+  },
+  {
+    id: "transformer-notify-control",
+    textEn: "In the emergency the technician isolated the transformer locally at the switch. What is still mandatory before fighting the fire?",
+    textAr: "في حالة الطوارئ عزل الفني المحول محليًا من المفتاح. ما الذي يبقى إلزاميًا قبل مكافحة الحريق؟",
+    options: [
+      { id: "a", en: "Nothing — local isolation is enough on its own", ar: "لا شيء — العزل المحلي يكفي وحده" },
+      { id: "b", en: "Notify the control room (phone/radio point) — notification is mandatory in all cases", ar: "إبلاغ غرفة التحكم (نقطة الهاتف/اللاسلكي) — الإبلاغ إلزامي في جميع الحالات" },
+      { id: "c", en: "Re-energise the transformer to check the fault", ar: "إعادة توصيل التيار للمحول لفحص العطل" },
+    ],
+    correctId: "b",
   },
 ];
 

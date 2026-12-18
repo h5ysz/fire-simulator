@@ -39,6 +39,16 @@
 // arc zone, touch, withdrawal) with transformer wording, plus:
 //   CO2/ABC discharged before isolation ..... -10 (fire cannot be fully
 //     extinguished while live; heavily reduced effect in the engine)
+//   Isolation may come from the control room (detail CONTROL) or the
+//   technician's local switch (detail TECHNICIAN) — emergency case,
+//   both correct, no deduction either way, using both is free. But
+//   notifying the control room is MANDATORY in all cases: requesting
+//   isolation from control notifies inherently; after a local
+//   technician isolation the trainee must still notify control via
+//   the phone/radio point before fighting the fire.
+//   fighting before notifying control ....... -10 once
+//   (CONTROL_NOT_NOTIFIED; also applied at fire-out/withdrawal/
+//   timeout if never notified — never double-counted, not critical)
 //   water after isolation ................... -20 (spreads the oil pool)
 //   water/foam on a LIVE transformer, crossing the safety barrier and
 //   staying >2 s, or touching the live/burning transformer = critical.
@@ -55,7 +65,8 @@ export type Sim3dEventType =
   | "no_sweep" // effective discharge without side-to-side sweeping
   | "heat_isolated" // stove/gas/energy source turned off safely
   | "alarm_raised" // panel room: fire alarm call point operated
-  | "power_isolated" // panel room: main breaker/isolator opened
+  | "power_isolated" // breaker/isolator opened; transformer detail = CONTROL | TECHNICIAN (both correct)
+  | "control_notified" // transformer yard: control room notified (mandatory; inherent in a control-room isolation request)
   | "extinguisher_chosen" // panel room: detail = CO2 | DRY_POWDER_ABC | WATER
   | "extinguisher_swapped" // panel room: put one back, took another (detail = new type)
   | "agent_on_fire" // discharge actually reached the fire (detail = agent type)
@@ -97,6 +108,7 @@ export type DeductionCode =
   | "ARC_ZONE"
   | "UNJUSTIFIED_WITHDRAWAL"
   | "SPRAY_BEFORE_ISOLATION"
+  | "CONTROL_NOT_NOTIFIED"
   | "EXTINGUISHER_EMPTY";
 
 export interface Sim3dDeduction {
@@ -121,6 +133,8 @@ export interface Sim3dScoreOutcome {
   correctWithdrawal: boolean;
   alarmRaised: boolean;
   powerIsolated: boolean;
+  /** Transformer yard: control room notified (mandatory step). */
+  controlNotified: boolean;
   /** Last extinguisher type chosen (panel room), if any. */
   extinguisherType: string | null;
   failReasonsAr: string[];
@@ -220,6 +234,12 @@ const RULES: Record<
     reasonAr: "الانسحاب دون محاولة جدية رغم إمكانية التعامل مع الحريق",
     reasonEn: "Withdrew without a serious attempt although the fire was fightable",
   },
+  CONTROL_NOT_NOTIFIED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم إبلاغ غرفة التحكم — الإبلاغ إلزامي حتى عند عزل الفني محليًا",
+    reasonEn: "Did not notify the control room — notification is mandatory even when the technician isolates locally",
+  },
   SPRAY_BEFORE_ISOLATION: {
     points: -10,
     cap: -10,
@@ -242,6 +262,7 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
   "SPRAY_BEFORE_ISOLATION",
+  "CONTROL_NOT_NOTIFIED",
 ];
 
 export type Sim3dRubricRow = {
@@ -259,7 +280,7 @@ export const SIM3D_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCo
 
 /** Rubric rows for the electrical panel room (heat row replaced). */
 export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCode[])
-  .filter((code) => code !== "HEAT_NOT_ISOLATED")
+  .filter((code) => code !== "HEAT_NOT_ISOLATED" && code !== "CONTROL_NOT_NOTIFIED")
   .map((code) => ({ code, ...RULES[code] }));
 
 export const SIM3D_PANEL_SCENARIO_CODE = "ELECTRICAL_PANEL_FIRE";
@@ -270,8 +291,8 @@ const TRANSFORMER_RULE_OVERRIDES: Partial<
   Record<DeductionCode, { reasonAr: string; reasonEn: string }>
 > = {
   POWER_NOT_ISOLATED: {
-    reasonAr: "عدم عزل المحول من مفتاح العزل",
-    reasonEn: "Did not isolate the transformer at the isolation switch",
+    reasonAr: "عدم عزل المحول — لا من غرفة التحكم ولا من مفتاح عزل الفني",
+    reasonEn: "Did not isolate the transformer — neither via the control room nor the technician's isolation switch",
   },
   WRONG_EXTINGUISHER_WATER: {
     reasonAr: "استخدام الماء على بركة زيت المحول بعد العزل — ينشر الزيت المشتعل",
@@ -362,6 +383,7 @@ export function scoreSim3dEvents(
   let heatIsolated = false;
   let alarmRaised = false;
   let powerIsolated = false;
+  let controlNotified = false;
   let extinguisherType: string | null = null;
   let dischargedOnFire = false;
   let emptyOutstanding = false;
@@ -416,6 +438,12 @@ export function scoreSim3dEvents(
         break;
       case "power_isolated":
         powerIsolated = true;
+        // Isolation requested from the control room notifies it
+        // inherently; a technician's local isolation does not.
+        if (event.detail === "CONTROL") controlNotified = true;
+        break;
+      case "control_notified":
+        controlNotified = true;
         break;
       case "extinguisher_chosen":
         extinguisherType = event.detail ?? extinguisherType;
@@ -435,6 +463,11 @@ export function scoreSim3dEvents(
       }
       case "agent_on_fire": {
         dischargedOnFire = true;
+        // Fighting before notifying control: -10 once (the end-of-test
+        // check below shares the same cap, so no double count).
+        if (isTransformer && !controlNotified) {
+          deduct("CONTROL_NOT_NOTIFIED", event.atSeconds);
+        }
         const agent = event.detail ?? extinguisherType;
         if (agent === "WATER") {
           if (!powerIsolated) {
@@ -530,6 +563,9 @@ export function scoreSim3dEvents(
     if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
     if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
   }
+  if (isTransformer && (fireOut || withdrawn || timedOut) && !controlNotified) {
+    deduct("CONTROL_NOT_NOTIFIED", endAt);
+  }
   if (unjustifiedWithdrawal) deduct("UNJUSTIFIED_WITHDRAWAL", endAt);
   if (isPanel && emptyOutstanding && !fireOut && !correctWithdrawal) {
     deduct("EXTINGUISHER_EMPTY", emptyAtSeconds);
@@ -578,6 +614,7 @@ export function scoreSim3dEvents(
     correctWithdrawal,
     alarmRaised,
     powerIsolated,
+    controlNotified,
     extinguisherType,
     failReasonsAr,
     failReasonsEn,
