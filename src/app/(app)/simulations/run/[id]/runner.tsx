@@ -160,6 +160,9 @@ export function Runner(props: RunnerProps) {
         scenarioCode={props.initial.scenario.code}
         attemptApi={attemptApi}
         resultPath={resultPath}
+        exitPath={
+          props.exitHref ?? (props.publicToken ? `/t/${props.publicToken}` : "/simulations")
+        }
         preview={props.initial.attempt.preview}
       />
     );

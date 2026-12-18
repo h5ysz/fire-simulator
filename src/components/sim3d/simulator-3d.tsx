@@ -2217,6 +2217,7 @@ export function Simulator3D({
 
   const handleExit = useCallback(() => {
     disposeAudio();
+    if (document.pointerLockElement) document.exitPointerLock();
     if (onExit) onExit();
     else router.push("/simulations");
   }, [disposeAudio, onExit, router]);
@@ -3940,7 +3941,7 @@ export function Simulator3D({
               : t(QUALITY[setting].labelEn, QUALITY[setting].labelAr)}
           </button>
         ))}
-        <label className="hidden items-center gap-1 px-1 text-xs font-bold md:flex" title={t("Field of view", "زاوية الرؤية")}>
+        <label className="flex items-center gap-1 px-1 text-xs font-bold" title={t("Field of view", "زاوية الرؤية")}>
           FOV
           <input
             type="range"
@@ -4211,12 +4212,12 @@ export function Simulator3D({
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
               {isPanelRoom
                 ? t(
-                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, 8 CO2 / 9 ABC / 0 water to choose at the point by the exit (E takes nearest), 4 main breaker, 1 pin, 2 hose, hold Space to spray at the base, 6 open panel, 7 withdraw at the exit door. Phone: joystick, drag to look, on-screen buttons.",
-                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار، E لاختيار/تبديل الطفاية من النقطة قرب المخرج، 4 للقاطع الرئيسي، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على القاعدة، 6 لفتح اللوحة، 7 للانسحاب عند باب المخرج. الجوال: عصا التحكم، اسحب للنظر، والأزرار على الشاشة.",
+                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, 8 CO2 / 9 ABC / 0 water to choose at the point by the exit (E takes nearest), 4 main breaker, 1 pin, 2 hose, hold Space to spray at the base, 6 open panel, 7 withdraw at the exit door. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
+                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار، E لاختيار/تبديل الطفاية من النقطة قرب المخرج، 4 للقاطع الرئيسي، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على القاعدة، 6 لفتح اللوحة، 7 للانسحاب عند باب المخرج. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
                   )
                 : t(
-                    "Computer: click the scene to capture the mouse (cursor hides), move the mouse to look/aim, WASD/arrows to walk, E lift extinguisher, 1 pin, 2 hose, 4 gas valve, hold Space or the left mouse button to spray. Press Esc to release the mouse — then the on-screen buttons, including the end button, are clickable again. Phone: joystick to walk, drag to look, on-screen buttons.",
-                    "الكمبيوتر: انقر على المشهد لالتقاط الفأرة (يختفي المؤشر)، حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD أو الأسهم، E لرفع الطفاية، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة أو زر الفأرة الأيسر للرش. اضغط Esc لتحرير الفأرة — عندها تعود أزرار الشاشة قابلة للنقر، ومنها زر الإنهاء. الجوال: عصا التحكم للحركة، اسحب للنظر، والأزرار على الشاشة.",
+                    "Computer: click the scene to capture the mouse (cursor hides), move the mouse to look/aim, WASD/arrows to walk, E lift extinguisher, 1 pin, 2 hose, 4 gas valve, hold Space or the left mouse button to spray. Press Esc to release the mouse — then the on-screen buttons are clickable again. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
+                    "الكمبيوتر: انقر على المشهد لالتقاط الفأرة (يختفي المؤشر)، حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD أو الأسهم، E لرفع الطفاية، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة أو زر الفأرة الأيسر للرش. اضغط Esc لتحرير الفأرة — عندها تعود أزرار الشاشة قابلة للنقر. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
                   )}
             </p>
             <div className="mt-3.5 flex flex-col gap-3">
@@ -4225,7 +4226,7 @@ export function Simulator3D({
                 onClick={startRun}
                 className="min-h-[58px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] px-5 text-[19px] font-black tracking-[.2px] text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985]"
               >
-                {isAssessment ? t("Start test", "بدء الاختبار") : t("Start preview", "بدء المعاينة")}
+                {t("Start test", "بدء الاختبار")}
               </button>
               <button
                 type="button"
