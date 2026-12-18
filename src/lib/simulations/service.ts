@@ -28,11 +28,14 @@ import { loadSimulatorDefaults } from "./settings";
 import { gradeForPercent } from "./grading";
 import {
   buildPendingQuestionsAnswers,
-  combineSim3dScores,
   getSim3dQuestions,
   gradeSim3dQuestions,
   publicSim3dQuestions,
   readPendingQuestions,
+  resolveSim3dFinalOutcome,
+  sim3dQuestionsShown,
+  sim3dTrainingRetryAllowed,
+  type Sim3dGradingMode,
 } from "./sim3d-questions";
 
 export class ServiceError extends Error {
@@ -226,6 +229,21 @@ function attemptDeadline(scenario: { code: string; durationMinutes: number }): D
   return new Date(Date.now() + scenario.durationMinutes * 60_000);
 }
 
+/**
+ * Global grading context for a scenario. Training mode (no grade,
+ * retry open) applies to the implemented 3D rooms; legacy decision
+ * scenarios keep their existing graded behaviour untouched.
+ */
+async function gradingContext(scenarioCode: string) {
+  const defaults = await loadSimulatorDefaults();
+  const implemented = Boolean(getSim3dRoom(scenarioCode)?.implemented);
+  return {
+    defaults,
+    implemented,
+    training: defaults.gradingMode === "training" && implemented,
+  };
+}
+
 function readSnapshot(attempt: { snapshot: string | null }): Snapshot {
   const snapshot = safeJsonObject<Snapshot | null>(attempt.snapshot, null);
   if (!snapshot || !Array.isArray(snapshot.stages) || snapshot.stages.length === 0) {
@@ -360,6 +378,11 @@ export async function startAttempt(params: {
     return { attempt: open, snapshot, resumed: true };
   }
 
+  // Training mode (3D rooms): retry is open — no attempt limit or
+  // cooldown — and finished training runs never count against the
+  // graded attempt limit when the mode switches back.
+  const grading = preview ? null : await gradingContext(scenario.code);
+  let previousCount = 0;
   if (!preview) {
     const previous = await db.simulationAttempt.findMany({
       where: {
@@ -369,16 +392,19 @@ export async function startAttempt(params: {
         status: { in: ["SUBMITTED", "GRADED", "ABANDONED"] },
       },
       orderBy: { submittedAt: "desc" },
+      include: { result: { select: { grade: true } } },
     });
-    if (previous.length >= scenario.maxAttempts) {
+    previousCount = previous.length;
+    const gradedPrevious = previous.filter((row) => row.result?.grade !== "TRAINING");
+    if (!grading?.training && gradedPrevious.length >= scenario.maxAttempts) {
       throw new ServiceError(
         `Attempt limit reached (${scenario.maxAttempts})`,
         "ATTEMPT_LIMIT",
         409,
       );
     }
-    const last = previous[0];
-    if (last?.submittedAt && scenario.retakeCooldownHours > 0) {
+    const last = gradedPrevious[0];
+    if (!grading?.training && last?.submittedAt && scenario.retakeCooldownHours > 0) {
       const readyAt = last.submittedAt.getTime() + scenario.retakeCooldownHours * 3_600_000;
       if (Date.now() < readyAt) {
         throw new ServiceError(
@@ -409,9 +435,9 @@ export async function startAttempt(params: {
         ? (await db.company.findUnique({ where: { id: trainee.companyId } }))?.name ?? null
         : null,
       courseName: "Fire safety practical",
-      mode: params.mode ?? "ASSESSMENT",
+      mode: grading?.training ? "TRAINING" : params.mode ?? "ASSESSMENT",
       status: "IN_PROGRESS",
-      attemptNumber: 1,
+      attemptNumber: grading?.training ? previousCount + 1 : 1,
       maxAttempts: scenario.maxAttempts,
       currentStageKey: firstStage.key,
       stagePath: JSON.stringify([firstStage.key]),
@@ -448,19 +474,35 @@ export async function startLinkedAttempt(link: {
   mode: "TRAINING" | "ASSESSMENT";
   createdBy: string | null;
 }) {
-  if (link.id) {
-    const open = await db.simulationTestLink.findUnique({ where: { id: link.id } });
-    if (open?.attemptId) {
-      const existing = await db.simulationAttempt.findUnique({ where: { id: open.attemptId } });
-      if (existing) return { attempt: existing, resumed: true };
-    }
-  }
-
   const scenario = await db.fireScenario.findFirst({
     where: { id: link.scenarioId, deletedAt: null },
     include: FULL_INCLUDE,
   });
   if (!scenario) throw new ServiceError("Scenario not found", "NOT_FOUND", 404);
+
+  const grading = await gradingContext(scenario.code);
+
+  // The attempt currently attached to the link, if any. In graded
+  // mode it is the one and only attempt. In training mode (3D rooms)
+  // a finished attempt may be retried: a fresh attempt replaces it
+  // on the link, and the finished training record stays in results
+  // under its original owner.
+  let previousAttempt: { id: string; status: string; attemptNumber: number } | null = null;
+  if (link.id) {
+    const open = await db.simulationTestLink.findUnique({ where: { id: link.id } });
+    if (open?.attemptId) {
+      const existing = await db.simulationAttempt.findUnique({ where: { id: open.attemptId } });
+      if (existing) {
+        const retry = sim3dTrainingRetryAllowed({
+          gradingMode: grading.defaults.gradingMode,
+          implemented: grading.implemented,
+          attemptStatus: existing.status,
+        });
+        if (!retry) return { attempt: existing, resumed: true };
+        previousAttempt = existing;
+      }
+    }
+  }
 
   const snapshot = toSnapshot(scenario, false);
   const firstStage = snapshot.stages[0];
@@ -476,9 +518,9 @@ export async function startLinkedAttempt(link: {
       nationalId: link.nationalId,
       companyName: link.companyName,
       courseName: link.courseName ?? "Fire safety practical",
-      mode: link.mode,
+      mode: grading.training ? "TRAINING" : link.mode,
       status: "IN_PROGRESS",
-      attemptNumber: 1,
+      attemptNumber: previousAttempt ? previousAttempt.attemptNumber + 1 : 1,
       maxAttempts: 1,
       currentStageKey: firstStage.key,
       stagePath: JSON.stringify([firstStage.key]),
@@ -492,9 +534,10 @@ export async function startLinkedAttempt(link: {
   });
 
   // Claim the link atomically. If another request created an attempt in the
-  // same millisecond, discard ours and return the winning one.
+  // same millisecond (or won the training-retry race), discard ours and
+  // return the winning one.
   const claimed = await db.simulationTestLink.updateMany({
-    where: { id: link.id, attemptId: null },
+    where: { id: link.id, attemptId: previousAttempt?.id ?? null },
     data: { attemptId: attempt.id, status: "STARTED" },
   });
   if (claimed.count === 0) {
@@ -606,7 +649,10 @@ export async function startPublicRoomAttempt(params: {
   if (open) return { attempt: open, room, resumed: true };
 
   // Attempt policy is tied to the public session identity, never to the
-  // optional administrator-only token links.
+  // optional administrator-only token links. Training mode (3D rooms)
+  // leaves retry open, and training runs never count against the
+  // graded attempt limit.
+  const grading = await gradingContext(scenario.code);
   const previous = await db.simulationAttempt.findMany({
     where: {
       scenarioId: scenario.id,
@@ -616,12 +662,14 @@ export async function startPublicRoomAttempt(params: {
       status: { in: ["SUBMITTED", "GRADED", "ABANDONED"] },
     },
     orderBy: { submittedAt: "desc" },
+    include: { result: { select: { grade: true } } },
   });
-  if (previous.length >= scenario.maxAttempts) {
+  const gradedPrevious = previous.filter((row) => row.result?.grade !== "TRAINING");
+  if (!grading.training && gradedPrevious.length >= scenario.maxAttempts) {
     throw new ServiceError(`Attempt limit reached (${scenario.maxAttempts})`, "ATTEMPT_LIMIT", 409);
   }
-  const last = previous[0];
-  if (last?.submittedAt && scenario.retakeCooldownHours > 0) {
+  const last = gradedPrevious[0];
+  if (!grading.training && last?.submittedAt && scenario.retakeCooldownHours > 0) {
     const readyAt = last.submittedAt.getTime() + scenario.retakeCooldownHours * 3_600_000;
     if (Date.now() < readyAt) {
       throw new ServiceError(`Retake available after ${new Date(readyAt).toISOString()}`, "COOLDOWN", 409);
@@ -642,7 +690,7 @@ export async function startPublicRoomAttempt(params: {
       companyName: params.session.companyName,
       courseName: params.session.courseName ?? "Fire safety practical",
       examNo: params.session.examNo,
-      mode: "ASSESSMENT",
+      mode: grading.training ? "TRAINING" : "ASSESSMENT",
       status: "IN_PROGRESS",
       attemptNumber: previous.length + 1,
       maxAttempts: scenario.maxAttempts,
@@ -1023,7 +1071,13 @@ export async function claimSim3dStart(attemptId: string) {
   // returns to the questions screen, never to a fresh scene.
   const pending = readPendingQuestions(attempt.answers);
   if (pending && attempt.status === "IN_PROGRESS" && !attempt.isPreview) {
-    return { claimed: false, questionsPending: true, questions: publicSim3dQuestions(pending.questions) };
+    return {
+      claimed: false,
+      questionsPending: true,
+      questions: publicSim3dQuestions(pending.questions),
+      gradingMode: pending.gradingMode,
+      simulatorWeightPercent: pending.simulatorWeightPercent,
+    };
   }
 
   const decision = decide(attempt);
@@ -1035,7 +1089,13 @@ export async function claimSim3dStart(attemptId: string) {
     return { claimed: false, alreadyFinished: true };
   }
   if (decision.action === "already_started" || decision.action === "expired") {
-    return { claimed: false, alreadyStarted: true, reason: decision.action };
+    const defaults = await loadSimulatorDefaults();
+    return {
+      claimed: false,
+      alreadyStarted: true,
+      reason: decision.action,
+      gradingMode: defaults.gradingMode,
+    };
   }
 
   // Atomic claim: exactly one concurrent mount matches the unclaimed
@@ -1122,14 +1182,36 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     startClaimedAt: readSim3dStartClaim(attempt.answers)?.claimedAt ?? null,
   });
 
-  // Optional post-simulator questions (admin toggle, default off).
-  // When on, freeze the server-computed simulator mapping in the
-  // answers JSON and keep the attempt IN_PROGRESS; the questions
-  // submit finalizes with 70% simulator + 30% questions. The exact
-  // answers value is the optimistic lock: a concurrent/duplicate
-  // simulator submit updates zero rows.
+  // Grading mode + simulator weight are read once, here at simulator
+  // submit, and frozen into the attempt (pending questions state or
+  // the stored record): later settings changes cannot affect a run
+  // that has already been submitted.
   const defaults = await loadSimulatorDefaults();
-  if (defaults.questionsEnabled) {
+  const gradingMode: Sim3dGradingMode = defaults.gradingMode;
+  const simulatorWeightPercent = defaults.simulatorWeightPercent;
+  const stampedAnswers = (() => {
+    const parsed = JSON.parse(mapping.attempt.answers) as {
+      sim3d: Record<string, unknown>;
+    };
+    parsed.sim3d.gradingMode = gradingMode;
+    parsed.sim3d.simulatorWeightPercent = simulatorWeightPercent;
+    return JSON.stringify(parsed);
+  })();
+
+  // Optional post-simulator questions (admin toggle, default off).
+  // Shown in graded mode unless the simulator weight is 100%, and in
+  // training mode as a knowledge review. When shown, freeze the
+  // server-computed simulator mapping + bank + mode + weight in the
+  // answers JSON and keep the attempt IN_PROGRESS; the questions
+  // submit finalizes. The exact answers value is the optimistic
+  // lock: a concurrent/duplicate simulator submit updates zero rows.
+  if (
+    sim3dQuestionsShown({
+      questionsEnabled: defaults.questionsEnabled,
+      gradingMode,
+      simulatorWeightPercent,
+    })
+  ) {
     // Freeze the current bank into the attempt: later admin edits
     // must not change what this trainee is graded against. The
     // admin-editable bank is the kitchen bank; other rooms use
@@ -1139,11 +1221,12 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
         ? defaults.sim3dQuestions
         : getSim3dQuestions(snapshot.scenario.code);
     const pendingAnswers = buildPendingQuestionsAnswers(
-      mapping.attempt.answers,
+      stampedAnswers,
       snapshot.scenario.code,
       mapping,
       new Date(),
       questionBank,
+      { gradingMode, simulatorWeightPercent },
     );
     const stored = await db.simulationAttempt.updateMany({
       where: { id: attempt.id, status: "IN_PROGRESS", answers: attempt.answers },
@@ -1153,7 +1236,13 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
       const fresh = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
       const freshPending = fresh ? readPendingQuestions(fresh.answers) : null;
       if (freshPending) {
-        return { questionsRequired: true, questions: publicSim3dQuestions(freshPending.questions), alreadyFinished: false };
+        return {
+          questionsRequired: true,
+          questions: publicSim3dQuestions(freshPending.questions),
+          gradingMode: freshPending.gradingMode,
+          simulatorWeightPercent: freshPending.simulatorWeightPercent,
+          alreadyFinished: false,
+        };
       }
       const existing = await db.simulationResult.findUnique({ where: { attemptId } });
       return { resultId: existing?.id ?? null, alreadyFinished: true };
@@ -1161,32 +1250,53 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     return {
       questionsRequired: true,
       questions: publicSim3dQuestions(questionBank),
+      gradingMode,
+      simulatorWeightPercent,
       alreadyFinished: false,
       score: mapping.outcome.score,
     };
   }
 
+  // No questions: finalize now. Training mode records feedback only
+  // (grade TRAINING, no score/pass on the attempt); graded mode is
+  // exactly the previous simulator-only result.
+  const finalOutcome = resolveSim3dFinalOutcome({
+    gradingMode,
+    simulatorWeightPercent,
+    simulatorScore: mapping.outcome.score,
+    simulatorPassed: mapping.outcome.passed,
+    questionsScorePercent: null,
+    fireOut: mapping.outcome.fireOut,
+    criticalFail: mapping.outcome.criticalFail,
+    correctWithdrawal: mapping.outcome.correctWithdrawal,
+  });
   try {
     const result = await db.$transaction(async (tx) => {
       const claimed = await tx.simulationAttempt.updateMany({
         where: { id: attempt.id, status: "IN_PROGRESS" },
         data: {
           status: "SUBMITTED",
-          score: mapping.attempt.score,
-          maxScore: mapping.attempt.maxScore,
-          scorePercent: mapping.attempt.scorePercent,
-          passed: mapping.attempt.passed,
+          score: finalOutcome.training ? null : mapping.attempt.score,
+          maxScore: finalOutcome.training ? null : mapping.attempt.maxScore,
+          scorePercent: finalOutcome.finalScore,
+          passed: finalOutcome.passed,
           criticalFail: mapping.attempt.criticalFail,
           timedOut: mapping.attempt.timedOut,
           durationSec: mapping.attempt.durationSec,
-          answers: mapping.attempt.answers,
+          answers: stampedAnswers,
           submittedAt: new Date(),
           currentStageKey: null,
         },
       });
       if (claimed.count === 0) return null; // lost the race; handled below
       const created = await tx.simulationResult.create({
-        data: { attemptId: attempt.id, ...mapping.result },
+        data: {
+          attemptId: attempt.id,
+          ...mapping.result,
+          ...(finalOutcome.training
+            ? { scorePercent: 0, passed: false, grade: "TRAINING" }
+            : {}),
+        },
       });
       await tx.simulationTestLink.updateMany({
         where: { attemptId: attempt.id },
@@ -1202,8 +1312,9 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     return {
       resultId: result.id,
       alreadyFinished: false,
-      score: mapping.outcome.score,
-      passed: mapping.outcome.passed,
+      gradingMode,
+      score: finalOutcome.finalScore,
+      passed: finalOutcome.passed,
     };
   } catch (error) {
     // Unique attemptId on SimulationResult: a concurrent submit won.
@@ -1217,11 +1328,13 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
 
 /**
  * Submits the optional post-simulator questions exactly once and
- * finalizes the attempt: final = 70% simulator + 30% questions,
- * pass >= 70 with the fire out; a simulator critical fail fails
- * overall. Atomic: the update matches the exact pending answers
- * value, so a double-submit/refresh/second tab can never change
- * submitted answers — it returns the stored result.
+ * finalizes the attempt under the mode/weight frozen at simulator
+ * submit: graded final = simulatorWeight% simulator + the rest
+ * questions (points-weighted), pass >= 70 with the fire out, a
+ * simulator critical fail fails overall; training records feedback
+ * only, no grade. Atomic: the update matches the exact pending
+ * answers value, so a double-submit/refresh/second tab can never
+ * change submitted answers — it returns the stored result.
  */
 export async function submitSim3dQuestions(attemptId: string, body: unknown) {
   const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
@@ -1243,8 +1356,12 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
       ? (body as Record<string, unknown>).answers
       : body;
   const grade = gradeSim3dQuestions(answersInput, pending.questions);
-  const combined = combineSim3dScores({
+  const weight = pending.simulatorWeightPercent;
+  const finalOutcome = resolveSim3dFinalOutcome({
+    gradingMode: pending.gradingMode,
+    simulatorWeightPercent: weight,
     simulatorScore: mapping.outcome.score,
+    simulatorPassed: mapping.outcome.passed,
     questionsScorePercent: grade.scorePercent,
     fireOut: mapping.outcome.fireOut,
     criticalFail: mapping.outcome.criticalFail,
@@ -1252,10 +1369,18 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
   });
 
   const strengths = safeJsonArray<{ en: string; ar: string }>(mapping.result.strengths, []);
-  strengths.push({
-    en: `Simulator ${mapping.outcome.score}/100 (70%) • Questions ${grade.correct}/${grade.total} = ${grade.scorePercent}/100 (30%)`,
-    ar: `المحاكي ${mapping.outcome.score}/100 (70%) • الأسئلة ${grade.correct}/${grade.total} = ${grade.scorePercent}/100 (30%)`,
-  });
+  if (finalOutcome.training) {
+    // Knowledge review feedback only — no percentages, no grade.
+    strengths.push({
+      en: `Knowledge review: ${grade.correct}/${grade.total} questions correct (training — no grade)`,
+      ar: `مراجعة معرفية: ${grade.correct}/${grade.total} أسئلة صحيحة (تدريب — بدون درجة)`,
+    });
+  } else {
+    strengths.push({
+      en: `Simulator ${mapping.outcome.score}/100 (${weight}%) • Questions ${grade.earnedPoints}/${grade.totalPoints} points = ${grade.scorePercent}/100 (${100 - weight}%)`,
+      ar: `المحاكي ${mapping.outcome.score}/100 (${weight}%) • الأسئلة ${grade.earnedPoints}/${grade.totalPoints} نقطة = ${grade.scorePercent}/100 (${100 - weight}%)`,
+    });
+  }
   const competencies = safeJsonArray<{ type: string; en: string; ar: string; correct: number; total: number }>(
     mapping.result.competencies,
     [],
@@ -1267,17 +1392,28 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
     correct: grade.correct,
     total: grade.total,
   });
+  const simRecord = JSON.parse(mapping.attempt.answers) as {
+    sim3d: Record<string, unknown>;
+  };
+  simRecord.sim3d.gradingMode = pending.gradingMode;
+  simRecord.sim3d.simulatorWeightPercent = weight;
   const finalAnswers = JSON.stringify({
-    ...(JSON.parse(mapping.attempt.answers) as Record<string, unknown>),
+    ...simRecord,
     sim3dQuestions: {
       correct: grade.correct,
       total: grade.total,
+      earnedPoints: grade.earnedPoints,
+      totalPoints: grade.totalPoints,
       scorePercent: grade.scorePercent,
       detail: grade.detail,
       simulatorScore: mapping.outcome.score,
-      finalScore: combined.finalScore,
+      finalScore: finalOutcome.finalScore,
+      gradingMode: pending.gradingMode,
+      simulatorWeightPercent: weight,
       bank: pending.questions,
-      weighting: "70% simulator + 30% questions",
+      weighting: finalOutcome.training
+        ? "training review — no grade"
+        : `${weight}% simulator + ${100 - weight}% questions`,
     },
   });
 
@@ -1287,10 +1423,10 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
         where: { id: attempt.id, status: "IN_PROGRESS", answers: attempt.answers },
         data: {
           status: "SUBMITTED",
-          score: combined.finalScore,
-          maxScore: 100,
-          scorePercent: combined.finalScore,
-          passed: combined.passed,
+          score: finalOutcome.finalScore,
+          maxScore: finalOutcome.training ? null : 100,
+          scorePercent: finalOutcome.finalScore,
+          passed: finalOutcome.passed,
           criticalFail: mapping.attempt.criticalFail,
           timedOut: mapping.attempt.timedOut,
           durationSec: mapping.attempt.durationSec,
@@ -1303,9 +1439,13 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
       const created = await tx.simulationResult.create({
         data: {
           attemptId: attempt.id,
-          scorePercent: combined.finalScore,
-          passed: combined.passed,
-          grade: combined.passed ? gradeForPercent(combined.finalScore, 70) : "FAIL",
+          scorePercent: finalOutcome.finalScore ?? 0,
+          passed: finalOutcome.passed ?? false,
+          grade: finalOutcome.training
+            ? "TRAINING"
+            : finalOutcome.passed
+              ? gradeForPercent(finalOutcome.finalScore ?? 0, 70)
+              : "FAIL",
           criticalFail: mapping.result.criticalFail,
           criticalErrors: mapping.result.criticalErrors,
           competencies: JSON.stringify(competencies),
@@ -1326,10 +1466,11 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
     return {
       resultId: result.id,
       alreadyFinished: false,
-      score: combined.finalScore,
+      gradingMode: pending.gradingMode,
+      score: finalOutcome.finalScore,
       simulatorScore: mapping.outcome.score,
       questionsScore: grade.scorePercent,
-      passed: combined.passed,
+      passed: finalOutcome.passed,
     };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -1348,7 +1489,12 @@ export async function getResult(attemptId: string) {
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
   const snapshot = readSnapshot(attempt);
   const decisions = safeJsonArray<StoredDecision>(attempt.answers, []);
+  // Training runs are marked by grade TRAINING (and the frozen mode
+  // in the answers record); existing graded results are unaffected.
+  const gradingMode: Sim3dGradingMode =
+    attempt.result?.grade === "TRAINING" ? "training" : "graded";
   return {
+    gradingMode,
     attempt: {
       id: attempt.id,
       refNumber: attempt.refNumber,

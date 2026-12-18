@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   History,
+  ImagePlus,
   KeyRound,
   Pencil,
   Plus,
@@ -17,6 +18,7 @@ import {
   Settings2,
   ShieldCheck,
   Trash2,
+  X,
   UserCog,
   Users,
 } from "lucide-react";
@@ -37,14 +39,15 @@ import { useI18n } from "@/lib/i18n/context";
 import type { SimulatorDefaults } from "@/lib/simulations/settings";
 import {
   cloneSim3dQuestions,
+  sim3dBankTotalPoints,
   SIM3D_OPTIONS_MAX,
   SIM3D_OPTIONS_MIN,
   SIM3D_QUESTIONS,
-  SIM3D_QUESTIONS_MAX,
   SIM3D_QUESTIONS_MIN,
   validateSim3dQuestionBank,
   type Sim3dQuestion,
 } from "@/lib/simulations/sim3d-questions";
+import { compressQuestionImage } from "@/lib/client/question-image";
 import { cn } from "@/lib/utils";
 
 interface AdminUser {
@@ -467,7 +470,7 @@ export function AdminClient({
     });
   }
   function addQuestion() {
-    if (defaults.sim3dQuestions.length >= SIM3D_QUESTIONS_MAX) return;
+    // No question-count cap: add as many as needed.
     setQuestions([
       ...defaults.sim3dQuestions,
       {
@@ -480,8 +483,34 @@ export function AdminClient({
           { id: "c", ar: "", en: "" },
         ],
         correctId: "a",
+        points: 1,
+        imageUrl: null,
       },
     ]);
+  }
+
+  const [imageBusyIndex, setImageBusyIndex] = useState<number | null>(null);
+  async function uploadQuestionImage(index: number, file: File | undefined) {
+    if (!file) return;
+    setImageBusyIndex(index);
+    setDialogError(null);
+    try {
+      // Downscaled/compressed in this browser (~1280px, ~300KB) and
+      // stored with the settings; no server file upload is involved.
+      const dataUrl = await compressQuestionImage(file);
+      patchQuestion(index, { imageUrl: dataUrl });
+    } catch (cause) {
+      setDialogError(
+        cause instanceof Error && cause.message === "IMAGE_TYPE"
+          ? t("Choose a JPG, PNG or WebP image.", "اختر صورة بصيغة JPG أو PNG أو WebP.")
+          : t(
+              "That image could not be compressed enough. Try a smaller image.",
+              "تعذّر ضغط هذه الصورة بما يكفي. جرّب صورة أصغر.",
+            ),
+      );
+    } finally {
+      setImageBusyIndex(null);
+    }
   }
   function removeQuestion(index: number) {
     if (defaults.sim3dQuestions.length <= SIM3D_QUESTIONS_MIN) return;
@@ -869,6 +898,143 @@ export function AdminClient({
                   )}
                 </label>
 
+                {/* Global grading mode: one switch for everyone. */}
+                <div className="space-y-2 rounded-lg border border-line-soft px-3 py-2.5">
+                  <p className="text-xs font-bold text-white">
+                    {t("Grading mode (applies to everyone)", "وضع التصحيح (يطبّق على الجميع)")}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("Grading mode", "وضع التصحيح")}>
+                    {(
+                      [
+                        {
+                          value: "graded",
+                          en: "Graded test",
+                          ar: "اختبار بدرجة",
+                          hintEn: "One attempt, final grade and pass/fail.",
+                          hintAr: "محاولة واحدة، درجة نهائية ونجاح/رسوب.",
+                        },
+                        {
+                          value: "training",
+                          en: "Training only — no grade",
+                          ar: "تدريب فقط — بدون درجة",
+                          hintEn: "Feedback only, no pass/fail, retry open.",
+                          hintAr: "ملاحظات فقط، بدون نجاح/رسوب، والإعادة مفتوحة.",
+                        },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={defaults.gradingMode === option.value}
+                        onClick={() =>
+                          setDefaults((current) => ({ ...current, gradingMode: option.value }))
+                        }
+                        className={cn(
+                          "rounded-lg border px-3 py-2 text-start",
+                          defaults.gradingMode === option.value
+                            ? "border-ember bg-ember/15 text-white"
+                            : "border-line-soft text-slate-400 hover:text-white",
+                        )}
+                      >
+                        <span className="block text-xs font-bold">{t(option.en, option.ar)}</span>
+                        <span className="mt-0.5 block text-[11px] leading-4 subtle">
+                          {t(option.hintEn, option.hintAr)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] leading-5 subtle">
+                    {defaults.gradingMode === "training"
+                      ? t(
+                          "Trainees see their feedback, strengths and areas to improve, with «Training» instead of a grade. Questions below appear as a review with no grade effect.",
+                          "يرى المتدرب ملاحظاته ونقاط القوة ومجالات التحسين، مع «تدريب» بدل الدرجة. وتظهر الأسئلة بالأسفل كمراجعة بدون أثر على أي درجة.",
+                        )
+                      : t(
+                          "The final grade combines the simulator and the questions using the weight below.",
+                          "تُحسب الدرجة النهائية من المحاكي والأسئلة حسب النسبة بالأسفل.",
+                        )}
+                  </p>
+                </div>
+
+                {/* Simulator weight vs questions (graded mode). */}
+                <div
+                  className={cn(
+                    "space-y-2 rounded-lg border border-line-soft px-3 py-2.5",
+                    defaults.gradingMode === "training" && "opacity-50",
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-white">
+                      {t("Simulator weight in the final grade", "نسبة المحاكي من الدرجة النهائية")}
+                    </p>
+                    <p className="text-xs font-bold tabular-nums text-slate-200">
+                      {t("Simulator", "المحاكي")} {defaults.simulatorWeightPercent}% ·{" "}
+                      {t("Questions", "الأسئلة")} {100 - defaults.simulatorWeightPercent}%
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={defaults.simulatorWeightPercent}
+                      disabled={defaults.gradingMode === "training"}
+                      onChange={(event) =>
+                        setDefaults((current) => ({
+                          ...current,
+                          simulatorWeightPercent: Number(event.target.value),
+                        }))
+                      }
+                      className="min-w-0 flex-1 accent-[#ff6b2c]"
+                      aria-label={t("Simulator weight percent", "نسبة المحاكي بالمئة")}
+                    />
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={defaults.simulatorWeightPercent}
+                        disabled={defaults.gradingMode === "training"}
+                        onChange={(event) =>
+                          setDefaults((current) => ({
+                            ...current,
+                            simulatorWeightPercent: Math.min(
+                              100,
+                              Math.max(0, Number(event.target.value) || 0),
+                            ),
+                          }))
+                        }
+                        className="w-20"
+                        aria-label={t("Simulator weight percent", "نسبة المحاكي بالمئة")}
+                      />
+                      <span className="text-xs font-bold text-slate-400">%</span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-5 subtle">
+                    {defaults.gradingMode === "training"
+                      ? t(
+                          "Not used in training mode — there is no final grade.",
+                          "لا تُستخدم في وضع التدريب — لا توجد درجة نهائية.",
+                        )
+                      : defaults.simulatorWeightPercent === 100
+                        ? t(
+                            "At 100% the questions are not shown at all, even when enabled below.",
+                            "عند 100% لا تظهر الأسئلة إطلاقًا، حتى لو كانت مفعّلة بالأسفل.",
+                          )
+                        : defaults.simulatorWeightPercent === 0
+                          ? t(
+                              "At 0% the final grade comes from the questions only — a critical safety error in the simulator still fails the test.",
+                              "عند 0% تأتي الدرجة النهائية من الأسئلة فقط — وخطأ السلامة الحرج في المحاكي يُرسب الاختبار رغم ذلك.",
+                            )
+                          : t(
+                              "Applies when the questions below are enabled. Runs already submitted keep the weight they started with.",
+                              "تُطبّق عند تفعيل الأسئلة بالأسفل. والمحاولات المُرسلة تحتفظ بالنسب التي بدأت بها.",
+                            )}
+                  </p>
+                </div>
+
                 <label className="flex items-center gap-2 rounded-lg border border-line-soft px-3 py-2.5 text-xs text-slate-300">
                   <input
                     type="checkbox"
@@ -878,10 +1044,15 @@ export function AdminClient({
                     }
                     className="accent-[#ff6b2c]"
                   />
-                  {t(
-                    "Show knowledge questions after the 3D simulator (final = 70% simulator + 30% questions). Off = simulator score only.",
-                    "إظهار أسئلة معرفية بعد المحاكي ثلاثي الأبعاد (النتيجة = 70% محاكي + 30% أسئلة). الإيقاف = درجة المحاكي فقط.",
-                  )}
+                  {defaults.gradingMode === "training"
+                    ? t(
+                        "Show knowledge questions after the 3D simulator as a training review (no grade effect).",
+                        "إظهار أسئلة معرفية بعد المحاكي ثلاثي الأبعاد كمراجعة تدريبية (بدون أثر على أي درجة).",
+                      )
+                    : t(
+                        `Show knowledge questions after the 3D simulator (final = ${defaults.simulatorWeightPercent}% simulator + ${100 - defaults.simulatorWeightPercent}% questions). Off = simulator score only.`,
+                        `إظهار أسئلة معرفية بعد المحاكي ثلاثي الأبعاد (النتيجة = ${defaults.simulatorWeightPercent}% محاكي + ${100 - defaults.simulatorWeightPercent}% أسئلة). الإيقاف = درجة المحاكي فقط.`,
+                      )}
                 </label>
 
 
@@ -890,12 +1061,16 @@ export function AdminClient({
                     <div>
                       <p className="text-xs font-bold text-white">
                         {t("Post-simulator questions", "أسئلة ما بعد المحاكي")}
-                        {` (${defaults.sim3dQuestions.length}/${SIM3D_QUESTIONS_MAX})`}
+                        {` (${defaults.sim3dQuestions.length}) · `}
+                        {t(
+                          `Total ${sim3dBankTotalPoints(defaults.sim3dQuestions)} points`,
+                          `المجموع ${sim3dBankTotalPoints(defaults.sim3dQuestions)} نقطة`,
+                        )}
                       </p>
                       <p className="mt-0.5 text-[11px] leading-5 subtle">
                         {t(
-                          "Edit the questions trainees answer after the simulator. Mark the correct answer with the circle. Saved with Save defaults below; attempts already answering keep the questions they started with.",
-                          "عدّل الأسئلة التي يجيب عنها المتدرب بعد المحاكي، وحدّد الإجابة الصحيحة بالدائرة. تُحفظ مع «حفظ الافتراضيات» بالأسفل، والمحاولات الجارية تحتفظ بأسئلتها كما بدأت.",
+                          "Edit the questions trainees answer after the simulator — as many as you need, each with its own points and optional image. Mark the correct answer with the circle. Saved with Save defaults below; attempts already answering keep the questions they started with.",
+                          "عدّل الأسئلة التي يجيب عنها المتدرب بعد المحاكي — بالعدد الذي تحتاجه، ولكل سؤال درجته وصورة اختيارية. حدّد الإجابة الصحيحة بالدائرة. تُحفظ مع «حفظ الافتراضيات» بالأسفل، والمحاولات الجارية تحتفظ بأسئلتها كما بدأت.",
                         )}
                       </p>
                     </div>
@@ -908,12 +1083,7 @@ export function AdminClient({
                         <RotateCcw className="h-3.5 w-3.5" />
                         {t("Reset to default questions", "استعادة الأسئلة الافتراضية")}
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={addQuestion}
-                        disabled={defaults.sim3dQuestions.length >= SIM3D_QUESTIONS_MAX}
-                      >
+                      <Button variant="ghost" size="sm" onClick={addQuestion}>
                         <Plus className="h-3.5 w-3.5" />
                         {t("Add question", "إضافة سؤال")}
                       </Button>
@@ -954,6 +1124,87 @@ export function AdminClient({
                             value={question.textEn}
                             onChange={(event) => patchQuestion(qIndex, { textEn: event.target.value })}
                           />
+                        </div>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-[10rem_1fr]">
+                        <div>
+                          <Label>{t("Points for this question", "درجة هذا السؤال")}</Label>
+                          <Input
+                            type="number"
+                            min={0.5}
+                            step="any"
+                            value={question.points ?? 1}
+                            onChange={(event) =>
+                              patchQuestion(qIndex, { points: Number(event.target.value) })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label>{t("Question image (optional)", "صورة السؤال (اختيارية)")}</Label>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white">
+                              <ImagePlus className="h-3.5 w-3.5" />
+                              {imageBusyIndex === qIndex
+                                ? t("Compressing…", "جارٍ الضغط…")
+                                : t("Upload from device", "رفع من الجهاز")}
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                className="hidden"
+                                disabled={imageBusyIndex === qIndex}
+                                onChange={(event) => {
+                                  void uploadQuestionImage(qIndex, event.target.files?.[0]);
+                                  event.target.value = "";
+                                }}
+                              />
+                            </label>
+                            <Input
+                              dir="ltr"
+                              placeholder={t("…or paste an https image link", "…أو الصق رابط صورة https")}
+                              value={
+                                question.imageUrl && !question.imageUrl.startsWith("data:")
+                                  ? question.imageUrl
+                                  : ""
+                              }
+                              onChange={(event) =>
+                                patchQuestion(qIndex, {
+                                  imageUrl: event.target.value.trim() || null,
+                                })
+                              }
+                              className="min-w-40 flex-1"
+                            />
+                            {question.imageUrl && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => patchQuestion(qIndex, { imageUrl: null })}
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                {t("Remove image", "حذف الصورة")}
+                              </Button>
+                            )}
+                          </div>
+                          <p className="mt-1 text-[11px] leading-4 subtle">
+                            {question.imageUrl?.startsWith("data:")
+                              ? t(
+                                  "Uploaded image — compressed in your browser and saved with the settings.",
+                                  "صورة مرفوعة — ضُغطت في متصفحك وتُحفظ مع الإعدادات.",
+                                )
+                              : t(
+                                  "Uploads are compressed automatically (~1280px, ~300KB). Links must start with https://",
+                                  "تُضغط الصور المرفوعة تلقائيًا (~1280px و~300KB). ويجب أن تبدأ الروابط بـ https://",
+                                )}
+                          </p>
+                          {question.imageUrl && (
+                            // Admin preview of the exact image trainees see.
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={question.imageUrl}
+                              alt={t(`Image for question ${qIndex + 1}`, `صورة السؤال ${qIndex + 1}`)}
+                              className="mt-2 max-h-48 w-full rounded-lg border border-line-soft object-contain"
+                              loading="lazy"
+                            />
+                          )}
                         </div>
                       </div>
                       <p className="text-[11px] font-semibold text-slate-400">

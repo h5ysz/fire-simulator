@@ -181,7 +181,9 @@ export default async function DashboardPage() {
                         {attempt.traineeName ?? user.fullName} · {attempt.refNumber}
                       </span>
                     </span>
-                    {done ? (
+                    {done && attempt.result?.grade === "TRAINING" ? (
+                      <Badge tone="sky">{t("TRAINING — no grade", "تدريب — بدون درجة")}</Badge>
+                    ) : done ? (
                       <>
                         <span className="hidden w-24 sm:block">
                           <ProgressBar

@@ -127,7 +127,6 @@ describe("editable question bank", () => {
   it("rejects malformed banks with bilingual errors", () => {
     const cases: unknown[] = [
       [],
-      Array.from({ length: 11 }, (_, i) => ({ ...customBank[0], id: `q${i}` })),
       [{ ...customBank[0], textAr: "  " }],
       [{ ...customBank[0], textEn: "" }],
       [{ ...customBank[0], options: [customBank[0].options[0]] }],

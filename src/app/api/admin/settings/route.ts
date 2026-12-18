@@ -50,6 +50,25 @@ export async function PUT(request: Request) {
       (body as Record<string, unknown>).sim3dQuestions = bank.questions;
     }
 
+    // Grading mode / simulator weight: reject junk instead of
+    // silently storing a different mode than the admin picked.
+    if (typeof body === "object") {
+      const record = body as Record<string, unknown>;
+      if (
+        "gradingMode" in record &&
+        record.gradingMode !== "graded" &&
+        record.gradingMode !== "training"
+      ) {
+        return fail("Grading mode must be graded or training / وضع التصحيح يجب أن يكون اختبارًا بدرجة أو تدريبًا", 400, "INVALID_GRADING_MODE");
+      }
+      if ("simulatorWeightPercent" in record) {
+        const weight = record.simulatorWeightPercent;
+        if (typeof weight !== "number" || !Number.isFinite(weight) || weight < 0 || weight > 100) {
+          return fail("Simulator weight must be between 0 and 100 / نسبة المحاكي يجب أن تكون بين 0 و100", 400, "INVALID_SIMULATOR_WEIGHT");
+        }
+      }
+    }
+
     const defaults = await saveSimulatorDefaults(body, auth.user.id);
 
     await db.auditLog.create({
@@ -60,7 +79,7 @@ export async function PUT(request: Request) {
         entity: "SETTINGS",
         entityId: "simulator.defaults",
         entityRef: "simulator.defaults",
-        description: `Updated simulator defaults: pass ${defaults.passScore}%, ${defaults.maxAttempts} attempts, ${defaults.retakeCooldownHours}h cooldown, questions ${defaults.questionsEnabled ? "on" : "off"} (${defaults.sim3dQuestions.length})`,
+        description: `Updated simulator defaults: pass ${defaults.passScore}%, ${defaults.maxAttempts} attempts, ${defaults.retakeCooldownHours}h cooldown, grading ${defaults.gradingMode}, simulator weight ${defaults.simulatorWeightPercent}%, questions ${defaults.questionsEnabled ? "on" : "off"} (${defaults.sim3dQuestions.length})`,
       },
     });
 

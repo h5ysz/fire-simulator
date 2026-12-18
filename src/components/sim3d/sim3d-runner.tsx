@@ -26,7 +26,11 @@ interface PublicQuestion {
   textEn: string;
   textAr: string;
   options: Array<{ id: string; en: string; ar: string }>;
+  points?: number;
+  imageUrl?: string | null;
 }
+
+type GradingMode = "graded" | "training";
 
 interface StartClaimResponse {
   claimed: boolean;
@@ -35,11 +39,15 @@ interface StartClaimResponse {
   preview?: boolean;
   questionsPending?: boolean;
   questions?: PublicQuestion[];
+  gradingMode?: GradingMode;
+  simulatorWeightPercent?: number;
 }
 
 interface SubmitResponse {
   questionsRequired?: boolean;
   questions?: PublicQuestion[];
+  gradingMode?: GradingMode;
+  simulatorWeightPercent?: number;
 }
 
 export function Sim3dRunner({
@@ -66,6 +74,8 @@ export function Sim3dRunner({
   const [questions, setQuestions] = useState<PublicQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [questionsBusy, setQuestionsBusy] = useState(false);
+  const [gradingMode, setGradingMode] = useState<GradingMode>("graded");
+  const [simulatorWeight, setSimulatorWeight] = useState(70);
   const payloadRef = useRef<Pick<Simulator3DFinishPayload, "events" | "endedBy"> | null>(null);
   const inFlightRef = useRef(false);
   const claimStartedRef = useRef(false);
@@ -75,6 +85,10 @@ export function Sim3dRunner({
     setError(null);
     try {
       const result = await api.post<StartClaimResponse>(`${attemptApi}/sim3d-start`);
+      if (result.gradingMode) setGradingMode(result.gradingMode);
+      if (typeof result.simulatorWeightPercent === "number") {
+        setSimulatorWeight(result.simulatorWeightPercent);
+      }
       if (result.questionsPending && result.questions) {
         // Refresh during questions: back to questions, never the scene.
         setQuestions(result.questions);
@@ -114,6 +128,10 @@ export function Sim3dRunner({
         endedBy: payload.endedBy,
       });
       if (result.questionsRequired && result.questions) {
+        if (result.gradingMode) setGradingMode(result.gradingMode);
+        if (typeof result.simulatorWeightPercent === "number") {
+          setSimulatorWeight(result.simulatorWeightPercent);
+        }
         setQuestions(result.questions);
         setSubmitState("playing");
         setPhase("questions");
@@ -188,17 +206,43 @@ export function Sim3dRunner({
             {t("Knowledge questions", "الأسئلة المعرفية")}
           </h2>
           <p className="mx-auto mb-5 mt-1 max-w-[52ch] text-center text-[15px] leading-[1.8] text-[#d8d3cc]">
-            {t(
-              "Answer all questions, then submit once. Final score = 70% simulator + 30% questions.",
-              "أجب عن كل الأسئلة ثم سلّم مرة واحدة. النتيجة النهائية = 70% محاكي + 30% أسئلة.",
-            )}
+            {gradingMode === "training"
+              ? t(
+                  "Training review — answer all questions, then submit. This does not affect any grade; you can train again afterwards.",
+                  "مراجعة تدريبية — أجب عن كل الأسئلة ثم سلّم. لا يؤثر هذا على أي درجة، ويمكنك التدرب مرة أخرى بعدها.",
+                )
+              : simulatorWeight === 0
+                ? t(
+                    "Answer all questions, then submit once. Your final score comes from these questions only — a critical safety error in the simulator still fails the test.",
+                    "أجب عن كل الأسئلة ثم سلّم مرة واحدة. نتيجتك النهائية من هذه الأسئلة فقط — وخطأ السلامة الحرج في المحاكي يُرسب الاختبار رغم ذلك.",
+                  )
+                : t(
+                    `Answer all questions, then submit once. Final score = ${simulatorWeight}% simulator + ${100 - simulatorWeight}% questions.`,
+                    `أجب عن كل الأسئلة ثم سلّم مرة واحدة. النتيجة النهائية = ${simulatorWeight}% محاكي + ${100 - simulatorWeight}% أسئلة.`,
+                  )}
           </p>
           <div className="space-y-5">
             {questions.map((q, qi) => (
               <fieldset key={q.id} className="border border-white/[.14] bg-white/[.055] p-4">
                 <legend className="px-1 text-[15px] font-extrabold leading-[1.7]">
                   {qi + 1}. {t(q.textEn, q.textAr)}
+                  {typeof q.points === "number" && (
+                    <span className="ms-2 inline-block border border-white/[.25] bg-white/[.06] px-1.5 py-0.5 align-middle text-[11px] font-bold text-[#ffd9a0]">
+                      {q.points} {t(q.points === 1 ? "point" : "points", "نقطة")}
+                    </span>
+                  )}
                 </legend>
+                {q.imageUrl && (
+                  // Question image (https link or uploaded data URL),
+                  // above the options, responsive on mobile/desktop.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={q.imageUrl}
+                    alt={t(`Image for question ${qi + 1}`, `صورة السؤال ${qi + 1}`)}
+                    className="mt-2 max-h-[320px] w-full border border-white/[.14] object-contain"
+                    loading="lazy"
+                  />
+                )}
                 <div className="mt-2 space-y-2">
                   {q.options.map((option) => (
                     <label
@@ -272,10 +316,15 @@ export function Sim3dRunner({
             <>
               <AlertTriangle className="h-6 w-6 text-rose" />
               <p className="text-slate-200">
-                {t(
-                  "This attempt was already started and cannot be restarted.",
-                  "بدأت هذه المحاولة من قبل ولا يمكن إعادتها.",
-                )}
+                {gradingMode === "training"
+                  ? t(
+                      "This training run was already started. End it, then start a new training run — training can be repeated.",
+                      "بدأت جولة التدريب هذه من قبل. أنهِها ثم ابدأ جولة تدريب جديدة — التدريب قابل للتكرار.",
+                    )
+                  : t(
+                      "This attempt was already started and cannot be restarted.",
+                      "بدأت هذه المحاولة من قبل ولا يمكن إعادتها.",
+                    )}
               </p>
               {submitState === "failed" && (
                 <>
@@ -296,7 +345,9 @@ export function Sim3dRunner({
                   onClick={endAlreadyStarted}
                   loading={submitState === "submitting" || submitState === "done"}
                 >
-                  {t("End test", "إنهاء الاختبار")}
+                  {gradingMode === "training"
+                    ? t("End training run", "إنهاء جولة التدريب")
+                    : t("End test", "إنهاء الاختبار")}
                 </Button>
               )}
             </>

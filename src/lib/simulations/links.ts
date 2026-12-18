@@ -10,6 +10,8 @@ import { db } from "@/lib/db";
 import { nextRefNumber } from "@/lib/api/ref-number";
 import { ServiceError, startLinkedAttempt } from "./service";
 import { ownsTestLink, testLinkOwnerWhere, type OwnerActor } from "./ownership";
+import { loadSimulatorDefaults } from "./settings";
+import { getSim3dRoom } from "@/components/sim3d/room-config";
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const INTEGRATION_KEY = "integration.apiKey";
@@ -183,9 +185,11 @@ async function findLinkByToken(token: string) {
 export async function getPublicLinkView(token: string) {
   const link = await findLinkByToken(token);
   const status = effectiveStatus(link);
+  const defaults = await loadSimulatorDefaults();
   return {
     refNumber: link.refNumber,
     status,
+    gradingMode: defaults.gradingMode,
     expiresAt: link.expiresAt,
     traineeName: link.traineeName,
     nationalId: link.nationalId,
@@ -217,7 +221,15 @@ export async function authorizePublicLink(token: string) {
 export async function startPublicAttempt(token: string) {
   const link = await authorizePublicLink(token);
   if (link.status === "COMPLETED") {
-    throw new ServiceError("This test is already completed", "LINK_COMPLETED", 409);
+    // Training mode (3D rooms): retry is open on the same link.
+    // Graded mode stays strictly one attempt per link.
+    const defaults = await loadSimulatorDefaults();
+    const trainingRetry =
+      defaults.gradingMode === "training" &&
+      Boolean(getSim3dRoom(link.scenario.code)?.implemented);
+    if (!trainingRetry) {
+      throw new ServiceError("This test is already completed", "LINK_COMPLETED", 409);
+    }
   }
   return startLinkedAttempt({
     id: link.id,

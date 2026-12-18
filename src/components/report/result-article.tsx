@@ -31,6 +31,7 @@ const GRADE_LABEL: Record<string, { en: string; ar: string }> = {
   GOOD: { en: "Good", ar: "جيد" },
   PASS: { en: "Pass", ar: "ناجح" },
   FAIL: { en: "Fail", ar: "راسب" },
+  TRAINING: { en: "Training", ar: "تدريب" },
 };
 
 /** The printable report body shared by the staff and public result pages. */
@@ -40,6 +41,7 @@ export function ResultArticle({ data }: { data: ResultData }) {
   const { attempt, scenario, result, decisions } = data;
   if (!result) return null;
 
+  const training = data.gradingMode === "training" || result.grade === "TRAINING";
   const score = attempt.scorePercent ?? result.scorePercent;
   const passed = Boolean(attempt.passed);
   const gradeLabel = GRADE_LABEL[result.grade] ?? { en: result.grade, ar: result.grade };
@@ -63,26 +65,42 @@ export function ResultArticle({ data }: { data: ResultData }) {
             </p>
           </div>
           <h1 className="mt-1 text-xl font-bold text-white print:text-black">
-            {t("Practical assessment report", "تقرير التقييم العملي")}
+            {training
+              ? t("Training report — no grade", "تقرير تدريب — بدون درجة")
+              : t("Practical assessment report", "تقرير التقييم العملي")}
           </h1>
           <p className="mt-0.5 text-xs subtle print:text-neutral-600">
             {t("Reference", "المرجع")}: {attempt.refNumber}
           </p>
         </div>
-        <div
-          className={`brand-score rounded-2xl border px-5 py-3 text-center ${
-            passed ? "border-mint/40 bg-mint/10" : "border-rose/40 bg-rose/10"
-          } print:border-neutral-300 print:bg-white`}
-          style={{ backgroundColor: passed ? "#e8f5ee" : "#fdecef" }}
-        >
-          <p className="text-3xl font-black leading-none tabular-nums text-white print:text-black">
-            {score}
-            <span className="text-base font-bold">%</span>
-          </p>
-          <p className={`mt-1 text-xs font-bold ${passed ? "text-mint" : "text-rose"} print:text-black`}>
-            {passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
-          </p>
-        </div>
+        {training ? (
+          <div
+            className="brand-score rounded-2xl border border-sky/40 bg-sky/10 px-5 py-3 text-center print:border-neutral-300 print:bg-white"
+            style={{ backgroundColor: "#e8f1fb" }}
+          >
+            <p className="text-3xl font-black leading-none text-white print:text-black">
+              {t("Training", "تدريب")}
+            </p>
+            <p className="mt-1 text-xs font-bold text-sky print:text-black">
+              {t("No final grade", "بدون درجة نهائية")}
+            </p>
+          </div>
+        ) : (
+          <div
+            className={`brand-score rounded-2xl border px-5 py-3 text-center ${
+              passed ? "border-mint/40 bg-mint/10" : "border-rose/40 bg-rose/10"
+            } print:border-neutral-300 print:bg-white`}
+            style={{ backgroundColor: passed ? "#e8f5ee" : "#fdecef" }}
+          >
+            <p className="text-3xl font-black leading-none tabular-nums text-white print:text-black">
+              {score}
+              <span className="text-base font-bold">%</span>
+            </p>
+            <p className={`mt-1 text-xs font-bold ${passed ? "text-mint" : "text-rose"} print:text-black`}>
+              {passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
+            </p>
+          </div>
+        )}
       </header>
 
       {/* Trainee data */}
@@ -98,9 +116,13 @@ export function ResultArticle({ data }: { data: ResultData }) {
           [t("Started", "البدء"), fmtDate(attempt.startedAt, lang)],
           [t("Completed", "الإكمال"), fmtDate(attempt.submittedAt, lang)],
           [t("Duration", "المدة"), fmtDuration(attempt.durationSec, lang)],
-          [t("Mode", "الوضع"), attempt.mode === "TRAINING" ? t("Training", "تدريب") : t("Assessment", "تقييم")],
-          [t("Pass threshold", "حد النجاح"), `${scenario.passScore}%`],
-          [t("Grade", "التقدير"), t(gradeLabel.en, gradeLabel.ar)],
+          [t("Mode", "الوضع"), training || attempt.mode === "TRAINING" ? t("Training", "تدريب") : t("Assessment", "تقييم")],
+          ...(training
+            ? [[t("Grade", "التقدير"), t("Training — no grade", "تدريب — بدون درجة")]]
+            : [
+                [t("Pass threshold", "حد النجاح"), `${scenario.passScore}%`],
+                [t("Grade", "التقدير"), t(gradeLabel.en, gradeLabel.ar)],
+              ]),
         ].map(([label, value]) => (
           <div
             key={label}
@@ -121,10 +143,15 @@ export function ResultArticle({ data }: { data: ResultData }) {
             ⚠ {t("Critical safety error recorded", "تم تسجيل خطأ سلامة حرج")}
           </p>
           <p className="mt-1 text-xs text-rose/90 print:text-neutral-700">
-            {t(
-              "This attempt fails automatically, regardless of the percentage score.",
-              "ترسب هذه المحاولة تلقائياً بغض النظر عن النسبة المئوية.",
-            )}
+            {training
+              ? t(
+                  "Recorded as feedback for this training run — in a graded test this error fails the attempt automatically.",
+                  "سُجّل كملاحظة في جولة التدريب هذه — وفي الاختبار بدرجة يُرسب هذا الخطأ المحاولة تلقائياً.",
+                )
+              : t(
+                  "This attempt fails automatically, regardless of the percentage score.",
+                  "ترسب هذه المحاولة تلقائياً بغض النظر عن النسبة المئوية.",
+                )}
           </p>
         </section>
       )}

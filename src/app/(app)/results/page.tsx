@@ -85,6 +85,7 @@ const GRADE_LABEL: Record<string, { en: string; ar: string }> = {
   GOOD: { en: "Good", ar: "جيد" },
   PASS: { en: "Pass", ar: "ناجح" },
   FAIL: { en: "Fail", ar: "راسب" },
+  TRAINING: { en: "Training", ar: "تدريب" },
 };
 
 function fmtDate(value: string | null, lang: string) {
@@ -150,7 +151,7 @@ export default function ResultsPage() {
     return rows.filter((row) => {
       if (scenarioFilter !== "ALL" && row.scenario.id !== scenarioFilter) return false;
       if (outcome === "PASS" && !row.passed) return false;
-      if (outcome === "FAIL" && row.passed) return false;
+      if (outcome === "FAIL" && (row.passed || row.result?.grade === "TRAINING")) return false;
       if (outcome === "CRITICAL" && !row.criticalFail) return false;
       if (!needle) return true;
       return (
@@ -414,17 +415,25 @@ export default function ResultsPage() {
                         <p className="text-[11px] text-slate-500">{row.scenario.refNumber}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex w-28 items-center gap-2">
-                          <span className="w-9 text-xs font-bold tabular-nums text-white">
-                            {row.scorePercent ?? 0}%
-                          </span>
-                          <ProgressBar value={row.scorePercent ?? 0} tone={row.passed ? "bg-mint" : "bg-rose"} />
-                        </div>
+                        {row.result?.grade === "TRAINING" ? (
+                          <span className="text-xs font-bold text-sky">{t("Training", "تدريب")}</span>
+                        ) : (
+                          <div className="flex w-28 items-center gap-2">
+                            <span className="w-9 text-xs font-bold tabular-nums text-white">
+                              {row.scorePercent ?? 0}%
+                            </span>
+                            <ProgressBar value={row.scorePercent ?? 0} tone={row.passed ? "bg-mint" : "bg-rose"} />
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
-                          <Badge tone={row.passed ? "mint" : "rose"}>{row.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}</Badge>
-                          {row.result && (
+                          {row.result?.grade === "TRAINING" ? (
+                            <Badge tone="sky">{t("TRAINING — no grade", "تدريب — بدون درجة")}</Badge>
+                          ) : (
+                            <Badge tone={row.passed ? "mint" : "rose"}>{row.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}</Badge>
+                          )}
+                          {row.result && row.result.grade !== "TRAINING" && (
                             <Badge tone="slate">
                               {t(
                                 GRADE_LABEL[row.result.grade]?.en ?? row.result.grade,
