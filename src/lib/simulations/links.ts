@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { nextRefNumber } from "@/lib/api/ref-number";
 import { ServiceError, startLinkedAttempt } from "./service";
+import { ownsTestLink, testLinkOwnerWhere, type OwnerActor } from "./ownership";
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const INTEGRATION_KEY = "integration.apiKey";
@@ -26,6 +27,7 @@ export interface TestLinkInput {
 export interface TestLinkActor {
   id: string;
   fullName: string;
+  role?: string;
 }
 
 function cleanText(value: unknown, max: number): string {
@@ -236,9 +238,11 @@ export interface TestLinkListQuery {
   take?: number;
 }
 
-export async function listTestLinks(query: TestLinkListQuery = {}) {
+export async function listTestLinks(query: TestLinkListQuery = {}, actor?: OwnerActor) {
   const take = Math.min(200, Math.max(1, query.take ?? 100));
   const where = {
+    // Trainers list only their own links (token included); admin sees all.
+    ...(actor ? testLinkOwnerWhere(actor) : {}),
     ...(query.status && query.status !== "ALL" ? { status: query.status as never } : {}),
     ...(query.scenarioId ? { scenarioId: query.scenarioId } : {}),
     ...(query.q
@@ -263,6 +267,12 @@ export async function listTestLinks(query: TestLinkListQuery = {}) {
 export async function revokeTestLink(id: string, actor: TestLinkActor) {
   const link = await db.simulationTestLink.findUnique({ where: { id } });
   if (!link) throw new ServiceError("Test link not found", "NOT_FOUND", 404);
+  if (!ownsTestLink(link, { id: actor.id, role: actor.role ?? "ADMIN" })) {
+    throw new ServiceError("You cannot access this test link", "FORBIDDEN", 403);
+  }
+  if (!ownsTestLink(link, { id: actor.id, role: actor.role ?? "ADMIN" })) {
+    throw new ServiceError("You cannot access this test link", "FORBIDDEN", 403);
+  }
   if (link.status === "REVOKED") return link;
   const updated = await db.simulationTestLink.update({
     where: { id },

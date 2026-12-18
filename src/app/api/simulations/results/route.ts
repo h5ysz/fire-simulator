@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { fail, handle, ok, pageParams, requireUser } from "@/lib/api/http";
+import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
 
 function csvCell(value: unknown): string {
   const text = value == null ? "" : String(value);
@@ -20,6 +21,8 @@ export async function GET(request: Request) {
     const format = searchParams.get("format");
 
     const where = {
+      // Admin sees everyone; a trainer only their own trainees.
+      ...(await attemptOwnerWhere(auth.user)),
       isPreview: false,
       status: { in: ["SUBMITTED", "GRADED"] as never[] },
       ...(scenarioId ? { scenarioId } : {}),
@@ -37,8 +40,14 @@ export async function GET(request: Request) {
 
     const rows = await db.simulationAttempt.findMany({
       where,
-      include: {
-        scenario: { select: { refNumber: true, title: true, titleAr: true, category: true } },
+      // Explicit select: answers/snapshot never leave in list payloads.
+      select: {
+        id: true, refNumber: true, traineeName: true, employeeId: true,
+        nationalId: true, companyName: true, courseName: true, isPublic: true,
+        mode: true, status: true, scorePercent: true, passed: true,
+        criticalFail: true, timedOut: true, startedAt: true, submittedAt: true,
+        durationSec: true,
+        scenario: { select: { id: true, refNumber: true, title: true, titleAr: true, category: true, passScore: true } },
         result: { select: { grade: true, scorePercent: true, passed: true, criticalFail: true } },
         testLink: { select: { refNumber: true } },
       },

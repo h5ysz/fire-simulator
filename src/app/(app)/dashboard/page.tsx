@@ -17,6 +17,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { getServerLang, pick } from "@/lib/i18n/server";
 import { SectionTitle, Stat, Badge, EmptyState } from "@/components/ui";
 import { ProgressBar } from "@/components/bits";
+import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
 
 function gradeTone(grade: string | null | undefined) {
   if (!grade || grade === "FAIL") return "rose" as const;
@@ -32,6 +33,7 @@ export default async function DashboardPage() {
 
   const trainee = await db.trainee.findFirst({ where: { email: user.email }, select: { id: true, companyId: true } });
 
+  const ownerWhere = user.role === "TRAINEE" ? {} : await attemptOwnerWhere(user);
   const [publishedCount, draftCount, pendingReview, attempts] = await Promise.all([
     db.fireScenario.count({ where: { status: "PUBLISHED", isActive: true, deletedAt: null } }),
     db.fireScenario.count({ where: { status: "DRAFT", deletedAt: null } }),
@@ -43,7 +45,7 @@ export default async function DashboardPage() {
           ? trainee
             ? { traineeId: trainee.id }
             : { createdBy: user.id }
-          : {}),
+          : ownerWhere),
       },
       include: {
         scenario: { select: { title: true, titleAr: true, refNumber: true, passScore: true } },

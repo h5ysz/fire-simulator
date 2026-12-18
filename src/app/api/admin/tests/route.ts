@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   return handle(async () => {
     const auth = await requireUser();
     if ("response" in auth) return auth.response;
-    if (auth.user.role !== "ADMIN") return fail("Administrator only", 403, "FORBIDDEN");
+    if (auth.user.role !== "ADMIN" && auth.user.role !== "TRAINER") return fail("Trainers and administrator only", 403, "FORBIDDEN");
 
     const { searchParams } = new URL(request.url);
     const rows = await listTestLinks({
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       status: searchParams.get("status") || undefined,
       scenarioId: searchParams.get("scenarioId") || undefined,
       take: Number(searchParams.get("take") ?? 100) || 100,
-    });
+    }, auth.user);
 
     return ok(
       rows.map((row) => ({
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   return handle(async () => {
     const auth = await requireUser();
     if ("response" in auth) return auth.response;
-    if (auth.user.role !== "ADMIN") return fail("Administrator only", 403, "FORBIDDEN");
+    if (auth.user.role !== "ADMIN" && auth.user.role !== "TRAINER") return fail("Trainers and administrator only", 403, "FORBIDDEN");
 
     const body = (await request.json().catch(() => null)) as
       | {
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
         mode: body.mode,
         expiresAt: body.expiresAt,
       },
-      { id: auth.user.id, fullName: auth.user.fullName },
+      { id: auth.user.id, fullName: auth.user.fullName, role: auth.user.role },
     );
 
     return ok(

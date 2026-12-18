@@ -360,6 +360,7 @@ model SimulationTestLink {
   @@index([scenarioId])
   @@index([status])
   @@index([nationalId])
+  @@index([createdBy])
 }
 
 model SimulationAssignment {
@@ -384,6 +385,7 @@ model SimulationAssignment {
   @@index([scenarioId])
   @@index([traineeId])
   @@index([status])
+  @@index([assignedBy])
 }
 
 model SimulationAttempt {
@@ -444,6 +446,8 @@ model SimulationAttempt {
   @@index([status])
   @@index([traineeId])
   @@index([traineeId, scenarioId])
+  @@index([createdBy])
+  @@index([assignmentId])
 }
 
 model SimulationResponse {
