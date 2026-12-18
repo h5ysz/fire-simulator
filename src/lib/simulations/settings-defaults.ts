@@ -3,6 +3,15 @@
 // Pure defaults + validation (no DB import, unit-testable). The DB-backed
 // load/save lives in settings.ts.
 
+import {
+  cloneSim3dQuestions,
+  resolveSim3dQuestionBank,
+  SIM3D_QUESTIONS,
+  type Sim3dQuestion,
+} from "./sim3d-questions";
+
+export type { Sim3dQuestion };
+
 
 export interface SimulatorDefaults {
   durationMinutes: number;
@@ -12,6 +21,8 @@ export interface SimulatorDefaults {
   criticalFailEnabled: boolean;
   /** Optional knowledge questions after the 3D simulator (70/30 weighting). */
   questionsEnabled: boolean;
+  /** Admin-edited post-simulator question bank (1-10, bilingual). */
+  sim3dQuestions: Sim3dQuestion[];
 }
 
 export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
@@ -21,6 +32,7 @@ export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
   retakeCooldownHours: 1,
   criticalFailEnabled: true,
   questionsEnabled: false,
+  sim3dQuestions: cloneSim3dQuestions(SIM3D_QUESTIONS),
 };
 
 const SETTINGS_KEY = "simulator.defaults";
@@ -52,6 +64,9 @@ export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
       typeof raw.questionsEnabled === "boolean"
         ? raw.questionsEnabled
         : DEFAULT_SIMULATOR_SETTINGS.questionsEnabled,
+    // Stored junk falls back to the factory bank on load; the save
+    // endpoint validates first and rejects malformed banks outright.
+    sim3dQuestions: resolveSim3dQuestionBank(raw.sim3dQuestions),
   };
 }
 

@@ -21,7 +21,7 @@ const SETTINGS_KEY = "simulator.defaults";
 
 export async function loadSimulatorDefaults(): Promise<SimulatorDefaults> {
   const row = await db.systemSetting.findUnique({ where: { key: SETTINGS_KEY } });
-  if (!row) return { ...DEFAULT_SIMULATOR_SETTINGS };
+  if (!row) return normalizeSimulatorDefaults(null);
   return normalizeSimulatorDefaults(safeJsonObject<Partial<SimulatorDefaults>>(row.value, {}));
 }
 
