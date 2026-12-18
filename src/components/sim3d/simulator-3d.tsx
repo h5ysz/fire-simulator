@@ -76,6 +76,7 @@ interface HudState {
   nearPanel: boolean;
   spraying: boolean;
   aimEffective: boolean;
+  hoverLabel: string | null;
   message: string | null;
   lastDeduction: string | null;
   tier: QualityTier;
@@ -103,6 +104,7 @@ const INITIAL_HUD: HudState = {
   nearPanel: false,
   spraying: false,
   aimEffective: false,
+  hoverLabel: null,
   message: null,
   lastDeduction: null,
   tier: "balanced",
@@ -1772,6 +1774,7 @@ interface GameState {
   yaw: number;
   pitch: number;
   keys: Set<string>;
+  vel: { x: number; z: number };
   joy: { x: number; y: number };
   hasExtinguisher: boolean;
   pinRemoved: boolean;
@@ -1800,6 +1803,11 @@ interface GameState {
   flareWarned: boolean;
   deductionCount: number;
   aimEffective: boolean;
+  hoverAction: string | null;
+  hoverLabelAr: string | null;
+  hoverLabelEn: string | null;
+  lastDirectAt: number;
+  directHeld: boolean;
   bob: number;
   pickupAnim: number;
   pinAnim: number;
@@ -1816,9 +1824,10 @@ function freshGame(isPanel = false): GameState {
     events: [],
     // Panel room: enter by the exit (left), facing the arcing panel.
     pos: isPanel ? new THREE.Vector3(-1.7, 1.62, 2.75) : new THREE.Vector3(0.95, 1.62, 2.55),
-    yaw: isPanel ? -0.32 : 0.3,
+    yaw: isPanel ? 0.38 : 0.3,
     pitch: -0.05,
     keys: new Set(),
+    vel: { x: 0, z: 0 },
     joy: { x: 0, y: 0 },
     hasExtinguisher: false,
     pinRemoved: false,
@@ -1847,6 +1856,11 @@ function freshGame(isPanel = false): GameState {
     flareWarned: false,
     deductionCount: 0,
     aimEffective: false,
+    hoverAction: null,
+    hoverLabelAr: null,
+    hoverLabelEn: null,
+    lastDirectAt: 0,
+    directHeld: false,
     bob: 0,
     pickupAnim: -1,
     pinAnim: -1,
@@ -2085,6 +2099,13 @@ export function Simulator3D({
   const sndClick = useCallback(() => {
     beep(1900, 0.06, "square", 0.05);
   }, [beep]);
+  // Fire alarm siren: clear two-tone loop for ~4 seconds, routed
+  // through master gain so the mute toggle silences it.
+  const sndAlarm = useCallback(() => {
+    for (let i = 0; i < 12; i += 1) {
+      delaySnd(() => beep(i % 2 === 0 ? 880 : 622, 0.34, "square", 0.11), i * 350);
+    }
+  }, [beep, delaySnd]);
   // Short arc-pop burst (panel room): filtered noise snap.
   const sndArcPop = useCallback(() => {
     const audio = audioRef.current;
@@ -2200,6 +2221,8 @@ export function Simulator3D({
     else router.push("/simulations");
   }, [disposeAudio, onExit, router]);
   const { t, isAr } = useI18n();
+  const isArRef = useRef(isAr);
+  isArRef.current = isAr;
   const room: Sim3dRoomConfig =
     getSim3dRoom(scenarioCode) ?? (getSim3dRoom("KITCHEN_OIL_FIRE") as Sim3dRoomConfig);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -2366,7 +2389,7 @@ export function Simulator3D({
     [emit, finish],
   );
 
-  const liftExtinguisher = useCallback(() => {
+  const liftExtinguisher = useCallback((preferred?: ExtinguisherVariant) => {
     if (isPanelRoom) {
       initAudio();
       const game = gameRef.current;
@@ -2379,7 +2402,14 @@ export function Simulator3D({
         const d = Math.hypot(game.pos.x - unit.pos.x, game.pos.z - unit.pos.z);
         if (d < nearestDist) { nearestDist = d; nearest = i; }
       });
-      if (nearest < 0 || nearestDist > 1.7) {
+      if (preferred) {
+        const idx = refs.extUnits.findIndex((u) => u.type === preferred);
+        if (idx >= 0) {
+          nearest = idx;
+          nearestDist = Math.hypot(game.pos.x - refs.extUnits[idx].pos.x, game.pos.z - refs.extUnits[idx].pos.z);
+        }
+      }
+      if (nearest < 0 || nearestDist > 2.6) {
         say(t(
           "Go to the extinguisher point by the exit and choose a type: CO₂, ABC powder, or water.",
           "توجّه لنقطة الطفايات قرب المخرج واختر النوع: CO₂ أو بودرة ABC أو ماء.",
@@ -2528,8 +2558,8 @@ export function Simulator3D({
     emit("alarm_raised");
     say(t("Fire alarm raised. Occupants alerted.", "تم إطلاق إنذار الحريق وتنبيه الموجودين."));
     setHud((h) => ({ ...h, alarmRaised: true }));
-    sndOk();
-  }, [emit, initAudio, say, sndOk, t]);
+    sndAlarm();
+  }, [emit, initAudio, say, sndAlarm, t]);
 
   const isolatePower = useCallback(() => {
     initAudio();
@@ -2621,6 +2651,35 @@ export function Simulator3D({
   const squeezeEnd = useCallback(() => {
     gameRef.current.squeezing = false;
   }, []);
+
+  // Direct object interaction: click/tap the thing itself.
+  // Same actions/events/scoring as keys and buttons.
+  const directInteract = useCallback(() => {
+    const game = gameRef.current;
+    if (!game.started || game.finished) return;
+    // One deliberate action per physical click/tap: never chain
+    // choose -> pin -> hose from one press or while held. The next
+    // step needs a full release plus a fresh click (debounced).
+    const now = performance.now();
+    if (game.directHeld || now - game.lastDirectAt < 400) return;
+    game.directHeld = true;
+    game.lastDirectAt = now;
+    const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
+    if (sprayReady) { squeezeStart(); return; }
+    switch (game.hoverAction) {
+      case "ext:CO2": liftExtinguisher("CO2"); return;
+      case "ext:DRY_POWDER_ABC": liftExtinguisher("DRY_POWDER_ABC"); return;
+      case "ext:WATER": liftExtinguisher("WATER"); return;
+      case "alarm": raiseAlarm(); return;
+      case "breaker": isolatePower(); return;
+      case "panel": openPanel(); return;
+      case "exit": withdraw(); return;
+      default: break;
+    }
+    if (!game.hoverAction && game.hoverLabelEn === "Pull the pin") pullPin();
+    else if (!game.hoverAction && game.hoverLabelEn === "Grab the hose") grabHose();
+    else squeezeStart();
+  }, [grabHose, isolatePower, liftExtinguisher, openPanel, pullPin, raiseAlarm, squeezeStart, withdraw]);
 
   const startRun = useCallback(() => {
     initAudio();
@@ -2840,8 +2899,8 @@ export function Simulator3D({
 
     const onMouseMove = (e: MouseEvent) => {
       if (!isLocked()) return;
-      game.yaw -= e.movementX * 0.0022;
-      game.pitch = THREE.MathUtils.clamp(game.pitch - e.movementY * 0.0022, -1.15, 1.15);
+      game.yaw -= e.movementX * 0.0026;
+      game.pitch = THREE.MathUtils.clamp(game.pitch - e.movementY * 0.0026, -1.15, 1.15);
     };
     document.addEventListener("mousemove", onMouseMove);
 
@@ -2849,22 +2908,24 @@ export function Simulator3D({
     // that requests the lock fires before lock is acquired, so it never
     // triggers a squeeze.
     const onMouseDown = (e: MouseEvent) => {
-      if (isLocked() && e.button === 0) squeezeStart();
+      if (isLocked() && e.button === 0) directInteract();
     };
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 0 && game.squeezing) squeezeEnd();
+      if (e.button === 0) { game.directHeld = false; if (game.squeezing) squeezeEnd(); }
     };
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("mouseup", onMouseUp);
 
     // Drag to look (touch, and mouse fallback when not pointer-locked).
     let dragging: { id: number; x: number; y: number } | null = null;
+    let tapStart: { x: number; y: number; at: number } | null = null;
     const onPointerDown = (e: PointerEvent) => {
       initAudio();
       if (e.pointerType === "mouse" && game.started && !game.finished && !isLocked()) {
         requestPointerLock();
       }
       dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (e.pointerType === "touch") tapStart = { x: e.clientX, y: e.clientY, at: performance.now() };
       try {
         renderer.domElement.setPointerCapture(e.pointerId);
       } catch {
@@ -2878,8 +2939,13 @@ export function Simulator3D({
       dragging.x = e.clientX;
       dragging.y = e.clientY;
     };
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
       dragging = null;
+      if (e.pointerType === "touch" && tapStart && game.started && !game.finished) {
+        const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+        if (moved < 12 && performance.now() - tapStart.at < 350) { directInteract(); game.directHeld = false; }
+      }
+      tapStart = null;
     };
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
@@ -2893,9 +2959,9 @@ export function Simulator3D({
       ArrowUp: "arrowup", ArrowDown: "arrowdown",
       ArrowLeft: "arrowleft", ArrowRight: "arrowright",
       Space: " ", Digit1: "1", Digit2: "2", Digit3: "3", Digit4: "4",
-      Digit5: "5", Digit6: "6", Digit7: "7",
+      Digit5: "5", Digit6: "6", Digit7: "7", Digit8: "8", Digit9: "9", Digit0: "0",
       Numpad1: "1", Numpad2: "2", Numpad3: "3", Numpad4: "4",
-      Numpad5: "5", Numpad6: "6", Numpad7: "7",
+      Numpad5: "5", Numpad6: "6", Numpad7: "7", Numpad8: "8", Numpad9: "9", Numpad0: "0",
     };
     const keyOf = (e: KeyboardEvent) => KEY_BY_CODE[e.code] ?? e.key.toLowerCase();
     const isTyping = (e: KeyboardEvent) => {
@@ -2931,6 +2997,9 @@ export function Simulator3D({
       else if (key === "5" && isPanelRoom) raiseAlarm();
       else if (key === "6" && isPanelRoom) openPanel();
       else if (key === "7" && isPanelRoom) withdraw();
+      else if (key === "8" && isPanelRoom) liftExtinguisher("CO2");
+      else if (key === "9" && isPanelRoom) liftExtinguisher("DRY_POWDER_ABC");
+      else if (key === "0" && isPanelRoom) liftExtinguisher("WATER");
     };
     const onKeyUp = (e: KeyboardEvent) => {
       const key = keyOf(e);
@@ -2988,17 +3057,25 @@ export function Simulator3D({
         if (game.keys.has("d") || game.keys.has("arrowright")) mx += 1;
         const len = Math.hypot(mx, mz);
         if (len > 0.04) game.bob += dt * 9 * Math.min(1, len);
-        if (len > 0.01) {
-          const speed = 2.15 * dt * Math.min(1, len);
-          const sin = Math.sin(game.yaw);
-          const cos = Math.cos(game.yaw);
+        // Smooth velocity (frame-rate independent accel/damping);
+        // diagonal input normalised so it is not slower than straight.
+        const sin = Math.sin(game.yaw);
+        const cos = Math.cos(game.yaw);
+        const inputScale = len > 1 ? 1 / len : 1;
+        const walkSpeed = 2.6;
+        const targetVx = (mx * cos + mz * sin) * inputScale * walkSpeed;
+        const targetVz = (mz * cos - mx * sin) * inputScale * walkSpeed;
+        const blend = 1 - Math.exp(-10 * dt);
+        game.vel.x += (targetVx - game.vel.x) * blend;
+        game.vel.z += (targetVz - game.vel.z) * blend;
+        if (Math.hypot(game.vel.x, game.vel.z) > 0.01) {
           const prevX = game.pos.x;
           const prevZ = game.pos.z;
           // Forward (W, mz=-1) must move along the camera's facing
           // direction (-sin yaw, -cos yaw); right (D, mx=+1) along
           // (cos yaw, -sin yaw). mz is "backward-positive".
-          game.pos.x += ((mx * cos + mz * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
-          game.pos.z += ((mz * cos - mx * sin) / (len || 1)) * speed * (len > 1 ? 1 : len);
+          game.pos.x += game.vel.x * dt;
+          game.pos.z += game.vel.z * dt;
           // Prototype room bounds + AABB colliders (back counter,
           // right counter, fridge) with push-out, so the trainee can
           // slide along counters instead of sticking.
@@ -3032,6 +3109,48 @@ export function Simulator3D({
         camera.rotation.set(game.pitch, game.yaw, 0);
         camera.updateMatrixWorld();
         camera.getWorldDirection(aimDir);
+        // Direct-interaction hover: object nearest the crosshair ray.
+        if (!refs.isPanel) {
+          if (game.hasExtinguisher && !game.pinRemoved) { game.hoverAction = null; game.hoverLabelAr = "اسحب المسمار"; game.hoverLabelEn = "Pull the pin"; }
+          else if (game.hasExtinguisher && game.pinRemoved && !game.hoseGrabbed) { game.hoverAction = null; game.hoverLabelAr = "امسك الخرطوم"; game.hoverLabelEn = "Grab the hose"; }
+          else { game.hoverAction = null; game.hoverLabelAr = null; game.hoverLabelEn = null; }
+        }
+        if (refs.isPanel) {
+          const candidates: Array<{ action: string; pos: THREE.Vector3; ar: string; en: string; range: number }> = [
+            ...refs.extUnits.filter((u) => u.group.visible).map((u) => ({
+              action: `ext:${u.type}`,
+              pos: u.pos.clone().add(new THREE.Vector3(0, 0.35, 0)),
+              ar: u.type === "CO2" ? "اختيار CO2" : u.type === "WATER" ? "اختيار الماء" : "اختيار بودرة ABC",
+              en: u.type === "CO2" ? "Choose CO2" : u.type === "WATER" ? "Choose water" : "Choose ABC powder",
+              range: 2.6,
+            })),
+            { action: "alarm", pos: refs.alarmPos, ar: "إطلاق الإنذار", en: "Raise alarm", range: 2.2 },
+            { action: "breaker", pos: refs.valvePos, ar: "عزل القاطع الرئيسي", en: "Isolate main breaker", range: 2.7 },
+            { action: "panel", pos: refs.panelPos, ar: "فتح اللوحة", en: "Open panel", range: 2.0 },
+            { action: "exit", pos: refs.exitPos, ar: "الانسحاب من المخرج", en: "Withdraw via exit", range: 2.2 },
+          ];
+          let best: (typeof candidates)[number] | null = null;
+          let bestScore = Infinity;
+          for (const c of candidates) {
+            const toObj = c.pos.clone().sub(camera.position);
+            const dist = toObj.length();
+            if (dist > c.range) continue;
+            const along = toObj.dot(aimDir);
+            if (along <= 0) continue;
+            const perp = Math.sqrt(Math.max(0, dist * dist - along * along));
+            if (perp < Math.max(0.32, dist * 0.22) && perp < bestScore) { bestScore = perp; best = c; }
+          }
+          const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
+          if (best && !sprayReady) {
+            game.hoverAction = best.action; game.hoverLabelAr = best.ar; game.hoverLabelEn = best.en;
+          } else if (!sprayReady && game.hasExtinguisher && !game.pinRemoved) {
+            game.hoverAction = null; game.hoverLabelAr = "اسحب المسمار"; game.hoverLabelEn = "Pull the pin";
+          } else if (!sprayReady && game.hasExtinguisher && game.pinRemoved && !game.hoseGrabbed) {
+            game.hoverAction = null; game.hoverLabelAr = "امسك الخرطوم"; game.hoverLabelEn = "Grab the hose";
+          } else {
+            game.hoverAction = null; game.hoverLabelAr = null; game.hoverLabelEn = null;
+          }
+        }
         const rayDistTo = (center: THREE.Vector3) => {
           toBase.copy(center).sub(camera.position);
           const along = Math.max(0, toBase.dot(aimDir));
@@ -3274,9 +3393,10 @@ export function Simulator3D({
             fireIntensity: game.intensity,
             spraying: discharging,
             aimEffective: game.aimEffective,
+            hoverLabel: isArRef.current ? game.hoverLabelAr : game.hoverLabelEn,
             nearBracket: refs.isPanel
               ? refs.extUnits.some(
-                  (u) => Math.hypot(game.pos.x - u.pos.x, game.pos.z - u.pos.z) < 1.7,
+                  (u) => Math.hypot(game.pos.x - u.pos.x, game.pos.z - u.pos.z) < 2.6,
                 )
               : Math.hypot(game.pos.x - refs.bracketPos.x, game.pos.z - refs.bracketPos.z) < 1.6,
             nearValve:
@@ -3604,7 +3724,7 @@ export function Simulator3D({
     "ms-1 hidden rounded-[5px] border border-white/50 border-b-[2.5px] bg-white/[.16] px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold leading-none text-white sm:inline-block";
 
   return (
-    <div className="dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl">
+    <div className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", hud.started && !hud.finished && "cursor-none [&_*]:cursor-none")}>
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Heat vignette when too close (prototype #heat) */}
@@ -3624,10 +3744,15 @@ export function Simulator3D({
       )}
       {/* Crosshair — prototype plus sign; green on the flame base */}
       {hud.started && !hud.finished && (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 opacity-90">
-          <div className={cn("absolute left-1/2 top-0 h-full w-[2px] -translate-x-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
-          <div className={cn("absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[30px] w-[30px] -translate-x-1/2 -translate-y-1/2 opacity-100">
+          <div className={cn("absolute left-1/2 top-0 h-full w-[3px] -translate-x-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
+          <div className={cn("absolute left-0 top-1/2 h-[3px] w-full -translate-y-1/2 shadow-[0_0_4px_rgba(0,0,0,.9)]", hud.aimEffective ? "bg-[#4ade80]" : "bg-white/[.92]")} />
           <div className={cn("absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_6px_rgba(0,0,0,.9)]", hud.aimEffective ? "h-[7px] w-[7px] bg-[#4ade80]" : "h-[5px] w-[5px] bg-[#ffb03a]")} />
+          {hud.hoverLabel && hud.started && !hud.finished && (
+            <div className="absolute left-1/2 top-[calc(50%+26px)] -translate-x-1/2 whitespace-nowrap border border-[#ffcf4d]/80 bg-[rgba(10,10,12,.9)] px-3 py-1 text-[15px] font-black text-white shadow-[0_6px_18px_rgba(0,0,0,.6)]">
+              {hud.hoverLabel} · {t("click", "انقر")}
+            </div>
+          )}
         </div>
       )}
 
@@ -3661,7 +3786,7 @@ export function Simulator3D({
         <p className="pointer-events-none absolute bottom-[104px] left-1/2 z-[6] max-w-[96%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-black/50 px-4 py-[5px] text-[12.5px] font-bold text-white/[.88] [text-shadow:0_1px_5px_#000]">
           {isPanelRoom
             ? t(
-                "WASD walk • 5 alarm • E choose/swap extinguisher • 4 main breaker • 1 pin • 2 hose • hold Space to spray • 7 withdraw at exit",
+                "WASD walk • 5 alarm • 8/9/0 choose extinguisher (E nearest) • 4 main breaker • 1 pin • 2 hose • hold Space to spray • 7 withdraw at exit",
                 "WASD للمشي • 5 للإنذار • E لاختيار/تبديل الطفاية • 4 للقاطع الرئيسي • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند المخرج",
               )
             : t(
@@ -3866,6 +3991,29 @@ export function Simulator3D({
         </div>
       )}
 
+      {/* Extinguisher choice prompt — appears near the choice point */}
+      {isPanelRoom && hud.started && !hud.finished && hud.nearBracket && (
+        <div className="absolute bottom-[118px] left-1/2 z-[16] w-[min(560px,94vw)] -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-3 py-2.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)] max-[820px]:bottom-[132px]">
+          <div className="mb-2 text-[15px] font-black">
+            {t("Choose an extinguisher — press 8, 9 or 0, or tap:", "اختر الطفاية — اضغط 8 أو 9 أو 0، أو انقر:")}
+          </div>
+          <div className="flex justify-center gap-2" dir="ltr">
+            <button type="button" onClick={() => liftExtinguisher("CO2")} className="min-h-11 flex-1 border border-white/40 bg-[#111111] px-2 text-[14px] font-black text-white">
+              8 · CO₂
+            </button>
+            <button type="button" onClick={() => liftExtinguisher("DRY_POWDER_ABC")} className="min-h-11 flex-1 border border-white/40 bg-[#1d4ed8] px-2 text-[14px] font-black text-white">
+              9 · {t("ABC powder", "بودرة ABC")}
+            </button>
+            <button type="button" onClick={() => liftExtinguisher("WATER")} className="min-h-11 flex-1 border border-white/40 bg-[#8f1210] px-2 text-[14px] font-black text-white">
+              0 · {t("Water", "ماء")}
+            </button>
+          </div>
+          <div className="mt-1.5 text-[12px] font-bold opacity-80">
+            {t("E takes the nearest one.", "حرف E يأخذ أقرب واحدة.")}
+          </div>
+        </div>
+      )}
+
       {/* Action buttons — all available, correct order not hinted */}
       {hud.started && !hud.finished && (
         <div
@@ -3889,7 +4037,7 @@ export function Simulator3D({
               </small>
             </button>
           )}
-          <button type="button" className={cn(actionButton, hud.hasExtinguisher && doneButton)} onClick={liftExtinguisher}>
+          <button type="button" className={cn(actionButton, hud.hasExtinguisher && doneButton, isPanelRoom && hud.nearBracket && "border-[#ffcf4d] shadow-[0_0_18px_rgba(255,207,77,.55)]")} onClick={() => liftExtinguisher()}>
             <span>
               {isPanelRoom
                 ? hud.hasExtinguisher
@@ -4012,7 +4160,7 @@ export function Simulator3D({
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
               {isPanelRoom
                 ? t(
-                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, E choose/swap extinguisher at the point by the exit, 4 main breaker, 1 pin, 2 hose, hold Space to spray at the base, 6 open panel, 7 withdraw at the exit door. Phone: joystick, drag to look, on-screen buttons.",
+                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, 8 CO2 / 9 ABC / 0 water to choose at the point by the exit (E takes nearest), 4 main breaker, 1 pin, 2 hose, hold Space to spray at the base, 6 open panel, 7 withdraw at the exit door. Phone: joystick, drag to look, on-screen buttons.",
                     "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار، E لاختيار/تبديل الطفاية من النقطة قرب المخرج، 4 للقاطع الرئيسي، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على القاعدة، 6 لفتح اللوحة، 7 للانسحاب عند باب المخرج. الجوال: عصا التحكم، اسحب للنظر، والأزرار على الشاشة.",
                   )
                 : t(
