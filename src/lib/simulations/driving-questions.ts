@@ -156,8 +156,9 @@ export const DRIVING_SAF18_QUESTIONS: DrivingQuestion[] = [
 
 /** Plain copies for the Defensive Driving bank (metadata stripped). */
 export function drivingSaf18Bank(): Sim3dQuestion[] {
-  return DRIVING_SAF18_QUESTIONS.map(({ topicAr: _a, topicEn: _e, sourceSlide: _s, ...rest }) => ({
+  return DRIVING_SAF18_QUESTIONS.map(({ topicAr: _a, topicEn, sourceSlide: _s, ...rest }) => ({
     ...rest,
+    group: `driving:${topicEn}`,
     options: rest.options.map((option) => ({ ...option })),
   }));
 }

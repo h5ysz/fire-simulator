@@ -1057,6 +1057,45 @@ export function AdminClient({
                       )}
                 </label>
 
+                <div className="rounded-lg border border-line-soft px-3 py-2.5">
+                  <label className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+                    <span className="font-bold text-white">
+                      {t("Random questions per attempt", "عدد الأسئلة العشوائية لكل محاولة")}
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      step={1}
+                      value={defaults.questionsPerAttempt}
+                      onChange={(event) =>
+                        setDefaults((current) => ({
+                          ...current,
+                          questionsPerAttempt: Math.min(200, Math.max(0, Number(event.target.value) || 0)),
+                        }))
+                      }
+                      className="w-24 rounded-md border border-line-soft bg-transparent px-2 py-1.5 text-center text-sm text-white"
+                    />
+                    <span className="flex gap-1.5">
+                      {[10, 20, 30, 0].map((count) => (
+                        <button
+                          key={count}
+                          type="button"
+                          onClick={() => setDefaults((current) => ({ ...current, questionsPerAttempt: count }))}
+                          className={`rounded-md border px-2.5 py-1.5 text-xs ${defaults.questionsPerAttempt === count ? "border-[#ff6b2c] text-white" : "border-line-soft text-slate-300"}`}
+                        >
+                          {count === 0 ? t("All", "الكل") : count}
+                        </button>
+                      ))}
+                    </span>
+                  </label>
+                  <p className="mt-1.5 text-[11px] leading-5 subtle">
+                    {t(
+                      "Each trainee is drawn a different balanced set from the bank (fire and Defensive Driving). 0 = all questions. The set is fixed for the attempt, so refreshing never changes it. Default 20.",
+                      "يُسحب لكل متدرب مجموعة مختلفة ومتوازنة من البنك (الحريق والقيادة الوقائية). 0 = كل الأسئلة. المجموعة ثابتة للمحاولة فلا تتغير بالتحديث. الافتراضي 20.",
+                    )}
+                  </p>
+                </div>
 
                 <div className="space-y-3 rounded-xl border border-line-soft p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">

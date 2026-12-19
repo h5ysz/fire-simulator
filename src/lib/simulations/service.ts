@@ -35,6 +35,7 @@ import {
   publicSim3dQuestions,
   readPendingQuestions,
   resolveSim3dFinalOutcome,
+  selectRandomSim3dQuestions,
   sim3dQuestionsShown,
   sim3dTrainingRetryAllowed,
   type Sim3dGradingMode,
@@ -1237,10 +1238,18 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     // must not change what this trainee is graded against. The
     // admin-editable bank is the kitchen bank; other rooms use
     // their scenario code bank.
-    const questionBank =
+    const fullBank =
       snapshot.scenario.code === "KITCHEN_OIL_FIRE"
         ? defaults.sim3dQuestions
         : getSim3dQuestions(snapshot.scenario.code);
+    // Random balanced draw for THIS attempt (admin count, default
+    // 20, 0 = all), seeded by attempt id and frozen below, so a
+    // refresh returns the same set and trainees differ.
+    const questionBank = selectRandomSim3dQuestions(
+      fullBank,
+      defaults.questionsPerAttempt,
+      `${attempt.id}:${snapshot.scenario.code}`,
+    );
     const pendingAnswers = buildPendingQuestionsAnswers(
       stampedAnswers,
       snapshot.scenario.code,

@@ -187,8 +187,9 @@ export function fireBookQuestionsFor(scenarioCode?: string): FireBookQuestion[] 
 
 /** Plain Sim3dQuestion copies (rooms/source stripped) for a room bank. */
 export function fireBookBankFor(scenarioCode?: string): Sim3dQuestion[] {
-  return fireBookQuestionsFor(scenarioCode).map(({ rooms: _rooms, sourcePage: _page, ...rest }) => ({
+  return fireBookQuestionsFor(scenarioCode).map(({ rooms, sourcePage, ...rest }) => ({
     ...rest,
+    group: rooms.length >= FIRE_ROOM_CODES.length ? "fire-general" : `fire:${rooms.join("+")}:${sourcePage <= 34 ? "causes" : sourcePage <= 52 ? "control" : "systems"}`,
     options: rest.options.map((option) => ({ ...option })),
   }));
 }
