@@ -1760,7 +1760,7 @@ async function reconcile(entityType: string, base: number) {
  *   npm run db:prod:ensure-stages
  * (Never run the full seed on production: it resets staff accounts.)
  */
-async function ensureBuiltInStagesOnly() {
+export async function ensureBuiltInStagesOnly() {
   console.log("Ensuring built-in scenario stages (extinguisher question included) …");
   let synced = 0;
   let absent = 0;
@@ -1977,13 +1977,21 @@ async function main() {
   console.log("Legacy per-trainee links remain available to administrators only.");
 }
 
-main()
-  .then(async () => {
-    await db.$disconnect();
-    process.exit(0);
-  })
-  .catch(async (error) => {
-    console.error(error);
-    await db.$disconnect();
-    process.exit(1);
-  });
+// Only run as a script (db:seed / db:prod:ensure-stages). Importing this
+// module from the server startup hook must never run the full seed, which
+// resets staff accounts.
+const isSeedScriptRun =
+  process.env.SEED_MODE === "ensure-stages" ||
+  /(^|[\\/])seed\.(ts|js|mjs)$/.test(process.argv[1] ?? "");
+if (isSeedScriptRun) {
+  main()
+    .then(async () => {
+      await db.$disconnect();
+      process.exit(0);
+    })
+    .catch(async (error) => {
+      console.error(error);
+      await db.$disconnect();
+      process.exit(1);
+    });
+}
