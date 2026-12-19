@@ -9,6 +9,15 @@
 // the claim succeeds, so a failed claim cannot be bypassed. On finish
 // only the event log + endedBy are posted; the server re-scores it.
 // Staff preview attempts mount immediately, may restart, record nothing.
+//
+// Questions transition: when post-simulator questions are enabled the
+// simulator result is NOT the end of the test. The runner keeps the
+// result screen mounted and overlays a prominent
+// «متابعة إلى الأسئلة / Continue to questions» step; the simulator's
+// Exit routes to the questions too — it can never bypass unanswered
+// questions or lose the attempt (a refresh returns to the questions,
+// server-side pending state). Only answering ALL questions and
+// pressing «إرسال الإجابات / Submit answers» finalizes the attempt.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,7 +28,7 @@ import { useI18n } from "@/lib/i18n/context";
 import { Simulator3DLoader, type Simulator3DFinishPayload } from "./simulator-loader";
 
 type Phase = "claiming" | "claim_failed" | "already_started" | "playing" | "questions";
-type SubmitState = "playing" | "submitting" | "failed" | "done";
+type SubmitState = "playing" | "submitting" | "failed" | "done" | "questions_ready";
 
 interface PublicQuestion {
   id: string;
@@ -38,6 +47,8 @@ interface StartClaimResponse {
   alreadyFinished?: boolean;
   preview?: boolean;
   questionsPending?: boolean;
+  /** Questions will follow the simulator (toggle/weight at claim). */
+  questionsExpected?: boolean;
   questions?: PublicQuestion[];
   gradingMode?: GradingMode;
   simulatorWeightPercent?: number;
@@ -76,6 +87,8 @@ export function Sim3dRunner({
   const [questionsBusy, setQuestionsBusy] = useState(false);
   const [gradingMode, setGradingMode] = useState<GradingMode>("graded");
   const [simulatorWeight, setSimulatorWeight] = useState(70);
+  const [questionsExpected, setQuestionsExpected] = useState(false);
+  const [questionsReady, setQuestionsReady] = useState(false);
   const payloadRef = useRef<Pick<Simulator3DFinishPayload, "events" | "endedBy"> | null>(null);
   const inFlightRef = useRef(false);
   const claimStartedRef = useRef(false);
@@ -88,6 +101,9 @@ export function Sim3dRunner({
       if (result.gradingMode) setGradingMode(result.gradingMode);
       if (typeof result.simulatorWeightPercent === "number") {
         setSimulatorWeight(result.simulatorWeightPercent);
+      }
+      if (typeof result.questionsExpected === "boolean") {
+        setQuestionsExpected(result.questionsExpected);
       }
       if (result.questionsPending && result.questions) {
         // Refresh during questions: back to questions, never the scene.
@@ -116,7 +132,7 @@ export function Sim3dRunner({
     void claim();
   }, [preview, claim]);
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (fromSimulator = false) => {
     const payload = payloadRef.current;
     if (!payload || inFlightRef.current) return;
     inFlightRef.current = true;
@@ -133,8 +149,18 @@ export function Sim3dRunner({
           setSimulatorWeight(result.simulatorWeightPercent);
         }
         setQuestions(result.questions);
-        setSubmitState("playing");
-        setPhase("questions");
+        setQuestionsExpected(true);
+        if (fromSimulator) {
+          // Keep the simulator result screen mounted and overlay the
+          // clear next step (see below) — never yank the trainee
+          // straight into questions, and never let Exit end the test
+          // before they are answered and submitted.
+          setQuestionsReady(true);
+          setSubmitState("questions_ready");
+        } else {
+          setSubmitState("playing");
+          setPhase("questions");
+        }
         return;
       }
       setSubmitState("done");
@@ -161,7 +187,7 @@ export function Sim3dRunner({
       if (preview) return; // staff preview: result shown in-simulator only
       if (payloadRef.current) return; // one submission per mount
       payloadRef.current = payload;
-      void submit();
+      void submit(true);
     },
     [preview, submit],
   );
@@ -198,13 +224,17 @@ export function Sim3dRunner({
   }, [answers, attemptApi, questionsBusy, resultPath, router]);
 
   if (phase === "questions") {
-    const allAnswered = questions.every((q) => answers[q.id]);
+    const answeredCount = questions.filter((q) => answers[q.id]).length;
+    const allAnswered = answeredCount === questions.length;
     return (
       // dark-scene-ui: this panel is intentionally near-black, so its
       // text-white must stay white — the light brand theme otherwise
       // remaps text-white to burgundy-deep (unreadable on black).
       <div className="dark-scene-ui flex justify-center p-4">
         <div className="w-full max-w-2xl border border-white/[.28] bg-[rgba(12,11,13,.94)] px-6 py-6 text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <p className="text-center text-[13px] font-black tracking-wide text-[#ffd9a0]">
+            {t("Step 2 of 2 — after the simulator", "الخطوة 2 من 2 — بعد المحاكي")}
+          </p>
           <h2 className="text-center text-[clamp(24px,5.5vw,32px)] font-black">
             {t("Knowledge questions", "الأسئلة المعرفية")}
           </h2>
@@ -272,6 +302,17 @@ export function Sim3dRunner({
               </fieldset>
             ))}
           </div>
+          <p className="mt-4 text-center text-sm font-extrabold text-[#ffd9a0]" aria-live="polite">
+            {t(
+              `Answered ${answeredCount} of ${questions.length}`,
+              `أجبت عن ${answeredCount} من ${questions.length}`,
+            )}
+            {!allAnswered &&
+              t(
+                " — answer every question to enable submit. There is no exit before submitting; refreshing returns you to these questions and your attempt is not lost.",
+                " — أجب عن كل الأسئلة لتفعيل الإرسال. لا يوجد خروج قبل الإرسال؛ تحديث الصفحة يعيدك لهذه الأسئلة ولا تضيع محاولتك.",
+              )}
+          </p>
           {error && <p className="mt-3 text-center text-sm font-bold text-[#ff8a70]">{error}</p>}
           <button
             type="button"
@@ -280,8 +321,8 @@ export function Sim3dRunner({
             className="mt-5 min-h-[58px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] text-[19px] font-black text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {questionsBusy
-              ? t("Submitting…", "جارٍ التسليم…")
-              : t("Submit answers", "تسليم الإجابات")}
+              ? t("Submitting…", "جارٍ الإرسال…")
+              : t("Submit answers and finish", "إرسال الإجابات والانتهاء")}
           </button>
         </div>
       </div>
@@ -376,14 +417,20 @@ export function Sim3dRunner({
                 // never loses the result: if stored, go to the
                 // report; if submit pending/failed, (re)send it and
                 // its success navigates to the report.
-                if (!payloadRef.current) {
+                if (questionsReady) {
+                  // Exit must NOT bypass unanswered questions: it
+                  // routes to the questions step instead of leaving.
+                  setQuestionsReady(false);
+                  setSubmitState("playing");
+                  setPhase("questions");
+                } else if (!payloadRef.current) {
                   router.push(exitPath);
                   router.refresh();
                 } else if (submitState === "done") {
                   router.push(resultPath);
                   router.refresh();
                 } else if (!inFlightRef.current) {
-                  void submit();
+                  void submit(true);
                 }
                 // else: submit already in flight — its success
                 // navigation to the report is the exit.
@@ -391,17 +438,62 @@ export function Sim3dRunner({
         }
       />
 
-      {submitState !== "playing" && (
-        <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center p-4">
+      {submitState === "questions_ready" && questionsReady ? (
+        // Above the simulator result card (z-40): the test is not over
+        // yet — one clear, prominent next step, and no way out past it.
+        <div className="dark-scene-ui absolute inset-x-0 bottom-0 z-50 flex justify-center p-3 sm:p-4">
+          <div className="w-full max-w-xl border border-[rgba(255,176,58,.65)] bg-[rgba(12,11,13,.97)] px-5 py-4 text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.8)]">
+            <p className="text-[17px] font-black leading-[1.6]">
+              {gradingMode === "training"
+                ? t(
+                    "Simulator finished — one step left: the knowledge review questions.",
+                    "انتهى المحاكي — بقيت خطوة واحدة: أسئلة المراجعة المعرفية.",
+                  )
+                : t(
+                    "Simulator finished — the test is not over yet. Next: the knowledge questions.",
+                    "انتهى المحاكي — لم ينتهِ الاختبار بعد. الخطوة التالية: الأسئلة المعرفية.",
+                  )}
+            </p>
+            <p className="mt-1 text-[13.5px] font-bold leading-[1.7] text-[#d8d3cc]">
+              {gradingMode === "training"
+                ? t(
+                    "Answer all questions, then submit. Training review — no grade.",
+                    "أجب عن كل الأسئلة ثم أرسل. مراجعة تدريبية — بدون درجة.",
+                  )
+                : t(
+                    `Answer all questions, then submit once. Final score = ${simulatorWeight}% simulator + ${100 - simulatorWeight}% questions. Exit will not end the test before you answer and submit.`,
+                    `أجب عن كل الأسئلة ثم أرسل مرة واحدة. النتيجة النهائية = ${simulatorWeight}% محاكي + ${100 - simulatorWeight}% أسئلة. زر «خروج» لن ينهي الاختبار قبل الإجابة والإرسال.`,
+                  )}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuestionsReady(false);
+                setSubmitState("playing");
+                setPhase("questions");
+              }}
+              className="mt-3 min-h-[58px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] text-[19px] font-black text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985]"
+            >
+              {t("Continue to questions", "متابعة إلى الأسئلة")}
+            </button>
+          </div>
+        </div>
+      ) : submitState !== "playing" && (
+        <div className="absolute inset-x-0 bottom-0 z-50 flex justify-center p-4">
           <div className="panel flex max-w-md items-center gap-3 px-4 py-3 text-sm">
             {submitState === "submitting" || submitState === "done" ? (
               <>
                 <Loader2 className="h-5 w-5 shrink-0 animate-spin text-ember" />
                 <p className="text-slate-200">
-                  {t(
-                    "Submitting your result… do not close this page.",
-                    "جارٍ إرسال نتيجتك… لا تغلق هذه الصفحة.",
-                  )}
+                  {questionsExpected
+                    ? t(
+                        "Saving your simulator result… the questions come next — do not close this page or press Exit.",
+                        "جارٍ حفظ نتيجة المحاكي… بعدها تأتي الأسئلة — لا تغلق هذه الصفحة ولا تضغط «خروج».",
+                      )
+                    : t(
+                        "Submitting your result… do not close this page.",
+                        "جارٍ إرسال نتيجتك… لا تغلق هذه الصفحة.",
+                      )}
                 </p>
               </>
             ) : (
@@ -415,7 +507,7 @@ export function Sim3dRunner({
                     )}
                   </p>
                   {error && <p className="mt-0.5 text-xs subtle">{error}</p>}
-                  <Button className="mt-2" onClick={() => void submit()}>
+                  <Button className="mt-2" onClick={() => void submit(true)}>
                     {t("Resend result", "إعادة إرسال النتيجة")}
                   </Button>
                 </div>

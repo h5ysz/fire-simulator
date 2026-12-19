@@ -4,11 +4,11 @@ import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
 // Staff-only preview of the interactive 3D simulators. Lives under the
 // authenticated (app) layout, so trainees never reach it; the trainee
 // flow mounts the same component inside the attempt runner.
-// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer | ?room=warehouse | ?room=gas-station | ?room=industrial
+// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer | ?room=warehouse | ?room=gas-station | ?room=industrial | ?room=archive
 const ROOMS = {
   kitchen: {
     scenarioCode: "KITCHEN_OIL_FIRE",
-    titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة المطبخ",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة المطبخ — حريق زيت الطهي",
     titleEn: "3D simulator preview — Kitchen room",
     descEn:
       "3D simulator preview (staff only) — kitchen cooking-oil fire, wet-chemical extinguisher.",
@@ -35,8 +35,8 @@ const ROOMS = {
   },
   warehouse: {
     scenarioCode: "WAREHOUSE_FIRE",
-    titleAr: "معاينة المحاكي ثلاثي الأبعاد — غرفة المستودع",
-    titleEn: "3D simulator preview — Warehouse room",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — حريق كرتون في مستودع تخزين",
+    titleEn: "3D simulator preview — Cardboard warehouse fire",
     descEn:
       "3D simulator preview (staff only) — cardboard warehouse: alarm along the wall, confirm exits, choose water/ABC/CO₂/wet chemical, parked forklift, roller shutter and flammable paint/solvent store temptations, withdrawal through the fire door.",
     tabAr: "المستودع",
@@ -53,12 +53,21 @@ const ROOMS = {
   },
   industrial: {
     scenarioCode: "INDUSTRIAL_EQUIPMENT_FIRE",
-    titleAr: "معاينة المحاكي ثلاثي الأبعاد — المنطقة الصناعية",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — المنطقة الصناعية — عمال إلى نقطة التجمع",
     titleEn: "3D simulator preview — Industrial area",
     descEn:
       "3D simulator preview (staff only) — hydraulic unit at the end of line 3 spraying oil mist: e-stop, direct operators/workers to muster, alarm, isolate, call fire service, headcount + report the missing worker, choose ABC/foam/CO₂/wet chemical/water.",
     tabAr: "المنطقة الصناعية",
     tabEn: "Industrial area",
+  },
+  archive: {
+    scenarioCode: "WOODEN_ROOM_FIRE",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا",
+    titleEn: "3D simulator preview — Public archive hall evacuation — the corridor fills with smoke",
+    descEn:
+      "3D simulator preview (staff only) — public archive hall evacuation: alarm and shout directions, wheelchair visitor, hidden child and mother, clerk going back for documents, filming/lift visitors, main exit cut by smoke so reroute to the side step-free exit, door containment, call the fire service, water/ABC only last.",
+    tabAr: "قاعة الأرشيف العامة",
+    tabEn: "Public archive hall",
   },
 } as const;
 
@@ -71,7 +80,7 @@ export default async function Simulator3DPreviewPage({
 }) {
   const { room } = await searchParams;
   const activeRoom: PreviewRoom =
-    room === "panel" || room === "transformer" || room === "warehouse" || room === "gas-station" || room === "industrial"
+    room === "panel" || room === "transformer" || room === "warehouse" || room === "gas-station" || room === "industrial" || room === "archive"
       ? room
       : "kitchen";
   const active = ROOMS[activeRoom];

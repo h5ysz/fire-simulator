@@ -53,6 +53,16 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "headcount_done",
   "missing_reported",
   "fire_service_called",
+  "people_directed",
+  "person_hazard",
+  "wheelchair_assisted",
+  "child_reunited",
+  "clerk_stopped",
+  "door_contained",
+  "rooms_swept",
+  "main_exit_cut",
+  "smoke_exposure",
+  "people_evacuated",
   "extinguisher_chosen",
   "extinguisher_swapped",
   "agent_on_fire",
@@ -270,8 +280,9 @@ export function buildSim3dResult(
   const isWarehouse = options.scenarioCode === "WAREHOUSE_FIRE";
   const isGasStation = options.scenarioCode === "GASOLINE_FIRE";
   const isIndustrial = options.scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE";
+  const isArchive = options.scenarioCode === "WOODEN_ROOM_FIRE";
   const isPanel =
-    options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse || isGasStation || isIndustrial;
+    options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse || isGasStation || isIndustrial || isArchive;
   const scored = scoreSim3dEvents(submission.events, {
     passScore: SIM3D_PASS_SCORE,
     scenarioSeconds: options.scenarioSeconds,
@@ -300,13 +311,15 @@ export function buildSim3dResult(
     en: `${item.reasonEn} (${item.points})`,
     ar: `${item.reasonAr} (${item.points})`,
   }));
-  if (!outcome.fireOut && !outcome.correctWithdrawal) {
+  // Archive: with everyone out, leaving the fire contained for the
+  // fire service is the job done — not a weakness.
+  if (!outcome.fireOut && !outcome.correctWithdrawal && !(isArchive && outcome.peopleEvacuated)) {
     weaknesses.push({
       en: "The fire was not extinguished",
       ar: "لم يتم إطفاء الحريق",
     });
   }
-  if (!isWarehouse && !isGasStation && !isIndustrial && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+  if (!isWarehouse && !isGasStation && !isIndustrial && !isArchive && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
     weaknesses.push(
       isTransformer
         ? {
@@ -363,7 +376,7 @@ export function buildSim3dResult(
       ar: "اختار بودرة ABC — صحيحة لحريق وقود صغير في بدايته فئة B",
     });
   }
-  if (!isWarehouse && !isGasStation && !isIndustrial && isPanel && outcome.powerIsolated) {
+  if (!isWarehouse && !isGasStation && !isIndustrial && !isArchive && isPanel && outcome.powerIsolated) {
     const isoDetail = submission.events.find((e) => e.type === "power_isolated")?.detail;
     strengths.push(
       isTransformer
@@ -397,7 +410,7 @@ export function buildSim3dResult(
       ar: "أبلغ غرفة التحكم كما هو مطلوب",
     });
   }
-  if (!isWarehouse && !isGasStation && !isIndustrial && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
+  if (!isWarehouse && !isGasStation && !isIndustrial && !isArchive && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
     strengths.push({
       en: "Chose CO₂ — correct for electrical fires, no residue",
       ar: "اختار CO₂ — الصحيح لحرائق الكهرباء ودون رواسب",
@@ -454,10 +467,74 @@ export function buildSim3dResult(
       ar: "اختار بودرة ABC/BC أو رغوة — صحيحة للزيت الهيدروليكي بعد العزل",
     });
   }
+  if (isArchive && outcome.peopleEvacuated) {
+    strengths.push({
+      en: "Evacuated all the public — including the wheelchair visitor and the child",
+      ar: "أخلى كل الجمهور — بمن فيهم الزائرة على الكرسي المتحرك والطفل",
+    });
+  }
+  if (isArchive && outcome.wheelchairAssisted) {
+    strengths.push({
+      en: "Assisted the wheelchair visitor to a step-free exit",
+      ar: "ساعد الزائرة على الكرسي المتحرك لمخرج بلا درج",
+    });
+  }
+  if (isArchive && outcome.childReunited) {
+    strengths.push({
+      en: "Found the hidden child and reunited him with his mother",
+      ar: "عثر على الطفل المختبئ ولمّه مع أمه",
+    });
+  }
+  if (isArchive && submission.events.some((e) => e.type === "people_directed" && (e.detail ?? "").includes("REROUTE_SIDE"))) {
+    strengths.push({
+      en: "Rerouted the public to the side exit when smoke cut off the main exit",
+      ar: "حوّل الجمهور للمخرج الجانبي عندما قطع الدخان المخرج الرئيسي",
+    });
+  }
+  if (isArchive && submission.events.some((e) => e.type === "clerk_stopped")) {
+    strengths.push({
+      en: "Stopped the archive clerk going back for documents",
+      ar: "منع موظف الأرشيف من الرجوع للوثائق",
+    });
+  }
+  if (isArchive && submission.events.some((e) => e.type === "rooms_swept")) {
+    strengths.push({
+      en: "Swept the rooms / under the tables for anyone left behind",
+      ar: "مسح الغرف وتحت الطاولات بحثًا عن أي شخص متبقٍّ",
+    });
+  }
+  if (isArchive && outcome.doorContained) {
+    strengths.push({
+      en: "Closed the archive door from outside to contain the fire and smoke",
+      ar: "أغلق باب الأرشيف من الخارج لحصر الحريق والدخان",
+    });
+  }
+  if (isArchive && outcome.fireServiceCalled) {
+    strengths.push({
+      en: "Called the fire service with the fire location and who was out",
+      ar: "اتصل بالإطفاء وأبلغ بمكان الحريق ومن خرج",
+    });
+  }
+  if (isArchive && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")) {
+    strengths.push({
+      en: "Used water — correct cooling agent for the Class A paper/wood fire",
+      ar: "استخدم الماء — مادة التبريد الصحيحة لحريق الورق والخشب فئة A",
+    });
+  }
+  if (isArchive && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+    strengths.push({
+      en: "Chose ABC dry powder — correct for a small Class A paper/wood fire",
+      ar: "اختار بودرة ABC — صحيحة لحريق ورق وخشب صغير فئة A",
+    });
+  }
   if (outcome.correctWithdrawal) {
     strengths.push({
-      en: "Withdrew safely when conditions exceeded a portable extinguisher",
-      ar: "انسحب بأمان عندما تجاوزت الظروف قدرة طفاية محمولة",
+      en: isArchive
+        ? "Withdrew correctly: everyone out, door contained, fire service called — the burning archive left to fire crews"
+        : "Withdrew safely when conditions exceeded a portable extinguisher",
+      ar: isArchive
+        ? "انسحب انسحابًا صحيحًا: الجميع برا، الباب محصور، والإطفاء مُتصل به — وترك الأرشيف المشتعل لفرق الإطفاء"
+        : "انسحب بأمان عندما تجاوزت الظروف قدرة طفاية محمولة",
     });
   }
   const sequenceCodes = new Set(COMPETENCY_BUCKETS[0].deductionCodes);
@@ -472,7 +549,60 @@ export function buildSim3dResult(
   }
 
   const deductedCodes = new Set(outcome.deductions.map((deduction) => deduction.code));
-  const buckets = isPanel
+  const buckets = isArchive
+    ? [
+        COMPETENCY_BUCKETS[0],
+        COMPETENCY_BUCKETS[1],
+        {
+          ...COMPETENCY_BUCKETS[2],
+          deductionCodes: ["TOO_CLOSE", "SMOKE_EXPOSURE"],
+        },
+        {
+          type: "PUBLIC_EVACUATION",
+          en: "Evacuating the public (wheelchair, child, clerk, rerouting)",
+          ar: "إخلاء الجمهور (الكرسي المتحرك، الطفل، الموظف، تحويل المسار)",
+          deductionCodes: [
+            "FIGHT_BEFORE_EVACUATION",
+            "PEOPLE_NOT_EVACUATED",
+            "WHEELCHAIR_NOT_ASSISTED",
+            "CHILD_NOT_REUNITED",
+            "CLERK_NOT_STOPPED",
+            "PERSON_IN_HAZARD",
+          ],
+        },
+        {
+          type: "ALARM_CONTAINMENT_CALL",
+          en: "Alarm, door containment and calling the fire service",
+          ar: "الإنذار وحصر الباب والاتصال بالإطفاء",
+          deductionCodes: [
+            "ALARM_NOT_RAISED",
+            "FIGHT_BEFORE_ALARM",
+            "DOOR_NOT_CONTAINED",
+            "FIRE_SERVICE_NOT_CALLED",
+          ],
+        },
+        {
+          type: "EXTINGUISHER_CHOICE",
+          en: "Choosing the correct extinguisher (water/ABC, last)",
+          ar: "اختيار الطفاية الصحيحة (ماء/ABC، أخيرًا)",
+          deductionCodes: [
+            "SWAP_AFTER_PIN",
+            "CO2_DEEP_SEATED",
+            "WRONG_EXTINGUISHER_WET_CHEMICAL",
+          ],
+        },
+        ...(outcome.withdrawn
+          ? [
+              {
+                type: "WITHDRAWAL_DECISION",
+                en: "Safe withdrawal decision",
+                ar: "قرار الانسحاب الآمن",
+                deductionCodes: ["UNJUSTIFIED_WITHDRAWAL"],
+              },
+            ]
+          : []),
+      ]
+    : isPanel
     ? [
         COMPETENCY_BUCKETS[0],
         COMPETENCY_BUCKETS[1],
@@ -536,6 +666,7 @@ export function buildSim3dResult(
     criticalErrors.push(
       isPanel &&
         !isWarehouse &&
+        !isArchive &&
         submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
         ? isIndustrial
           ? "WATER_ON_HYDRAULIC_OIL"

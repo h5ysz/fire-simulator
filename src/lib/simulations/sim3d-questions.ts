@@ -19,7 +19,7 @@
 //
 // Banks are keyed by scenarioCode: the kitchen bank is admin-editable
 // (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel,
-// transformer, warehouse, gas-station and industrial rooms use their code banks below. Either
+// transformer, warehouse, gas-station, industrial and archive rooms use their code banks below. Either
 // way the bank is frozen into the pending attempt at submit time.
 
 export interface Sim3dQuestion {
@@ -130,7 +130,7 @@ export const SIM3D_QUESTIONS: Sim3dQuestion[] = [
     textAr: "فرغت الطفاية والحريق ما زال مشتعلًا. ماذا تفعل؟",
     options: [
       { id: "a", en: "Keep trying with water from the tap", ar: "أواصل المحاولة بماء الصنبور" },
-      { id: "b", en: "Withdraw, close the door if safe, raise the alarm and evacuate", ar: "أنسحب، وأغلق الباب إن كان آمنًا، وأطلق الإنذار وأخلي المكان" },
+      { id: "b", en: "Withdraw, close the door if safe, ensure the alarm is raised and evacuate", ar: "أنسحب، وأغلق الباب إن كان آمنًا، وأتأكد من إطلاق الإنذار وأخلي المكان" },
       { id: "c", en: "Carry the pan outside", ar: "أحمل القدر إلى الخارج" },
     ],
     correctId: "b",
@@ -365,7 +365,7 @@ export const SIM3D_GAS_STATION_QUESTIONS: Sim3dQuestion[] = [
     textAr: "خرطوم تالف يسكب البنزين عند المضخة 3 واشتعل البخار؛ وعميلان عند المضخة المجاورة. ما إجراؤك الأول؟",
     options: [
       { id: "a", en: "Throw water on the spill to dilute the petrol and wash it into the drain", ar: "ألقي الماء على الانسكاب لتخفيف البنزين ودفعه إلى المصرف" },
-      { id: "b", en: "Raise the manual alarm from the safe exit, press the remote fuel emergency stop only if safely reachable, evacuate upwind and call the fire service", ar: "أطلق الإنذار اليدوي من المخرج الآمن، وأضغط إيقاف الوقود الطارئ عن بُعد فقط إن أمكن بأمان، وأخلي عكس اتجاه الريح وأتصل بالإطفاء" },
+      { id: "b", en: "Evacuate the two customers upwind first, then raise the alarm, press the remote emergency fuel stop at the safe exit and call the fire service", ar: "أخلي العميلين عكس اتجاه الريح أولًا، ثم أطلق الإنذار وأضغط إيقاف الوقود الطارئ عن بُعد عند المخرج الآمن وأتصل بالإطفاء" },
       { id: "c", en: "Drive the customer vehicle away from the pump first", ar: "أقود مركبة العميل بعيدًا عن المضخة أولًا" },
     ],
     correctId: "b",
@@ -421,7 +421,7 @@ export const SIM3D_GAS_STATION_QUESTIONS: Sim3dQuestion[] = [
     options: [
       { id: "a", en: "Use a water jet at the dispenser → then send customers to the exit", ar: "استخدم نفاثة ماء على المضخة ← ثم وجّه العملاء إلى المخرج" },
       { id: "b", en: "Drive through the spill to move the vehicle → then isolate the pumps", ar: "اعبر الانسكاب بالمركبة لإبعادها ← ثم اعزل المضخات" },
-      { id: "c", en: "Raise the manual alarm → remote fuel stop if safe → evacuate upwind and block entry → call the fire service → leave a spreading pool to fire crews with foam", ar: "أطلق الإنذار اليدوي ← إيقاف الوقود عن بُعد إن كان آمنًا ← أخلِ عكس الريح وامنع الدخول ← اتصل بالإطفاء ← اترك البركة المنتشرة لفرق مختصة بالرغوة" },
+      { id: "c", en: "Evacuate customers upwind → raise the alarm → remote emergency fuel stop → call the fire service → foam/ABC only on a small fire from a safe distance; two-metre pool: withdraw for the brigade", ar: "إخلاء العملاء عكس الريح ← إطلاق الإنذار ← إيقاف الوقود الطارئ عن بُعد ← الاتصال بالإطفاء ← رغوة/ABC لحريق صغير فقط من مسافة آمنة؛ بركة مترين: الانسحاب للإطفاء" },
     ],
     correctId: "c",
   },
@@ -508,6 +508,86 @@ export const SIM3D_INDUSTRIAL_QUESTIONS: Sim3dQuestion[] = [
   },
 ];
 
+export const SIM3D_ARCHIVE_QUESTIONS: Sim3dQuestion[] = [
+  {
+    id: "archive-main-exit-cut",
+    textEn: "Smoke is descending and has cut off the main exit while visitors are still heading for it. What do you do?",
+    textAr: "الدخان يهبط وقطع المخرج الرئيسي والزوار ما زالوا يتجهون إليه. ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Let them keep going — the main exit is the one they know", ar: "أتركهم يكملون — المخرج الرئيسي هو الذي يعرفونه" },
+      { id: "b", en: "Shout and reroute everyone to the usable side exit at once; never send people into a smoke-cut exit", ar: "أصرخ وأحوّل الجميع فورًا للمخرج الجانبي الصالح؛ ولا أرسل أحدًا أبدًا لمخرج قطعه الدخان" },
+      { id: "c", en: "Send them to the lift instead, it is faster", ar: "أرسلهم للمصعد بدلًا من ذلك، فهو أسرع" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "archive-wheelchair",
+    textEn: "A visitor in a wheelchair is by the reading tables and the nearest exit has steps. What is correct?",
+    textAr: "زائرة على كرسي متحرك قرب طاولات القراءة وأقرب مخرج فيه درج. ما الصحيح؟",
+    options: [
+      { id: "a", en: "Assist her to the step-free exit as part of the evacuation — she is not left behind", ar: "أساعدها لمخرج بلا درج ضمن الإخلاء — لا تُترك خلفًا" },
+      { id: "b", en: "Leave her by the tables; the fire service will find her later", ar: "أتركها قرب الطاولات؛ ستجدها فرق الإطفاء لاحقًا" },
+      { id: "c", en: "Take her to the lift and send her down alone", ar: "آخذها للمصعد وأنزلها وحدها" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "archive-child-mother",
+    textEn: "A mother is screaming that her child is missing and tries to run back into the smoke; crying comes from under a table. What do you do?",
+    textAr: "أم تصرخ أن طفلها مفقود وتحاول الرجوع داخل الدخان، وصوت بكاء يأتي من تحت طاولة. ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Let her go back alone — she knows where he hides", ar: "أتركها ترجع وحدها — هي تعرف أين يختبئ" },
+      { id: "b", en: "Stop her re-entering alone, check under the tables, and reunite the child with her on the way out", ar: "أمنعها من الرجوع وحدها، وأفحص تحت الطاولات، وألمّ الطفل معها في طريق الخروج" },
+      { id: "c", en: "Ignore the crying and finish evacuating the adults first", ar: "أتجاهل البكاء وأنهي إخلاء الكبار أولًا" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "archive-clerk-documents",
+    textEn: "The archive clerk turns back toward the burning shelf to save a box of important documents. What do you do?",
+    textAr: "موظف الأرشيف يستدير عائدًا نحو الرف المشتعل لإنقاذ صندوق وثائق مهمة. ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Help him carry the box out faster", ar: "أساعده على حمل الصندوق للخارج بسرعة" },
+      { id: "b", en: "Let him go — the documents are irreplaceable", ar: "أتركه يذهب — الوثائق لا تُعوَّض" },
+      { id: "c", en: "Stop and direct him out; no document is worth a life, and report what remains to the fire service", ar: "أوقفه وأوجّهه للخارج؛ لا وثائق تستحق حياة، وأبلغ الإطفاء بما تبقى" },
+    ],
+    correctId: "c",
+  },
+  {
+    id: "archive-door-containment",
+    textEn: "Everyone is out and the shelf fire is still burning. What do you do with the archive door?",
+    textAr: "الجميع برا وحريق الرف ما زال مشتعلًا. ماذا تفعل بباب الأرشيف؟",
+    options: [
+      { id: "a", en: "Close it from outside to contain the fire and smoke, without locking it, then call the fire service", ar: "أغلقه من الخارج لحصر الحريق والدخان دون قفله، ثم أتصل بالإطفاء" },
+      { id: "b", en: "Leave it wide open so the smoke can escape into the corridor", ar: "أتركه مفتوحًا على مصراعيه ليخرج الدخان للممر" },
+      { id: "c", en: "Go back in and close it from inside so it seals better", ar: "أعود للداخل وأغلقه من الداخل ليُحكم أكثر" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "archive-lift-windows",
+    textEn: "During the evacuation, which of these are critical errors?",
+    textAr: "أثناء الإخلاء، أي مما يلي أخطاء حرجة؟",
+    options: [
+      { id: "a", en: "Using the lift, and breaking windows to let the smoke out", ar: "استخدام المصعد، وكسر النوافذ لتصريف الدخان" },
+      { id: "b", en: "Shouting directions and closing empty-room doors", ar: "الصراخ بالتوجيه وإغلاق أبواب الغرف الخالية" },
+      { id: "c", en: "Staying low under the descending smoke", ar: "الانخفاض تحت الدخان الهابط" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "archive-sequence",
+    textEn: "Correct sequence for a public archive fire — and if a small Class A fire is fought last, with the exit behind you, which extinguisher?",
+    textAr: "التسلسل الصحيح لحريق أرشيف عام — وإن كوفح حريق صغير فئة A أخيرًا والمخرج خلفك، فما الطفاية؟",
+    options: [
+      { id: "a", en: "Extinguisher first (CO₂) → alarm → evacuate whoever is left", ar: "الطفاية أولًا (CO₂) ← الإنذار ← إخلاء من تبقى" },
+      { id: "b", en: "Alarm + shout directions → evacuate to the usable exit (wheelchair assisted, child reunited, clerk stopped) → close the door from outside → call the fire service → water or ABC only last on a small fire", ar: "الإنذار + صراخ التوجيه ← إخلاء للمخرج الصالح (مساعدة الكرسي المتحرك، لمّ الطفل، منع الموظف) ← إغلاق الباب من الخارج ← الاتصال بالإطفاء ← ماء أو ABC أخيرًا فقط لحريق صغير" },
+      { id: "c", en: "Save the documents → open the windows → wet chemical on the shelves", ar: "إنقاذ الوثائق ← فتح النوافذ ← كيميائية رطبة على الرفوف" },
+    ],
+    correctId: "b",
+  },
+];
+
 /** Question bank for a scenario (kitchen bank is the legacy default). */
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "ELECTRICAL_PANEL_FIRE") return SIM3D_PANEL_QUESTIONS;
@@ -515,6 +595,7 @@ export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "WAREHOUSE_FIRE") return SIM3D_WAREHOUSE_QUESTIONS;
   if (scenarioCode === "GASOLINE_FIRE") return SIM3D_GAS_STATION_QUESTIONS;
   if (scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE") return SIM3D_INDUSTRIAL_QUESTIONS;
+  if (scenarioCode === "WOODEN_ROOM_FIRE") return SIM3D_ARCHIVE_QUESTIONS;
   return SIM3D_QUESTIONS;
 }
 
@@ -731,6 +812,28 @@ export interface Sim3dQuestionsGrade {
     points: number;
     earnedPoints: number;
   }>;
+}
+
+/**
+ * Question ids with no valid answer in the submission. The questions
+ * submit must reject while this is non-empty: the trainee answers ALL
+ * questions, then submits once — a partial/empty post (double-tap,
+ * stale tab, API misuse) must never finalize the attempt.
+ */
+export function missingSim3dQuestionAnswers(
+  input: unknown,
+  bank: Sim3dQuestion[] = SIM3D_QUESTIONS,
+): string[] {
+  const answers =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
+  return bank
+    .filter((q) => {
+      const selected = answers[q.id];
+      return typeof selected !== "string" || !q.options.some((o) => o.id === selected);
+    })
+    .map((q) => q.id);
 }
 
 /** Grades submitted answers ({questionId: optionId}); unknown ids ignored. */

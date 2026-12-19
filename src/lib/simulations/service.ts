@@ -30,6 +30,7 @@ import {
   buildPendingQuestionsAnswers,
   getSim3dQuestions,
   gradeSim3dQuestions,
+  missingSim3dQuestionAnswers,
   publicSim3dQuestions,
   readPendingQuestions,
   resolveSim3dFinalOutcome,
@@ -1095,6 +1096,8 @@ export async function claimSim3dStart(attemptId: string) {
       alreadyStarted: true,
       reason: decision.action,
       gradingMode: defaults.gradingMode,
+      simulatorWeightPercent: defaults.simulatorWeightPercent,
+      questionsExpected: sim3dQuestionsShown(defaults),
     };
   }
 
@@ -1109,7 +1112,20 @@ export async function claimSim3dStart(attemptId: string) {
     },
     data: { answers: buildSim3dStartMarker(snapshot.scenario.code, new Date()) },
   });
-  if (claimed.count === 1) return { claimed: true };
+  if (claimed.count === 1) {
+    // Tell the runner up front whether questions follow the simulator
+    // (Admin → Defaults toggle/weight as of now) so the finish screen
+    // can say so clearly. The submit response stays authoritative:
+    // mode/weight/questions are frozen at simulator submit, so an
+    // admin change mid-run is reflected there, not here.
+    const defaults = await loadSimulatorDefaults();
+    return {
+      claimed: true,
+      gradingMode: defaults.gradingMode,
+      simulatorWeightPercent: defaults.simulatorWeightPercent,
+      questionsExpected: sim3dQuestionsShown(defaults),
+    };
+  }
 
   // Lost the race (or the attempt changed under us): report the fresh
   // state instead of granting a scene.
@@ -1355,6 +1371,16 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
     body && typeof body === "object" && "answers" in (body as Record<string, unknown>)
       ? (body as Record<string, unknown>).answers
       : body;
+  // All questions must be answered before the one submit finalizes
+  // the attempt; a partial post leaves the pending state untouched so
+  // the trainee can finish answering (refresh returns to questions).
+  if (missingSim3dQuestionAnswers(answersInput, pending.questions).length > 0) {
+    throw new ServiceError(
+      "Answer all questions before submitting / أجب عن كل الأسئلة قبل الإرسال",
+      "QUESTIONS_INCOMPLETE",
+      400,
+    );
+  }
   const grade = gradeSim3dQuestions(answersInput, pending.questions);
   const weight = pending.simulatorWeightPercent;
   const finalOutcome = resolveSim3dFinalOutcome({
