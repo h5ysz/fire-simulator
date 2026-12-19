@@ -1025,8 +1025,8 @@ export function AdminClient({
                           )
                         : defaults.simulatorWeightPercent === 0
                           ? t(
-                              "At 0% the final grade comes from the questions only — a critical safety error in the simulator still fails the test.",
-                              "عند 0% تأتي الدرجة النهائية من الأسئلة فقط — وخطأ السلامة الحرج في المحاكي يُرسب الاختبار رغم ذلك.",
+                              "At 0% the final grade comes from the questions only — pass/fail is the final combined score (70+).",
+                              "عند 0% تأتي الدرجة النهائية من الأسئلة فقط — والنجاح/الرسوب بالدرجة النهائية المجموعة (70 فأعلى).",
                             )
                           : t(
                               "Applies when the questions below are enabled. Runs already submitted keep the weight they started with.",

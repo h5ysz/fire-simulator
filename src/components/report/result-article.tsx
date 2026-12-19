@@ -120,7 +120,7 @@ export function ResultArticle({ data }: { data: ResultData }) {
           ...(training
             ? [[t("Grade", "التقدير"), t("Training — no grade", "تدريب — بدون درجة")]]
             : [
-                [t("Pass threshold", "حد النجاح"), `${scenario.passScore}%`],
+                [t("Pass threshold (final combined score)", "حد النجاح (الدرجة النهائية المجموعة)"), "70%"],
                 [t("Grade", "التقدير"), t(gradeLabel.en, gradeLabel.ar)],
               ]),
         ].map(([label, value]) => (
@@ -136,6 +136,15 @@ export function ResultArticle({ data }: { data: ResultData }) {
         ))}
       </section>
 
+      {!training && data.combined && (
+        <section className="border-b border-line-soft px-5 py-4">
+          <h2 className="mb-2 text-sm font-bold text-white print:text-black">{t("Final score breakdown", "تفصيل الدرجة النهائية")}</h2>
+          <p className="text-sm font-bold text-slate-100 print:text-black">
+            {t("Simulator", "المحاكي")}: {data.combined.simulatorScore}/100 ({data.combined.simulatorWeightPercent}%) • {t("Questions", "الأسئلة")}: {data.combined.questionsScorePercent}/100 ({100 - data.combined.simulatorWeightPercent}%) • {t("Combined final", "النهائية المجموعة")}: {score}/100 — {passed ? t("PASS (70+)", "ناجح (70 فأعلى)") : t("FAIL (below 70)", "راسب (أقل من 70)")}
+          </p>
+        </section>
+      )}
+
       {/* Critical fail */}
       {(result.criticalFail || attempt.criticalFail) && (
         <section className="border-b border-rose/30 bg-rose/10 px-5 py-3 print:border-neutral-300 print:bg-white">
@@ -145,12 +154,12 @@ export function ResultArticle({ data }: { data: ResultData }) {
           <p className="mt-1 text-xs text-rose/90 print:text-neutral-700">
             {training
               ? t(
-                  "Recorded as feedback for this training run — in a graded test this error fails the attempt automatically.",
-                  "سُجّل كملاحظة في جولة التدريب هذه — وفي الاختبار بدرجة يُرسب هذا الخطأ المحاولة تلقائياً.",
+                  "Recorded as feedback for this training run — in a graded test this error is deducted in the breakdown.",
+                  "سُجّل كملاحظة في جولة التدريب هذه — وفي الاختبار بدرجة يُخصم هذا الخطأ في التفصيل.",
                 )
               : t(
-                  "This attempt fails automatically, regardless of the percentage score.",
-                  "ترسب هذه المحاولة تلقائياً بغض النظر عن النسبة المئوية.",
+                  "Critical error recorded and deducted in the breakdown — pass/fail is the final combined score (70+ passes).",
+                  "سُجّل الخطأ الحرج وخُصم في التفصيل — والنجاح/الرسوب بالدرجة النهائية المجموعة (70 فأعلى ناجح).",
                 )}
           </p>
         </section>

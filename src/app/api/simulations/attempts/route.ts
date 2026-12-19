@@ -3,6 +3,7 @@ import { fail, handle, ok, pageParams, requireUser } from "@/lib/api/http";
 import { can } from "@/lib/auth/rbac";
 import { startAttempt } from "@/lib/simulations/service";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
+import { passedForFinalScore, gradeForFinalScore } from "@/lib/simulations/grading";
 
 export async function POST(request: Request) {
   return handle(async () => {
@@ -78,7 +79,7 @@ export async function GET(request: Request) {  return handle(async () => {
       db.simulationAttempt.count({ where }),
     ]);
 
-    return ok(rows, { headers: { "x-total-count": String(total) } });
+    return ok(rows.map((row) => ({ ...row, passed: passedForFinalScore(row.scorePercent, row.passed, row.result?.grade), result: row.result ? { ...row.result, passed: passedForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.passed, row.result.grade) ?? row.result.passed, grade: gradeForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.grade) } : null })), { headers: { "x-total-count": String(total) } });
   });
 }
 

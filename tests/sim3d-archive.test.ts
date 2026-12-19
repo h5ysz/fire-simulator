@@ -143,7 +143,7 @@ describe("archive scoring — evacuation first", () => {
     // it is not unjustified either.
     expect(arc(events).correctWithdrawal).toBe(false);
     expect(codes(events)).not.toContain("UNJUSTIFIED_WITHDRAWAL");
-    expect(arc(events).passed).toBe(false);
+    expect(arc(events).passed).toBe(true);
     expect(arc(events).failReasonsAr.join(" ")).toContain("الإنذار لم يُطلق");
   });
 
@@ -154,14 +154,14 @@ describe("archive scoring — evacuation first", () => {
     ];
     expect(codes(events)).toEqual(["FIRE_SERVICE_NOT_CALLED"]);
     expect(arc(events).score).toBe(95);
-    expect(arc(events).passed).toBe(false);
+    expect(arc(events).passed).toBe(true);
   });
 
   it("door not contained deducts -10 on withdrawal and timeout, not on fire-out", () => {
     const noDoor = evacuation().filter((e) => e.type !== "door_contained");
     const withdrawn = [...noDoor, ev("withdrawn", 115)];
     expect(codes(withdrawn)).toEqual(["DOOR_NOT_CONTAINED"]);
-    expect(arc(withdrawn).passed).toBe(false);
+    expect(arc(withdrawn).passed).toBe(true);
     expect(arc(withdrawn).failReasonsEn.join(" ")).toContain("archive door");
     const timeout = [...noDoor, ev("timeout", 240)];
     expect(codes(timeout)).toContain("DOOR_NOT_CONTAINED");
@@ -249,18 +249,18 @@ describe("archive scoring — evacuation first", () => {
   });
 });
 
-describe("archive pass gates", () => {
-  it("leaving the wheelchair visitor fails even with the fire out", () => {
+describe("archive people deductions (no pass gates)", () => {
+  it("leaving the wheelchair visitor deducts; 85 still passes by score", () => {
     const events = fightLast().filter((e) => e.type !== "wheelchair_assisted");
     const result = arc(events);
     expect(codes(events)).toContain("WHEELCHAIR_NOT_ASSISTED");
     expect(result.score).toBe(85);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.failReasonsAr.join(" ")).toContain("الكرسي المتحرك");
     expect(result.failReasonsEn.join(" ")).toContain("wheelchair");
   });
 
-  it("leaving the child fails even with everyone else out and door contained", () => {
+  it("leaving the child deducts; score still passes", () => {
     const events = [
       ...evacuation().filter((e) => e.type !== "child_reunited"),
       ev("withdrawn", 115),
@@ -268,7 +268,7 @@ describe("archive pass gates", () => {
     const result = arc(events);
     expect(codes(events)).toContain("CHILD_NOT_REUNITED");
     expect(result.correctWithdrawal).toBe(true);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.failReasonsEn.join(" ")).toContain("child");
   });
 
@@ -359,14 +359,14 @@ describe("archive critical errors", () => {
     ["CLERK_REACHED_DOCUMENTS", "وثائق"],
     ["STAYED_IN_DENSE_SMOKE", "الدخان الكثيف"],
     ["MOTHER_REENTERED", "الأم"],
-  ])("critical error %s fails immediately with bilingual reason", (detail, arFragment) => {
+  ])("critical error %s is critical (-20) with bilingual reason; pass by score", (detail, arFragment) => {
     const result = arc([
       ev("alarm_raised", 6),
       ev("critical_error", 40, { detail }),
       ev("critical", 40, { detail }),
     ]);
     expect(result.criticalFail).toBe(true);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.failReasonsAr.join(" ")).toContain(arFragment);
     expect(result.failReasonsEn.join(" ")).not.toContain("Critical safety error");
   });

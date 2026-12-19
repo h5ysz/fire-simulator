@@ -85,7 +85,7 @@ describe("gas station scoring", () => {
   it("water on fuel is critical before AND after isolation", () => {
     const after = gas(correctPath("WATER"));
     expect(after.criticalFail).toBe(true);
-    expect(after.passed).toBe(false);
+    expect(after.passed).toBe(true);
     expect(after.failReasonsAr.join(" ")).toContain("الماء على بنزين");
     const before = gas([
       ev("agent_on_fire", 20, { detail: "WATER" }),
@@ -160,14 +160,14 @@ describe("gas station scoring", () => {
     ["VEHICLE_STARTED_OR_MOVED", "مركبة"],
     ["POOL_ZONE_STAYED", "بركة الوقود"],
     ["STAYED_FIGHTING_POOL", "بركة بنزين"],
-  ])("critical error %s fails immediately with bilingual reason", (detail, arFragment) => {
+  ])("critical error %s is critical (-20) with bilingual reason; pass by score", (detail, arFragment) => {
     const result = gas([
       ev("alarm_raised", 5),
       ev("critical_error", 20, { detail }),
       ev("critical", 20, { detail }),
     ]);
     expect(result.criticalFail).toBe(true);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.failReasonsAr.join(" ")).toContain(arFragment);
     expect(result.failReasonsEn.join(" ")).not.toContain("Critical safety error");
   });
@@ -287,7 +287,7 @@ describe("gas station submit mapping (server re-scores)", () => {
       requiresHeatIsolation: false,
     });
     expect(mapped.outcome.criticalFail).toBe(true);
-    expect(mapped.result.passed).toBe(false);
+    expect(mapped.result.passed).toBe(true);
     expect(JSON.parse(mapped.result.criticalErrors)).toContain("WATER_ON_FUEL");
   });
 });

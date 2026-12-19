@@ -96,7 +96,7 @@ describe("adjustable simulator weight", () => {
     ).toBe(false);
   });
 
-  it("weight 0: final is the questions alone, critical fail still fails", () => {
+  it("weight 0: final is questions alone; pass by combined score", () => {
     expect(
       combineSim3dScores({
         simulatorScore: 20,
@@ -114,7 +114,7 @@ describe("adjustable simulator weight", () => {
         criticalFail: true,
         simulatorWeightPercent: 0,
       }).passed,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       combineSim3dScores({
         simulatorScore: 100,
@@ -123,7 +123,7 @@ describe("adjustable simulator weight", () => {
         criticalFail: false,
         simulatorWeightPercent: 0,
       }).passed,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       sim3dQuestionsShown({ questionsEnabled: true, gradingMode: "graded", simulatorWeightPercent: 0 }),
     ).toBe(true);

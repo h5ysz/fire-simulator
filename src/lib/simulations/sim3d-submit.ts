@@ -290,7 +290,7 @@ export function buildSim3dResult(
     scenarioCode: options.scenarioCode,
   });
   const outcome: Sim3dScoreOutcome = options.forceTimedOut
-    ? { ...scored, passed: false, timedOut: true }
+    ? { ...scored, timedOut: true }
     : scored;
 
   // Aggregate deductions per code so the report lists each weakness once

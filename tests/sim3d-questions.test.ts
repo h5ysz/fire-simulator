@@ -14,6 +14,7 @@ import {
   DEFAULT_SIMULATOR_SETTINGS,
   normalizeSimulatorDefaults,
 } from "@/lib/simulations/settings-defaults";
+import { passedForFinalScore, gradeForFinalScore } from "@/lib/simulations/grading";
 
 describe("questions toggle", () => {
   it("defaults OFF so current behaviour is unchanged", () => {
@@ -56,9 +57,20 @@ describe("70/30 weighting", () => {
     expect(combineSim3dScores({ simulatorScore: 70, questionsScorePercent: 40, fireOut: true, criticalFail: false }))
       .toEqual({ finalScore: 61, passed: false });
   });
-  it("critical fail and fire-not-out fail overall regardless of weighting", () => {
-    expect(combineSim3dScores({ simulatorScore: 100, questionsScorePercent: 100, fireOut: true, criticalFail: true }).passed).toBe(false);
-    expect(combineSim3dScores({ simulatorScore: 100, questionsScorePercent: 100, fireOut: false, criticalFail: false }).passed).toBe(false);
+  it("combined >=70 passes and <70 fails at custom weight", () => {
+    expect(combineSim3dScores({ simulatorScore: 90, questionsScorePercent: 50, fireOut: false, criticalFail: true, simulatorWeightPercent: 50 })).toEqual({ finalScore: 70, passed: true });
+    expect(combineSim3dScores({ simulatorScore: 90, questionsScorePercent: 40, fireOut: true, criticalFail: false, simulatorWeightPercent: 50 })).toEqual({ finalScore: 65, passed: false });
+  });
+  it("existing stored results display by combined final score", () => {
+    expect(passedForFinalScore(85, false, "FAIL")).toBe(true);
+    expect(gradeForFinalScore(85, "FAIL")).toBe("VERY_GOOD");
+    expect(passedForFinalScore(69, true, "PASS")).toBe(false);
+    expect(gradeForFinalScore(69, "PASS")).toBe("FAIL");
+    expect(passedForFinalScore(null, null, "TRAINING")).toBeNull();
+  });
+  it("critical/fire-not-out do not gate combined score", () => {
+    expect(combineSim3dScores({ simulatorScore: 100, questionsScorePercent: 100, fireOut: true, criticalFail: true }).passed).toBe(true);
+    expect(combineSim3dScores({ simulatorScore: 100, questionsScorePercent: 100, fireOut: false, criticalFail: false }).passed).toBe(true);
   });
 });
 

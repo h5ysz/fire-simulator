@@ -246,8 +246,8 @@ export function Sim3dRunner({
                 )
               : simulatorWeight === 0
                 ? t(
-                    "Answer all questions, then submit once. Your final score comes from these questions only — a critical safety error in the simulator still fails the test.",
-                    "أجب عن كل الأسئلة ثم سلّم مرة واحدة. نتيجتك النهائية من هذه الأسئلة فقط — وخطأ السلامة الحرج في المحاكي يُرسب الاختبار رغم ذلك.",
+                    "Answer all questions, then submit once. Your final score comes from these questions only — pass/fail is the final combined score (70+).",
+                    "أجب عن كل الأسئلة ثم سلّم مرة واحدة. نتيجتك النهائية من هذه الأسئلة فقط — والنجاح/الرسوب بالدرجة النهائية المجموعة (70 فأعلى).",
                   )
                 : t(
                     `Answer all questions, then submit once. Final score = ${simulatorWeight}% simulator + ${100 - simulatorWeight}% questions.`,

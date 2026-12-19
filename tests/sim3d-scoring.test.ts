@@ -84,18 +84,18 @@ describe("scoreSim3dEvents", () => {
       ev("extinguisher_empty", 60),
     ]);
     expect(result.score).toBe(85);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.deductions).toMatchObject([{ code: "EXTINGUISHER_EMPTY", points: -15 }]);
   });
 
   it("fails on timeout and on a fire put out after the scenario time", () => {
     expect(scoreSim3dEvents([ev("timeout", 180)])).toMatchObject({
-      passed: false,
+      passed: true,
       timedOut: true,
       fireOut: false,
     });
     expect(scoreSim3dEvents([ev("fire_out", 181)])).toMatchObject({
-      passed: false,
+      passed: true,
       timedOut: true,
       fireOut: false,
     });
@@ -107,7 +107,7 @@ describe("scoreSim3dEvents", () => {
       ev("critical_error", 20, { detail: "استخدام الماء على حريق الزيت" }),
       ev("fire_out", 30),
     ]);
-    expect(result).toMatchObject({ score: 100, passed: false, criticalFail: true });
+    expect(result).toMatchObject({ score: 80, passed: true, criticalFail: true });
     expect(result.failReasonsAr).toContain("استخدام الماء على حريق الزيت");
   });
 
