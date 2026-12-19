@@ -49,6 +49,7 @@ import {
 } from "@/lib/simulations/sim3d-questions";
 import { compressQuestionImage } from "@/lib/client/question-image";
 import { FIRE_BOOK_QUESTIONS, FIRE_ROOM_CODES } from "@/lib/simulations/fire-book-questions";
+import { DRIVING_SAF18_QUESTIONS } from "@/lib/simulations/driving-questions";
 import { cn } from "@/lib/utils";
 
 interface AdminUser {
@@ -1289,6 +1290,38 @@ export function AdminClient({
                               ? t("All fire rooms", "كل غرف الحريق")
                               : question.rooms.join(", ")}
                             {` · ${t("Book page", "صفحة الكتاب")} ${question.sourcePage} · 5 ${t("points", "نقاط")}`}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+
+                <details className="space-y-2 rounded-xl border border-line-soft p-3">
+                  <summary className="cursor-pointer text-xs font-bold text-white">
+                    {t(
+                      `Defensive Driving questions (SAF18) — ${DRIVING_SAF18_QUESTIONS.length + 10} questions total (10 original + ${DRIVING_SAF18_QUESTIONS.length} new, 5 points each)`,
+                      `أسئلة القيادة الوقائية (SAF18) — ${DRIVING_SAF18_QUESTIONS.length + 10} سؤالًا إجمالًا (10 أصلية + ${DRIVING_SAF18_QUESTIONS.length} جديدة، 5 نقاط لكل سؤال جديد)`,
+                    )}
+                  </summary>
+                  <p className="text-[11px] leading-5 subtle">
+                    {t(
+                      "Approved from the SAF18 course material. Shown only after the Defensive Driving simulator; fire rooms are unaffected.",
+                      "معتمدة من مادة SAF18. تظهر بعد محاكي القيادة الوقائية فقط، ولا تصل لغرف الحريق.",
+                    )}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {DRIVING_SAF18_QUESTIONS.map((question) => (
+                      <div key={question.id} className="flex gap-2 rounded-lg border border-line-soft/70 bg-black/20 p-2">
+                        {question.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={question.imageUrl} alt="" className="h-16 w-12 shrink-0 rounded object-cover" loading="lazy" />
+                        )}
+                        <div className="min-w-0 text-[11px] leading-5">
+                          <p className="font-semibold text-slate-200">{question.textAr}</p>
+                          <p className="subtle">
+                            {t(question.topicEn, question.topicAr)}
+                            {` · ${t("Slide", "شريحة")} ${question.sourceSlide} · 5 ${t("points", "نقاط")}`}
                           </p>
                         </div>
                       </div>

@@ -84,7 +84,7 @@ describe("defensive driving scoring (SAF18 journey)", () => {
 
   it("SAF18 question bank is bilingual with valid answers", () => {
     const bank = getSim3dQuestions("DEFENSIVE_DRIVING");
-    expect(bank.length).toBeGreaterThanOrEqual(8);
+    expect(bank.length).toBe(50);
     for (const q of bank) {
       expect(q.textAr.length).toBeGreaterThan(5);
       expect(q.textEn.length).toBeGreaterThan(5);
