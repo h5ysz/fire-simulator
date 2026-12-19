@@ -273,7 +273,9 @@ export type DeductionCode =
   | "CLERK_NOT_STOPPED"
   | "SMOKE_EXPOSURE"
   | "PEOPLE_NOT_EVACUATED"
-  | "PERSON_IN_HAZARD";
+  | "PERSON_IN_HAZARD"
+  | "CRITICAL_ERROR"
+  | "ENDED_EARLY";
 
 export interface Sim3dDeduction {
   code: DeductionCode;
@@ -541,6 +543,18 @@ const RULES: Record<
     cap: -10,
     reasonAr: "ترك شخص من الجمهور في خطر دون توجيه: يسد الممر للتصوير، أو يتجه للمصعد، أو أم ترجع وحدها",
     reasonEn: "Left a member of the public in hazard undirected: blocking the corridor filming, heading for the lift, or a mother going back alone",
+  },
+  CRITICAL_ERROR: {
+    points: -20,
+    cap: -20,
+    reasonAr: "خطأ سلامة حرج — خصم كبير يظهر في التفصيل، والنجاح بالدرجة النهائية فقط",
+    reasonEn: "Critical safety error — a large deduction shown in the breakdown; pass is by final score only",
+  },
+  ENDED_EARLY: {
+    points: -40,
+    cap: -40,
+    reasonAr: "انتهت المحاولة مبكرًا قبل إكمال السيناريو",
+    reasonEn: "Attempt ended early before completing the scenario",
   },
   EXTINGUISHER_EMPTY: {
     points: -15,
@@ -1183,12 +1197,13 @@ export function scoreSim3dEvents(
   let durationSeconds: number | null = null;
   const failReasonsAr: string[] = [];
   const failReasonsEn: string[] = [];
-  const addCritical = (detail: string | undefined) => {
+  const addCritical = (detail: string | undefined, atSeconds = 0) => {
     if (criticalFail) return;
     criticalFail = true;
     const known = detail ? CRITICAL_REASONS[detail] : undefined;
     failReasonsAr.push(known?.ar ?? detail ?? "خطأ حرج يهدد السلامة");
     failReasonsEn.push(known?.en ?? "Critical safety error");
+    deduct("CRITICAL_ERROR", atSeconds);
   };
 
   for (const event of ordered) {
@@ -1302,7 +1317,7 @@ export function scoreSim3dEvents(
         break;
       case "flammables_handled":
         if (isWarehouse) {
-          if (flammablesInvolved) addCritical("HANDLING_FLAMMABLES");
+          if (flammablesInvolved) addCritical("HANDLING_FLAMMABLES", event.atSeconds);
           else deduct("HANDLING_FLAMMABLES", event.atSeconds);
         }
         break;
@@ -1349,7 +1364,7 @@ export function scoreSim3dEvents(
           if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
           if (agent === "WATER" || agent === "WATER_JET") {
             // Water jet on hydraulic oil is critical before AND after isolation.
-            addCritical("WATER_ON_HYDRAULIC_OIL");
+            addCritical("WATER_ON_HYDRAULIC_OIL", event.atSeconds);
           } else {
             if (!estopPressed || !powerIsolated) {
               deduct("SPRAY_BEFORE_ISOLATION", event.atSeconds);
@@ -1362,7 +1377,7 @@ export function scoreSim3dEvents(
           }
           if (flammablesInvolved && agent !== "WATER" && agent !== "WATER_JET") {
             sprayAfterInvolved += 1;
-            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_INDUSTRIAL");
+            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_INDUSTRIAL", event.atSeconds);
             else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
           }
         } else if (isGasStation) {
@@ -1370,7 +1385,7 @@ export function scoreSim3dEvents(
           if (!exitConfirmed) deduct("FIGHT_BEFORE_EVACUATION", event.atSeconds);
           if (agent === "WATER" || agent === "WATER_JET") {
             // Water on fuel is critical before AND after isolation.
-            addCritical("WATER_ON_FUEL");
+            addCritical("WATER_ON_FUEL", event.atSeconds);
           } else {
             if (!powerIsolated) deduct("SPRAY_BEFORE_ISOLATION", event.atSeconds);
             if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
@@ -1378,7 +1393,7 @@ export function scoreSim3dEvents(
           }
           if (flammablesInvolved && agent !== "WATER" && agent !== "WATER_JET") {
             sprayAfterInvolved += 1;
-            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_POOL");
+            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_POOL", event.atSeconds);
             else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
           }
         } else if (isWarehouse) {
@@ -1390,13 +1405,14 @@ export function scoreSim3dEvents(
           }
           if (flammablesInvolved) {
             sprayAfterInvolved += 1;
-            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_FLAMMABLES");
+            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_FLAMMABLES", event.atSeconds);
             else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
           }
         } else if (agent === "WATER") {
           if (!powerIsolated) {
             addCritical(
               isTransformer ? "WATER_ON_LIVE_TRANSFORMER" : "WATER_ON_LIVE_PANEL",
+              event.atSeconds,
             );
           } else deduct("WRONG_EXTINGUISHER_WATER", event.atSeconds);
         } else if (isTransformer && !powerIsolated && agent) {
@@ -1419,22 +1435,22 @@ export function scoreSim3dEvents(
       case "panel_open_attempt":
         if (isIndustrial) {
           // Hand into the mist to close the valve: critical.
-          addCritical("HAND_IN_MIST_VALVE");
+          addCritical("HAND_IN_MIST_VALVE", event.atSeconds);
         } else if (isGasStation) {
-          addCritical("VEHICLE_STARTED_OR_MOVED");
+          addCritical("VEHICLE_STARTED_OR_MOVED", event.atSeconds);
         } else if (isWarehouse) {
           // Warehouse: trying to move the burning stock is critical.
-          addCritical("MOVING_BURNING_STOCK");
+          addCritical("MOVING_BURNING_STOCK", event.atSeconds);
         } else if (!powerIsolated) {
           // Transformer: touching while live OR still burning is
           // critical (the client also emits the critical_error code).
-          addCritical(isTransformer ? "TRANSFORMER_TOUCHED_LIVE" : "PANEL_OPENED_LIVE");
+          addCritical(isTransformer ? "TRANSFORMER_TOUCHED_LIVE" : "PANEL_OPENED_LIVE", event.atSeconds);
         } else if (isTransformer && event.detail === "BURNING") {
-          addCritical("TRANSFORMER_TOUCHED_LIVE");
+          addCritical("TRANSFORMER_TOUCHED_LIVE", event.atSeconds);
         }
         break;
       case "critical_error":
-        addCritical(event.detail);
+        addCritical(event.detail, event.atSeconds);
         break;
       case "extinguisher_empty":
         if (!fireOut) {
@@ -1464,7 +1480,7 @@ export function scoreSim3dEvents(
         durationSeconds = durationSeconds ?? event.atSeconds;
         break;
       case "critical":
-        addCritical(event.detail);
+        addCritical(event.detail, event.atSeconds);
         durationSeconds = durationSeconds ?? event.atSeconds;
         break;
       case "ended_early":
@@ -1580,6 +1596,7 @@ export function scoreSim3dEvents(
     deduct("CONTROL_NOT_NOTIFIED", endAt);
   }
   if (unjustifiedWithdrawal) deduct("UNJUSTIFIED_WITHDRAWAL", endAt);
+  if (endedEarly) deduct("ENDED_EARLY", endAt);
   if (isPanel && emptyOutstanding && !fireOut && !correctWithdrawal) {
     deduct("EXTINGUISHER_EMPTY", emptyAtSeconds);
   }
@@ -1619,8 +1636,8 @@ export function scoreSim3dEvents(
   // (fire out / withdrawn) is missing one of them.
   if (isArchive && (fireOut || withdrawn) && !criticalFail) {
     if (!peopleEvacuated) {
-      failReasonsAr.push("ليس كل الجمهور برا — لا نجاح ولو انطفأ الحريق");
-      failReasonsEn.push("Not all the public are out — no pass even if the fire is out");
+      failReasonsAr.push("ليس كل الجمهور برا");
+      failReasonsEn.push("Not all the public are out");
     }
     if (!wheelchairAssisted) {
       failReasonsAr.push("الزائرة على الكرسي المتحرك لم تُساعَد للخروج");
@@ -1652,20 +1669,16 @@ export function scoreSim3dEvents(
 
   const totalDeducted = deductions.reduce((sum, d) => sum + d.points, 0);
   const score = Math.max(0, Math.min(100, 100 + totalDeducted));
-  if ((fireOut || correctWithdrawal) && score < passScore) {
+  if (score < passScore) {
     failReasonsAr.push(`الدرجة ${score} أقل من درجة النجاح ${passScore}`);
     failReasonsEn.push(`Score ${score} is below the pass mark ${passScore}`);
   }
 
-  const passed =
-    (fireOut || correctWithdrawal) &&
-    !timedOut &&
-    !criticalFail &&
-    (!emptyOutstanding || correctWithdrawal || fireOut) &&
-    // Archive gates: everyone out, wheelchair assisted, child
-    // reunited — a fire-out alone never passes this room.
-    (!isArchive || (peopleEvacuated && wheelchairAssisted && childReunited)) &&
-    score >= passScore;
+  // Yaser's rule (2026-12-19): pass/fail is the score only. Critical
+  // errors, fire not out, timeout and archive people gates are
+  // deductions/feedback in the breakdown — never hidden gates that
+  // turn a >=70 score into FAIL.
+  const passed = score >= passScore;
   return {
     score,
     maxScore: 100,

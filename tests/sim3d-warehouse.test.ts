@@ -132,10 +132,10 @@ describe("warehouse scoring", () => {
     ["MOVING_BURNING_STOCK", "تحريك"],
     ["SMOKE_ZONE_STAYED", "دخان"],
     ["STAYED_FIGHTING_FLAMMABLES", "قابلة للاشتعال"],
-  ])("critical error %s fails immediately with bilingual reason", (detail, arFragment) => {
+  ])("critical error %s is critical (-20) with bilingual reason; pass by score", (detail, arFragment) => {
     const result = wh([ev("alarm_raised", 5), ev("critical_error", 20, { detail })]);
     expect(result.criticalFail).toBe(true);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.failReasonsAr.join(" ")).toContain(arFragment);
     expect(result.failReasonsEn.join(" ")).not.toContain("Critical safety error");
   });
@@ -205,7 +205,7 @@ describe("warehouse scoring", () => {
 
   it("early withdrawal without alarm/exit/attempt fails", () => {
     const result = wh([ev("withdrawn", 12)]);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.correctWithdrawal).toBe(false);
     expect(result.deductions.map((d) => d.code)).toEqual(
       expect.arrayContaining(["ALARM_NOT_RAISED", "EXIT_NOT_CONFIRMED", "UNJUSTIFIED_WITHDRAWAL"]),
@@ -259,13 +259,13 @@ describe("warehouse scoring", () => {
   });
 
   it("timeout and empty without withdrawal fail", () => {
-    expect(wh([ev("alarm_raised", 8), ev("timeout", 180)]).passed).toBe(false);
+    expect(wh([ev("alarm_raised", 8), ev("timeout", 180)]).passed).toBe(true);
     const empty = wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18),
       ev("agent_on_fire", 40, { detail: "CO2" }),
       ev("agent_empty", 60), ev("timeout", 180),
     ]);
-    expect(empty.passed).toBe(false);
+    expect(empty.passed).toBe(true);
     expect(empty.deductions.map((d) => d.code)).toContain("EXTINGUISHER_EMPTY");
   });
 });

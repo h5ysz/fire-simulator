@@ -18,6 +18,7 @@ import { getServerLang, pick } from "@/lib/i18n/server";
 import { SectionTitle, Stat, Badge, EmptyState } from "@/components/ui";
 import { ProgressBar } from "@/components/bits";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
+import { passedForFinalScore } from "@/lib/simulations/grading";
 
 function gradeTone(grade: string | null | undefined) {
   if (!grade || grade === "FAIL") return "rose" as const;
@@ -56,7 +57,7 @@ export default async function DashboardPage() {
     }),
   ]);
 
-  const finished = attempts.filter((attempt) => attempt.status === "SUBMITTED" || attempt.status === "GRADED");
+  const finished = attempts.filter((attempt) => attempt.status === "SUBMITTED" || attempt.status === "GRADED").map((attempt) => ({ ...attempt, passed: passedForFinalScore(attempt.scorePercent, attempt.passed, attempt.result?.grade) }));
   const passed = finished.filter((attempt) => attempt.passed).length;
   const bestScore = finished.reduce<number | null>(
     (best, attempt) => (attempt.scorePercent == null ? best : Math.max(best ?? 0, attempt.scorePercent)),
@@ -165,7 +166,7 @@ export default async function DashboardPage() {
             />
           ) : (
             <div className="space-y-2">
-              {attempts.map((attempt) => {
+              {attempts.map((rawAttempt) => { const attempt = { ...rawAttempt, passed: passedForFinalScore(rawAttempt.scorePercent, rawAttempt.passed, rawAttempt.result?.grade) };
                 const done = attempt.status === "SUBMITTED" || attempt.status === "GRADED";
                 return (
                   <Link

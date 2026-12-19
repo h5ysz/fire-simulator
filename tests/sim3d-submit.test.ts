@@ -180,10 +180,10 @@ describe("buildSim3dResult", () => {
     expect(JSON.parse(mapping.result.criticalErrors)).toEqual(["WATER_ON_OIL"]);
   });
 
-  it("forceTimedOut cannot pass even with a perfect log", () => {
+  it("forceTimedOut is recorded; pass remains by score", () => {
     const mapping = build(perfectLog, "fire_out", { forceTimedOut: true });
-    expect(mapping.attempt.passed).toBe(false);
+    expect(mapping.attempt.passed).toBe(true);
     expect(mapping.attempt.timedOut).toBe(true);
-    expect(mapping.result.grade).toBe("FAIL");
+    expect(mapping.result.grade).toBe("EXCELLENT");
   });
 });

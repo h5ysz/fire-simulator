@@ -888,7 +888,7 @@ export function combineSim3dScores(input: {
   );
   return {
     finalScore,
-    passed: (input.fireOut || Boolean(input.correctWithdrawal)) && !input.criticalFail && finalScore >= 70,
+    passed: finalScore >= 70,
   };
 }
 
@@ -920,7 +920,7 @@ export function resolveSim3dFinalOutcome(input: {
     return { training: true, finalScore: null, passed: null };
   }
   if (input.questionsScorePercent === null) {
-    return { training: false, finalScore: input.simulatorScore, passed: input.simulatorPassed };
+    return { training: false, finalScore: input.simulatorScore, passed: input.simulatorScore >= 70 };
   }
   const combined = combineSim3dScores({
     simulatorScore: input.simulatorScore,

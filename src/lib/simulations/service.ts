@@ -25,7 +25,7 @@ import {
 import { getSim3dRoom } from "@/components/sim3d/room-config";
 import { isAdmin, ownsAttempt } from "./ownership";
 import { loadSimulatorDefaults } from "./settings";
-import { gradeForPercent } from "./grading";
+import { gradeForPercent, passedForFinalScore, gradeForFinalScore } from "./grading";
 import {
   buildPendingQuestionsAnswers,
   getSim3dQuestions,
@@ -876,7 +876,7 @@ export async function getAttemptState(attemptId: string, options: AttemptStateOp
       preview: attempt.isPreview,
       timedOut: attempt.timedOut,
       scorePercent: attempt.scorePercent,
-      passed: attempt.passed,
+      passed: passedForFinalScore(attempt.scorePercent, attempt.passed),
       criticalFail: attempt.criticalFail,
     },
     scenario: {
@@ -1519,7 +1519,25 @@ export async function getResult(attemptId: string) {
   // in the answers record); existing graded results are unaffected.
   const gradingMode: Sim3dGradingMode =
     attempt.result?.grade === "TRAINING" ? "training" : "graded";
+  // Combined simulator+questions breakdown (frozen at submit), and
+  // display recompute: existing results pass iff combined final >=70.
+  const combined = (() => {
+    try {
+      const parsed = JSON.parse(attempt.answers ?? "{}") as { sim3dQuestions?: Record<string, unknown> };
+      const q = parsed.sim3dQuestions;
+      if (!q || typeof q.simulatorScore !== "number" || typeof q.scorePercent !== "number") return null;
+      return {
+        simulatorScore: q.simulatorScore,
+        questionsScorePercent: q.scorePercent,
+        simulatorWeightPercent: typeof q.simulatorWeightPercent === "number" ? q.simulatorWeightPercent : 70,
+        finalScore: typeof q.finalScore === "number" ? q.finalScore : attempt.scorePercent,
+      };
+    } catch { return null; }
+  })();
+  const displayScore = attempt.scorePercent ?? attempt.result?.scorePercent ?? null;
+  const displayPassed = gradingMode === "training" ? attempt.passed : passedForFinalScore(displayScore, attempt.passed, attempt.result?.grade);
   return {
+    combined,
     gradingMode,
     attempt: {
       id: attempt.id,
@@ -1538,7 +1556,7 @@ export async function getResult(attemptId: string) {
       timedOut: attempt.timedOut,
       criticalFail: attempt.criticalFail,
       scorePercent: attempt.scorePercent,
-      passed: attempt.passed,
+      passed: displayPassed,
       score: attempt.score,
       maxScore: attempt.maxScore,
       scenarioVersion: attempt.scenarioVersion,
@@ -1548,6 +1566,8 @@ export async function getResult(attemptId: string) {
     result: attempt.result
       ? {
           ...attempt.result,
+          passed: gradingMode === "training" ? attempt.result.passed : (displayPassed ?? attempt.result.passed),
+          grade: gradeForFinalScore(displayScore, attempt.result.grade),
           competencies: safeJsonArray<{
             type: string;
             en: string;

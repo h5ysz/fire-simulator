@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { fail, handle, ok, pageParams, requireUser } from "@/lib/api/http";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
+import { passedForFinalScore, gradeForFinalScore } from "@/lib/simulations/grading";
 
 function csvCell(value: unknown): string {
   const text = value == null ? "" : String(value);
@@ -26,8 +27,8 @@ export async function GET(request: Request) {
       isPreview: false,
       status: { in: ["SUBMITTED", "GRADED"] as never[] },
       ...(scenarioId ? { scenarioId } : {}),
-      ...(outcome === "PASS" ? { passed: true } : {}),
-      ...(outcome === "FAIL" ? { passed: false } : {}),
+      ...(outcome === "PASS" ? { scorePercent: { gte: 70 } } : {}),
+      ...(outcome === "FAIL" ? { scorePercent: { lt: 70 } } : {}),
       ...(from || to
         ? {
             submittedAt: {
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
         : {}),
     };
 
-    const rows = await db.simulationAttempt.findMany({
+    const rawRows = await db.simulationAttempt.findMany({
       where,
       // Explicit select: answers/snapshot never leave in list payloads.
       select: {
@@ -54,6 +55,12 @@ export async function GET(request: Request) {
       orderBy: { submittedAt: "desc" },
       ...(format === "csv" ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
+
+    const rows = rawRows.map((row) => ({
+      ...row,
+      passed: passedForFinalScore(row.scorePercent, row.passed, row.result?.grade),
+      result: row.result ? { ...row.result, passed: passedForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.passed, row.result.grade) ?? row.result.passed, grade: gradeForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.grade) } : null,
+    }));
 
     if (format === "csv") {
       const header = [

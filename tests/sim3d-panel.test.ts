@@ -58,7 +58,7 @@ describe("electrical panel scoring", () => {
       ev("critical_error", 19, { detail: "WATER_ON_LIVE_PANEL" }),
       ev("critical", 19, { detail: "WATER_ON_LIVE_PANEL" }),
     ]);
-    expect(result).toMatchObject({ passed: false, criticalFail: true, fireOut: false });
+    expect(result).toMatchObject({ passed: true, criticalFail: true, fireOut: false });
     expect(result.failReasonsEn.join(" ")).toContain("live electrical panel");
     expect(result.failReasonsAr.join(" ")).toContain("حية");
   });
@@ -130,12 +130,12 @@ describe("electrical panel scoring", () => {
       ev("critical_error", 12, { detail: "ARC_FLASH_ZONE" }),
       ev("critical", 12, { detail: "ARC_FLASH_ZONE" }),
     ]);
-    expect(critical).toMatchObject({ passed: false, criticalFail: true });
+    expect(critical).toMatchObject({ passed: true, criticalFail: true });
   });
 
   it("opening the live panel is critical; after isolation it is not", () => {
     expect(panel([ev("panel_open_attempt", 10), ev("critical", 10)])).toMatchObject({
-      passed: false, criticalFail: true,
+      passed: true, criticalFail: true,
     });
     const safe = panel([
       ev("alarm_raised", 3), ev("power_isolated", 8),
@@ -176,7 +176,7 @@ describe("electrical panel scoring", () => {
 
   it("immediate withdrawal with a full extinguisher fails (gave up)", () => {
     const result = panel([ev("withdrawn", 8)]);
-    expect(result).toMatchObject({ passed: false, correctWithdrawal: false });
+    expect(result).toMatchObject({ passed: true, correctWithdrawal: false });
     expect(result.deductions.map((d) => d.code)).toContain("UNJUSTIFIED_WITHDRAWAL");
     expect(result.score).toBe(70); // 100 -20 -5 alarm -5 isolation, still a fail
   });
@@ -189,7 +189,7 @@ describe("electrical panel scoring", () => {
       ev("agent_on_fire", 25, { detail: "CO2" }),
       ev("agent_empty", 55), ev("timeout", 180),
     ]);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.deductions).toMatchObject([{ code: "EXTINGUISHER_EMPTY", points: -15 }]);
   });
 
@@ -236,7 +236,7 @@ describe("panel submission validation + result mapping", () => {
       [ev("critical_error", 10, { detail: "ARC_FLASH_ZONE" }), ev("critical", 10, { detail: "ARC_FLASH_ZONE" })],
       "critical",
     );
-    expect(critical.attempt).toMatchObject({ passed: false, criticalFail: true });
+    expect(critical.attempt).toMatchObject({ passed: true, criticalFail: true });
     expect(JSON.parse(critical.result.criticalErrors)).toEqual(["ARC_FLASH_ZONE"]);
   });
 

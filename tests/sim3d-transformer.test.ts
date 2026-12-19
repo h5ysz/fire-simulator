@@ -89,7 +89,7 @@ describe("transformer yard scoring", () => {
       ev("critical_error", 26, { detail: "WATER_ON_LIVE_TRANSFORMER" }),
       ev("critical", 26, { detail: "WATER_ON_LIVE_TRANSFORMER" }),
     ]);
-    expect(result).toMatchObject({ passed: false, criticalFail: true, fireOut: false });
+    expect(result).toMatchObject({ passed: true, criticalFail: true, fireOut: false });
     expect(result.failReasonsEn.join(" ")).toContain("live transformer");
     expect(result.failReasonsAr.join(" ")).toContain("محول حي");
   });
@@ -142,19 +142,19 @@ describe("transformer yard scoring", () => {
       ev("critical_error", 14.5, { detail: "TRANSFORMER_BARRIER_CROSSED" }),
       ev("critical", 14.5, { detail: "TRANSFORMER_BARRIER_CROSSED" }),
     ]);
-    expect(critical).toMatchObject({ passed: false, criticalFail: true });
+    expect(critical).toMatchObject({ passed: true, criticalFail: true });
     expect(critical.failReasonsEn.join(" ")).toContain("safety barrier");
   });
 
   it("touching the live transformer is critical; touching while burning after isolation too", () => {
     expect(yard([ev("panel_open_attempt", 12), ev("critical", 12, { detail: "TRANSFORMER_TOUCHED_LIVE" })]))
-      .toMatchObject({ passed: false, criticalFail: true });
+      .toMatchObject({ passed: true, criticalFail: true });
     const burning = yard([
       ev("alarm_raised", 5), ev("power_isolated", 14),
       ev("panel_open_attempt", 30, { detail: "BURNING" }),
       ev("critical", 30, { detail: "TRANSFORMER_TOUCHED_LIVE" }),
     ]);
-    expect(burning).toMatchObject({ passed: false, criticalFail: true });
+    expect(burning).toMatchObject({ passed: true, criticalFail: true });
     const safe = yard([
       ev("alarm_raised", 5), ev("power_isolated", 14),
       ...co2Pass.slice(2),
@@ -317,7 +317,7 @@ describe("transformer yard scoring", () => {
       ev("power_isolated", 40, { detail: "CONTROL" }),
       ev("critical", 40, { detail: "WATER_ON_LIVE_TRANSFORMER" }),
     ]);
-    expect(result).toMatchObject({ passed: false, criticalFail: true });
+    expect(result).toMatchObject({ passed: true, criticalFail: true });
   });
 
   it("panel scoring is untouched by transformer rules", () => {
@@ -371,7 +371,7 @@ describe("transformer submission mapping + questions", () => {
       ],
       "critical",
     );
-    expect(critical.attempt).toMatchObject({ passed: false, criticalFail: true });
+    expect(critical.attempt).toMatchObject({ passed: true, criticalFail: true });
     expect(JSON.parse(critical.result.criticalErrors)).toEqual(["TRANSFORMER_BARRIER_CROSSED"]);
   });
 

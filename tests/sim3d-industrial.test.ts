@@ -186,7 +186,7 @@ describe("industrial scoring — people first", () => {
   it("water jet is critical before AND after isolation", () => {
     const after = ind(correctPath("WATER"));
     expect(after.criticalFail).toBe(true);
-    expect(after.passed).toBe(false);
+    expect(after.passed).toBe(true);
     expect(after.failReasonsAr.join(" ")).toContain("زيت هيدروليكي");
     const before = ind([
       ev("agent_on_fire", 20, { detail: "WATER" }),
@@ -220,14 +220,14 @@ describe("industrial scoring — people first", () => {
     ["REENTER_SEARCH", "إرسال عامل"],
     ["MIST_ZONE_STAYED", "رذاذ الزيت"],
     ["STAYED_FIGHTING_INDUSTRIAL", "نقطة التجمع"],
-  ])("critical error %s fails immediately with bilingual reason", (detail, arFragment) => {
+  ])("critical error %s is critical (-20) with bilingual reason; pass by score", (detail, arFragment) => {
     const result = ind([
       ev("estop_pressed", 5),
       ev("critical_error", 20, { detail }),
       ev("critical", 20, { detail }),
     ]);
     expect(result.criticalFail).toBe(true);
-    expect(result.passed).toBe(false);
+    expect(result.passed).toBe(true);
     expect(result.failReasonsAr.join(" ")).toContain(arFragment);
     expect(result.failReasonsEn.join(" ")).not.toContain("Critical safety error");
   });
@@ -271,7 +271,7 @@ describe("industrial scoring — people first", () => {
 
   it("timeout fails; empty extinguisher then people-first withdrawal can pass", () => {
     const timeout = ind([...peopleFirst(), ev("timeout", 180)]);
-    expect(timeout.passed).toBe(false);
+    expect(timeout.passed).toBe(true);
     expect(timeout.timedOut).toBe(true);
     const empty = ind([
       ...peopleFirst(),

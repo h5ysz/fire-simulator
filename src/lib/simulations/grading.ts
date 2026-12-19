@@ -35,6 +35,19 @@ export const GRADE_THRESHOLDS: Array<{ min: number; grade: Grade }> = [
   { min: 70, grade: "GOOD" },
 ];
 
+/** Yaser's rule: pass/fail is the final (combined) score only. */
+export const FINAL_PASS_SCORE = 70;
+export function passedForFinalScore(scorePercent: number | null | undefined, storedPassed?: boolean | null, grade?: string | null): boolean | null {
+  if (grade === "TRAINING") return storedPassed ?? null;
+  if (typeof scorePercent === "number") return scorePercent >= FINAL_PASS_SCORE;
+  return storedPassed ?? null;
+}
+export function gradeForFinalScore(scorePercent: number | null | undefined, storedGrade?: string | null): string {
+  if (storedGrade === "TRAINING") return storedGrade;
+  if (typeof scorePercent === "number") return gradeForPercent(scorePercent, FINAL_PASS_SCORE);
+  return storedGrade ?? "FAIL";
+}
+
 export function gradeForPercent(percent: number, passScore: number): Grade {
   if (percent < passScore) return "FAIL";
   for (const band of GRADE_THRESHOLDS) {
