@@ -507,13 +507,6 @@ x-api-key: <key>
           <option value="EXPIRED">{t("Expired", "منتهي")}</option>
         </Select>
         <a
-          href="/api/simulations/results?format=csv"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-2.5 text-xs font-semibold text-slate-200 hover:border-ember/50"
-        >
-          <FileText className="h-3.5 w-3.5" />
-          {t("Export results CSV", "تصدير النتائج CSV")}
-        </a>
-        <a
           href="/api/simulations/results?format=xlsx"
           className="inline-flex items-center gap-1.5 rounded-xl border border-mint/40 px-3 py-2.5 text-xs font-semibold text-mint hover:border-mint/70"
         >

@@ -198,8 +198,8 @@ export default function ResultsPage() {
     };
   }, [filtered]);
 
-  function exportUrl(format: "csv" | "xlsx" = "csv") {
-    const params = new URLSearchParams({ format });
+  function exportUrl() {
+    const params = new URLSearchParams({ format: "xlsx" });
     if (scenarioFilter !== "ALL") params.set("scenarioId", scenarioFilter);
     if (outcome === "PASS" || outcome === "FAIL" || outcome === "WITHDRAWN") params.set("outcome", outcome);
     if (trainerFilter !== "ALL") params.set("trainerId", trainerFilter);
@@ -295,13 +295,6 @@ export default function ResultsPage() {
             </Button>
             <a
               href={exportUrl()}
-              className="inline-flex items-center gap-2 rounded-xl border border-line px-3.5 py-2.5 text-sm font-semibold text-slate-200 hover:border-ember/50 hover:text-white"
-            >
-              <Download className="h-4 w-4" />
-              {t("Export CSV", "تصدير CSV")}
-            </a>
-            <a
-              href={exportUrl("xlsx")}
               className="inline-flex items-center gap-2 rounded-xl border border-mint/40 px-3.5 py-2.5 text-sm font-semibold text-mint hover:border-mint/70 hover:text-white"
             >
               <Download className="h-4 w-4" />
