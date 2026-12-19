@@ -6,8 +6,9 @@
 // and the PASS test loop from this config. Each room adds its own
 // environment builder keyed by `environment`, plus the scenario rules
 // below (pre-steps, correct/wrong extinguisher, critical errors,
-// safe-withdrawal decision). Kitchen + electrical panel + transformer yard + warehouse + gas station + industrial area are implemented; the rest are
-// approved design specs ready to build against.
+// safe-withdrawal decision). All seven rooms are implemented: kitchen,
+// electrical panel, transformer yard, warehouse, gas station, industrial
+// area and the public archive hall evacuation.
 //
 // Trainer notes that apply to every room:
 // - The extinguisher is WALL-MOUNTED on a bracket at proper height
@@ -79,7 +80,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       ar: "إطفاء حريق زيت طهي على الموقد بالطفاية الصحيحة وبترتيب PASS، دون استخدام الماء، مع إغلاق مصدر الحرارة والغاز إن أمكن بأمان.",
       en: "Extinguish a cooking-oil stove fire with the correct extinguisher using PASS, never water, isolating heat/gas only if safe.",
     },
-    fireSource: { ar: "مقلاة زيت مشتعلة على الموقد، لهب يمتد للشفاط والخزائن", en: "Burning oil pan on the stove, flames reaching the hood and cabinets" },
+    fireSource: { ar: "مقلاة زيت مشتعلة فوق الموقد — الحريق داخل المقلاة فقط", en: "Burning oil pan above the burner — fire in the pan only" },
     fireClass: "F/K (cooking oils & fats)",
     extinguishers: [
       {
@@ -144,7 +145,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
         type: "DRY_POWDER_ABC",
         label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
         correct: true,
-        note: { ar: "غير موصلة وتخنق حريق الزيت السطحي", en: "Non-conductive and smothers surface oil fire" },
+        note: { ar: "مقبولة (CO₂ هي الأفضل): غير موصلة وتخنق حريق الزيت السطحي، بعد العزل فقط", en: "Acceptable (CO₂ is best): non-conductive, smothers surface oil fire, after isolation only" },
       },
       {
         type: "WATER",
@@ -294,53 +295,67 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
   {
     scenarioCode: "WOODEN_ROOM_FIRE",
     roomCode: "BUILDING",
-    title: { ar: "غرفة الأرشيف الخشبية", en: "Wooden archive room" },
-    implemented: false,
+    title: { ar: "إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا", en: "Public archive hall evacuation — the corridor fills with smoke" },
+    implemented: true,
     environment: "archive-room",
     learningObjective: {
-      ar: "إطفاء حريق ورق وخشب في بدايته مع حماية ممر الهروب، والانتباه للدخان السام وانتشاره في المبنى.",
-      en: "Tackle an incipient paper/wood fire while protecting the escape corridor, watching toxic smoke spread.",
+      ar: "قاعة أرشيف/مكتبة عامة: حريق سلة مهملات امتد لرف خشبي، ونحو 8 من الجمهور لا يعرفون المبنى، وزائرة على كرسي متحرك، وطفل انفصل عن أمه واختبأ تحت طاولة، وموظف أرشيف يريد الرجوع للوثائق، والدخان يهبط وقد يقطع المخرج الرئيسي. المتدرب قائد إخلاء لا مطفئ: إنذار وتوجيه واضح، تحويل الجمهور للمخرج الجانبي إذا قطعه الدخان، مساعدة الكرسي المتحرك ولمّ الطفل بأمه ومنع الموظف من الرجوع، حصر الحريق بإغلاق الباب من الخارج والاتصال بالإطفاء — والطفاية آخر شي ولحريق صغير فقط.",
+      en: "A public archive/library hall: a waste-bin fire has spread to a wooden shelf, about 8 members of the public who do not know the building, a visitor in a wheelchair, a child separated from his mother hiding under a table, an archive clerk wanting to go back for documents, and smoke descending that may cut off the main exit. The trainee is an evacuation leader, not a firefighter: alarm and clear direction, reroute the public to the side exit if smoke cuts the main one, assist the wheelchair, reunite the child with his mother, stop the clerk going back, contain the fire by closing the door from outside and call the fire service — the extinguisher comes last, for a small fire only.",
     },
-    fireSource: { ar: "رفوف أرشيف خشبية وصناديق ملفات مشتعلة قرب مكتب", en: "Wooden archive shelving and file boxes burning near a desk" },
+    fireSource: { ar: "سلة مهملات مشتعلة امتدت لرف أرشيف خشبي وملفات، ودخان رمادي ينتشر في السقف ويهبط تدريجيًا", en: "Burning waste bin spread to a wooden archive shelf and files, grey smoke spreading across the ceiling and gradually descending" },
     fireClass: "A (ordinary combustibles)",
     extinguishers: [
       {
         type: "WATER",
         label: { ar: "ماء", en: "Water" },
         correct: true,
-        note: { ar: "الأفضل لتبريد الورق والخشب ومنع إعادة الاشتعال", en: "Best for cooling paper/wood and preventing re-ignition" },
+        note: { ar: "صحيحة هنا: الأفضل لتبريد الورق والخشب المتعمق ومنع إعادة الاشتعال", en: "Correct here: best for cooling deep-seated paper/wood and preventing re-ignition" },
       },
       {
         type: "DRY_POWDER_ABC",
         label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
         correct: true,
-        note: { ar: "تطفئ اللهب لكنها تتلف الوثائق وتقلل الرؤية", en: "Knocks down flame but damages documents and reduces visibility" },
+        note: { ar: "صحيحة لحريق فئة A صغير، وإن أتلفت الوثائق وقللت الرؤية", en: "Correct for a small Class A fire, though it damages documents and reduces visibility" },
       },
       {
         type: "CO2",
         label: { ar: "ثاني أكسيد الكربون CO₂", en: "Carbon dioxide (CO₂)" },
         correct: false,
-        note: { ar: "لا يبرّد الجمر العميق في الأرشيف، فيعيد الاشتعال", en: "Does not cool deep-seated archive embers; re-ignition likely" },
+        note: { ar: "خاطئة: لا يبرّد الجمر العميق في الورق والخشب، فيعيد الاشتعال", en: "Wrong: does not cool deep-seated paper/wood embers; re-ignition likely" },
+      },
+      {
+        type: "WET_CHEMICAL",
+        label: { ar: "كيميائية رطبة (فئة K)", en: "Wet chemical (Class K)" },
+        correct: false,
+        note: { ar: "خاطئة: طفاية زيوت طهي، ليست لحريق ورق وخشب", en: "Wrong: a cooking-oil extinguisher, not for a paper/wood fire" },
       },
     ],
     preSteps: [
-      { ar: "إطلاق الإنذار وإخلاء الطابق", en: "Raise the alarm and evacuate the floor" },
-      { ar: "إغلاق باب الغرفة بعد الخروج لاحتواء الدخان إن تعذر الإطفاء", en: "Close the room door on exit to contain smoke if fighting is not possible" },
-      { ar: "فحص حرارة الباب بظهر اليد قبل فتحه", en: "Check door heat with the back of the hand before opening" },
+      { ar: "إطلاق الإنذار والصراخ بتوجيه واضح للجمهور فورًا — لا انتظار", en: "Raise the alarm and shout clear directions to the public at once — no waiting" },
+      { ar: "توجيه الجمهور للمخرج الصالح (الرئيسي أولًا، وتحويلهم للمخرج الجانبي إذا قطعه الدخان)، ومنع المصعد ومنع سد الممر للتصوير", en: "Direct the public to the usable exit (main first, reroute to the side exit if smoke cuts it off), stop lift use and stop the corridor being blocked for filming" },
+      { ar: "مساعدة الزائرة على الكرسي المتحرك لمخرج بلا درج، ولمّ الطفل مع أمه دون تركها ترجع وحدها", en: "Assist the wheelchair visitor to a step-free exit, and reunite the child with his mother without letting her go back alone" },
+      { ar: "منع موظف الأرشيف من الرجوع للملفات/الوثائق", en: "Stop the archive clerk going back for files/documents" },
+      { ar: "مسح سريع للغرف وتحت الطاولات إن أمكن بأمان، وإغلاق أبواب الغرف الخالية لحصر الدخان دون قفلها", en: "Quickly sweep rooms and under tables if safely possible, closing empty-room doors to contain smoke without locking them" },
+      { ar: "إغلاق باب الأرشيف من الخارج بعد خروج الجميع لحصر الحريق، ثم الاتصال بالإطفاء: مكان الحريق، هل بقي أحد، آخر موقع", en: "Close the archive door from outside once everyone is out to contain the fire, then call the fire service: fire location, whether anyone remains, last known location" },
+      { ar: "الطفاية (ماء/ABC) اختيارية أخيرة فقط: حريق صغير والمخرج خلفك والدخان خفيف", en: "Extinguisher (water/ABC) optional and last only: small fire, exit behind you, light smoke" },
     ],
     passSequence: PASS,
     criticalErrors: [
-      { ar: "فتح باب ساخن أو يتصاعد منه دخان كثيف", en: "Opening a hot door or one with heavy smoke pushing out" },
-      { ar: "ترك باب الغرفة مفتوحًا لينتشر الدخان للممر", en: "Leaving the door open so smoke spreads to the corridor" },
-      { ar: "العودة لإنقاذ ملفات بعد الإخلاء", en: "Re-entering to save files after evacuating" },
+      { ar: "استخدام المصعد أو توجيه الجمهور إليه أثناء الحريق", en: "Using the lift, or directing the public to it, during the fire" },
+      { ar: "كسر النوافذ — يغذي الحريق بالهواء", en: "Breaking windows — it feeds the fire with air" },
+      { ar: "إغلاق باب الأرشيف على النفس داخلًا مع الحريق", en: "Closing the archive door on yourself inside with the fire" },
+      { ar: "إرسال الجمهور إلى مخرج قطعه الدخان", en: "Sending the public to an exit cut off by smoke" },
+      { ar: "ترك موظف الأرشيف يصل للوثائق/يرجع نحو الرف المشتعل", en: "Letting the archive clerk reach the documents / go back toward the burning shelf" },
+      { ar: "البقاء واقفًا في دخان كثيف حتى يقطع طريق الهروب", en: "Staying standing in dense smoke until the escape route is cut off" },
+      { ar: "ترك الأم ترجع وحدها داخل الدخان بحثًا عن طفلها", en: "Letting the mother re-enter the smoke alone to search for her child" },
     ],
     safeWithdrawal: [
-      { ar: "امتداد الحريق لأكثر من رف واحد أو وصوله للسقف", en: "Fire across more than one shelving unit or reaching the ceiling" },
-      { ar: "دخان أسود كثيف يملأ الغرفة", en: "Thick black smoke filling the room" },
-      { ar: "حرارة شديدة تمنع الاقتراب لمسافة فعالة", en: "Heat too intense to reach effective range" },
+      { ar: "كل الجمهور برا (بمن فيهم الكرسي المتحرك والطفل) + إنذار مُطلق + باب الأرشيف مغلق من الخارج لحصر الحريق + اتصال بالإطفاء — نجاح كامل حتى لو الحريق ما زال مشتعلًا", en: "All the public out (including the wheelchair visitor and the child) + alarm raised + archive door closed from outside to contain the fire + fire service called — a full pass even if the fire is still burning" },
+      { ar: "هبوط الدخان الكثيف أو قطع المخرج الرئيسي بعد إخراج الجميع وتحويلهم للجانبي", en: "Dense smoke descending or the main exit cut off after everyone is out via the side exit" },
+      { ar: "نفاد الطفاية أو امتداد الحريق لأكثر من رف بعد إخلاء الجميع وحصر الباب", en: "Extinguisher empty or fire across more than one shelf after evacuating everyone and containing the door" },
     ],
-    safeDistanceM: 1.8,
-    scenarioSeconds: 180,
+    safeDistanceM: 2,
+    scenarioSeconds: 240,
   },
   {
     scenarioCode: "ELECTRICAL_PANEL_FIRE",
@@ -349,8 +364,8 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     implemented: true,
     environment: "electrical-panel-room",
     learningObjective: {
-      ar: "عزل التيار عن اللوحة أولًا إن كان آمنًا، ثم الإطفاء بـCO₂ أو البودرة، وعدم استخدام الماء قبل العزل أبدًا.",
-      en: "Isolate power to the panel first if safe, then use CO₂ or dry powder — never water before isolation.",
+      ar: "الإنذار أولًا، عزل التيار من القاطع الرئيسي إن كان آمنًا، ثم CO₂ (مفضلة) أو ABC لحريق صغير من الجانب — لا ماء أبدًا ولا فتح للوحة ولا وقوف في منطقة القوس.",
+      en: "Alarm first, isolate at the main breaker if safe, then CO₂ (preferred) or ABC on a small fire from the side — never water, never open the panel, never stand in the arc-flash zone.",
     },
     fireSource: { ar: "لوحة توزيع: شرارة وقوس كهربائي وكابلات مشتعلة داخل اللوحة", en: "Distribution panel: arcing and burning cables inside the enclosure" },
     fireClass: "C/electrical (live equipment)",
@@ -365,7 +380,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
         type: "DRY_POWDER_ABC",
         label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
         correct: true,
-        note: { ar: "غير موصلة لكن رواسبها تتلف المكونات الإلكترونية", en: "Non-conductive, but residue damages electronics" },
+        note: { ar: "مقبولة (CO₂ مفضلة): غير موصلة لكن رواسبها تتلف المكونات الإلكترونية", en: "Acceptable (CO₂ preferred): non-conductive, but residue damages electronics" },
       },
       {
         type: "WATER",

@@ -309,8 +309,8 @@ const SCENARIOS: ScenarioSpec[] = [
     code: "ELECTRICAL_TRANSFORMER_FIRE",
     title: ["Transformer fire in the substation yard", "حريق محول في ساحة المحطة الفرعية"],
     description: [
-      "An 11 kV oil-filled transformer fails during a test run. Smoke, burning oil and a live compound test your priorities.",
-      "محول زيتي 11 ك.ف يتعطل أثناء التشغيل التجريبي. الدخان والزيت المشتعل والمنطقة المكهربة تختبر أولوياتك.",
+      "An 11 kV oil-filled transformer arcs and its oil pool burns in the yard. Stay behind the safety barrier while it is live, raise the alarm, notify the control room (mandatory in all cases) and isolate via the control room or the technician locally in an emergency — only then may a small fire be tackled with CO2 (best) or ABC.",
+      "محول زيتي 11 ك.ف يُحدث قوسًا وبركة زيته مشتعلة في الساحة. ابقَ خلف حاجز الأمان وهو حي، أطلق الإنذار، أبلغ غرفة التحكم (إلزامي في جميع الحالات) واعزل من التحكم أو من الفني محليًا في الطوارئ — بعدها فقط يمكن مكافحة حريق صغير بـCO2 (الأفضل) أو ABC.",
     ],
     category: "ELECTRICAL_TRANSFORMER_FIRE",
     fireClass: "ELECTRICAL",
@@ -339,20 +339,20 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "What do you do in the first ten seconds?",
         ar: "ماذا تفعل في أول عشر ثوانٍ؟",
         correct: [
-          "Stop at a safe distance, raise the alarm, move the two colleagues away and call the emergency number.",
-          "توقف على مسافة آمنة، أطلق الإنذار، أبعد الزميلين، واتصل برقم الطوارئ.",
+          "Stay behind the safety barrier, raise the alarm, move the two colleagues away, notify the control room and isolate the transformer via the control room before approaching.",
+          "ابقَ خلف حاجز الأمان، أطلق الإنذار، أبعد الزميلين، أبلغ غرفة التحكم واعزل المحول من غرفة التحكم قبل الاقتراب.",
         ],
         acceptable: [
-          "Shout a warning and run to the control room to report the fire and request isolation.",
-          "اصرخ بالتحذير واركض إلى غرفة التحكم للإبلاغ عن الحريق وطلب فصل التيار.",
+          "In an emergency the technician isolates locally at the switch — correct too, with no deduction — but notifying the control room is still mandatory.",
+          "في الطوارئ يعزل الفني محليًا من المفتاح — صحيح أيضًا دون خصم — لكن إبلاغ غرفة التحكم يبقى إلزاميًا.",
         ],
         unsafe: [
           "Grab the water hose and spray the transformer to cool it down.",
           "التقط خرطوم الماء ورشّ المحول لتبريده.",
         ],
         safeNote: [
-          "You stop at the fence line. The alarm is raised, the two colleagues withdraw to the assembly point and the emergency call is made from a safe distance. Nobody approaches the compound.",
-          "توقفت عند سياج الساحة. أُطلق الإنذار، وانسحب الزميلان إلى نقطة التجمع، وتم الاتصال بالطوارئ من مسافة آمنة. لم يقترب أحد من الساحة.",
+          "You stay behind the safety barrier while the transformer is live. The alarm is raised, the colleagues withdraw, the control room is notified and isolation is confirmed — only then is a small fire approached, from a safe distance upwind.",
+          "بقيت خلف حاجز الأمان والمحول حي. أُطلق الإنذار وانسحب الزميلان وأُبلغت غرفة التحكم وتأكد العزل — بعدها فقط يُقترب من حريق صغير، من مسافة آمنة عكس الدخان.",
         ],
         riskNote: [
           "Water reaches the live transformer. It flashes to steam, the jet conducts current back along the hose and an arc jumps from the cover. You are now part of the emergency instead of managing it.",
@@ -360,28 +360,28 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       extinguisher: {
-        en: "For this 11 kV transformer fire, which extinguisher should the trainee use first?",
-        ar: "في حريق محول 11 ك.ف هذا، أي طفاية يجب أن يستخدمها المتدرب أولاً؟",
+        en: "Isolation is confirmed and a small oil-pool fire remains. Which extinguisher is correct?",
+        ar: "تأكد العزل وبقي حريق صغير في بركة الزيت. ما الطفاية الصحيحة؟",
         correct: [
-          "No portable extinguisher by the trainee. Evacuate, keep the perimeter, and let authorized isolation and specialist fire crews handle it.",
-          "لا يستخدم المتدرب أي طفاية يدوية. يتم الإخلاء وإبعاد الجميع، ويترك العزل لجهة كهربائية مخولة والإخماد لفرق الإطفاء المختصة.",
+          "CO2 is best; ABC dry powder is acceptable — non-conductive agents, from a safe distance upwind with the gate behind you, only after confirmed isolation.",
+          "CO2 هي الأفضل؛ وبودرة ABC مقبولة — عوامل غير موصلة، من مسافة آمنة عكس الدخان والبوابة خلفك، وبعد تأكيد العزل فقط.",
         ],
         wrong: [
           ["Water extinguisher to cool the transformer.", "طفاية ماء لتبريد المحول."],
-          ["CO2 extinguisher while the transformer is still energized.", "طفاية CO2 بينما المحول ما زال مكهرباً."],
-          ["Foam extinguisher to cover the burning oil from close range.", "طفاية رغوة لتغطية الزيت المشتعل من مسافة قريبة."],
+          ["Cross the safety barrier and spray CO2 while the transformer is still live.", "تجاوز حاجز الأمان ورش CO2 والمحول ما زال حيًا."],
+          ["Water on the oil pool after isolation, to cool it.", "الماء على بركة الزيت بعد العزل لتبريدها."],
         ],
         note: [
-          "Correct: do not attack an energized transformer. Isolate by authorized staff and let specialist crews respond under the site emergency plan.",
-          "الصحيح: لا تهاجم محولاً مكهرباً. يتم العزل من مختص مخول ويتدخل فريق الإطفاء المختص وفق خطة الطوارئ.",
+          "Never approach or spray while live — water on a live transformer is critical, and water after isolation still spreads burning oil (-20). CO2 best, ABC acceptable, after isolation only.",
+          "لا تقترب ولا ترش وهو حي أبدًا — الماء على محول حي خطأ حرج، والماء بعد العزل ينشر الزيت المشتعل (-20). CO2 الأفضل وABC مقبولة، بعد العزل فقط.",
         ],
       },
       action2: {
-        en: "The 11 kV transformer is burning and the fire service is on the way. What is your role?",
-        ar: "المحول 11 ك.ف مشتعل وفرقة الإطفاء في الطريق. ما دورك؟",
+        en: "The transformer is isolated and notified, but arcing/banging continue and the oil pool is spreading. What is correct?",
+        ar: "المحول معزول ومُبلَّغ عنه، لكن القوس والفرقعة مستمران وبركة الزيت تنتشر. ما الصحيح؟",
         correct: [
-          "Keep everyone outside the exclusion zone, confirm isolation through the authorised utility team and leave fire suppression to the fire service.",
-          "أبقِ الجميع خارج نطاق العزل، وتأكد من الفصل عبر فريق الكهرباء المخوّل، واترك الإخماد لفرقة الإطفاء.",
+          "Withdraw through the gate, keep everyone behind the barrier and leave the spreading fire to the fire service — a correct withdrawal passes.",
+          "انسحب من البوابة، وأبقِ الجميع خلف الحاجز واترك الحريق المنتشر لفرقة الإطفاء — الانسحاب الصحيح نجاح.",
         ],
         acceptable: [
           "Keep the area clear, note the wind direction and wait for the fire service without attempting to extinguish.",
@@ -392,8 +392,8 @@ const SCENARIOS: ScenarioSpec[] = [
           "افتح فتحة تفتيش المحول لترى مكان الحريق بدقة.",
         ],
         safeEnd: [
-          "The authorised utility confirms isolation, the compound stays cordoned and the fire service takes over suppression. Staff do not approach or use portable extinguishers on this transformer.",
-          "أكد فريق الكهرباء المخوّل فصل التيار، وبقيت الساحة معزولة وتسلمت فرقة الإطفاء مهمة الإخماد. لا يقترب الموظفون ولا يستخدمون طفايات يدوية على هذا المحول.",
+          "Isolation and control-room notification are confirmed, the yard stays cordoned behind the barrier, and the fire service takes over the spreading pool fire. Withdrawing correctly is a pass, not a failure.",
+          "تأكد العزل وإبلاغ غرفة التحكم، وبقيت الساحة معزولة خلف الحاجز، وتسلمت فرقة الإطفاء حريق البركة المنتشر. الانسحاب الصحيح نجاح لا رسوب.",
         ],
         riskEnd: [
           "The hatch opens and air rushes into the oil chamber. A fireball pushes out of the opening and the fire spreads to the cable trench. An inspection hatch is never opened on a live, burning transformer.",
@@ -404,26 +404,26 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "Which sequence is correct for an electrical transformer fire?",
         ar: "أي تسلسل صحيح لحريق محول كهربائي؟",
         correct: [
-          "Raise the alarm → evacuate and cordon the area → call the fire service → authorised utility team isolates the transformer → fire crews handle suppression.",
-          "أطلق الإنذار ← أخلِ المنطقة واعزلها ← اتصل بالإطفاء ← يعزل فريق الكهرباء المخوّل المحول ← تتولى فرق الإطفاء الإخماد.",
+          "Alarm + stay behind the barrier while live → notify the control room (mandatory) → isolate via control room OR technician locally in an emergency → CO2 (best) / ABC on a small fire from a safe distance, or correct withdrawal if it spreads.",
+          "الإنذار + البقاء خلف الحاجز وهو حي ← إبلاغ غرفة التحكم (إلزامي) ← العزل من التحكم أو من الفني محليًا في الطوارئ ← CO2 (الأفضل) / ABC لحريق صغير من مسافة آمنة، أو انسحاب صحيح إن انتشر.",
         ],
         wrong: [
-          ["Isolate the supply → fight the fire → raise the alarm → evacuate.", "افصل التيار ← أخمد الحريق ← أطلق الإنذار ← أخلِ المبنى."],
+          ["Technician isolates locally → no need to notify control → fight the fire.", "يعزل الفني محليًا ← لا حاجة لإبلاغ التحكم ← مكافحة الحريق."],
           ["Fight the fire → call the fire service → evacuate the area.", "أخمد الحريق ← اتصل بالإطفاء ← أخلِ المنطقة."],
         ],
       },
       debrief: [
-        "An 11 kV oil-filled transformer fire is an exclusion-zone emergency. Raise the alarm, evacuate, keep clear, request authorised isolation, and let specialist fire crews handle suppression under the site plan. Staff do not approach or attempt portable-extinguisher attack.",
-        "حريق محول زيتي بجهد 11 ك.ف حالة طوارئ تستلزم العزل. أطلق الإنذار وأخلِ الموقع وابتعد واطلب الفصل من الجهة المخوّلة، واترك الإخماد لفرق مختصة وفق خطة الموقع. لا يقترب الموظفون ولا يحاولون استخدام طفايات يدوية.",
+        "Stay behind the safety barrier while the transformer is live. Alarm, evacuate, notify the control room — mandatory in all cases (-10 if missed) — and isolate via the control room or the technician locally in an emergency; both are correct. Only after confirmed isolation: CO2 best, ABC acceptable, on a small fire from a safe distance. Water while live is critical; water after isolation spreads burning oil (-20). If arcing continues or the pool spreads, withdraw — that passes.",
+        "ابقَ خلف حاجز الأمان والمحول حي. الإنذار والإخلاء وإبلاغ غرفة التحكم — إلزامي في جميع الحالات (-10 إن فات) — والعزل من التحكم أو من الفني محليًا في الطوارئ؛ وكلاهما صحيح. بعد تأكيد العزل فقط: CO2 الأفضل وABC مقبولة لحريق صغير من مسافة آمنة. الماء وهو حي خطأ حرج؛ والماء بعد العزل ينشر الزيت المشتعل (-20). إن استمر القوس أو انتشرت البركة فانسحب — وهذا نجاح.",
       ],
     },
   },
   {
     code: "WOODEN_ROOM_FIRE",
-    title: ["Fire in a wooden archive room", "حريق في غرفة أرشيف خشبية"],
+    title: ["Public archive hall evacuation — the corridor fills with smoke", "إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا"],
     description: [
-      "A waste-bin fire has spread to shelving in a small archive room full of paper and wooden furniture.",
-      "حريق في سلة مهملات امتد إلى الأرفف في غرفة أرشيف صغيرة مليئة بالورق والأثاث الخشبي.",
+      "A waste-bin fire spreads to a wooden shelf in a public archive hall. You are the evacuation leader: alarm, direct the public, assist the wheelchair visitor, reunite the hidden child with his mother, stop the clerk going back for documents, reroute everyone if smoke cuts the main exit, contain the door and call the fire service — the extinguisher comes last.",
+      "حريق سلة مهملات يمتد لرف خشبي في قاعة أرشيف عامة. أنت قائد الإخلاء: الإنذار، توجيه الجمهور، مساعدة الزائرة على الكرسي المتحرك، لمّ الطفل المختبئ مع أمه، منع الموظف من الرجوع للوثائق، تحويل الجميع إذا قطع الدخان المخرج الرئيسي، حصر الباب والاتصال بالإطفاء — والطفاية آخر شي.",
     ],
     category: "WOODEN_ROOM_FIRE",
     fireClass: "A",
@@ -433,101 +433,101 @@ const SCENARIOS: ScenarioSpec[] = [
     published: true,
     flow: {
       intro: [
-        "You open the archive door to return a file and find the waste bin alight. Flames are licking the side of a wooden shelf and the room is filling with grey smoke. The door opens inwards, the corridor behind you is clear, and a water extinguisher is fixed beside the door.",
-        "تفتح باب الأرشيف لإعادة ملف فتجد سلة المهملات مشتعلة. ألسنة اللهب تلامس رفاً خشبياً والغرفة تمتلئ بدخان رمادي. الباب يفتح للداخل، والممر خلفك خالٍ، وطفاية ماء مثبتة بجانب الباب.",
+        "A waste-bin fire has spread to a wooden shelf in the public archive hall, and grey smoke is spreading across the ceiling and descending. About eight visitors who do not know the building are inside: a woman in a wheelchair by the reading tables, a child hiding under a table separated from his mother, the archive clerk, a visitor filming in the corridor and another heading for the lift. The main exit is still usable — for now.",
+        "امتد حريق سلة مهملات إلى رف خشبي في قاعة الأرشيف العامة، والدخان الرمادي ينتشر في السقف ويهبط. نحو ثمانية زوار لا يعرفون المبنى بالداخل: زائرة على كرسي متحرك قرب طاولات القراءة، وطفل مختبئ تحت طاولة انفصل عن أمه، وموظف الأرشيف، وزائر يصور في الممر وآخر يتجه للمصعد. المخرج الرئيسي ما زال صالحًا — حتى الآن.",
       ],
       hazard: {
         en: "What is the main hazard right now?",
         ar: "ما الخطر الرئيسي الآن؟",
         correct: [
-          "Rapid fire growth from paper and wood, combined with smoke that will make the room untenable.",
-          "نمو سريع للحريق بسبب الورق والخشب، مع دخان يجعل الغرفة غير قابلة للبقاء.",
+          "Descending smoke over a public hall: people who do not know the building can be trapped, and the smoke may cut off the main exit.",
+          "دخان هابط فوق قاعة عامة: أشخاص لا يعرفون المبنى قد يُحاصرون، والدخان قد يقطع المخرج الرئيسي.",
         ],
         wrong: [
           ["The files may be damaged by water.", "قد تتلف الملفات بفعل الماء."],
-          ["The door handle may be hot.", "قد يكون مقبض الباب ساخناً."],
+          ["The shelf is wooden, so the fire will stay small.", "الرف خشبي، لذا سيبقى الحريق صغيرًا."],
         ],
       },
       action1: {
-        en: "The fire is still small. What is your first action?",
-        ar: "الحريق ما زال صغيراً. ما إجراؤك الأول؟",
+        en: "The fire is still small but the hall is full of visitors. What is your first action?",
+        ar: "الحريق ما زال صغيرًا لكن القاعة مليئة بالزوار. ما إجراؤك الأول؟",
         correct: [
-          "Leave the door open, raise the alarm and evacuate the corridor before deciding whether to attack the fire.",
-          "اترك الباب مفتوحاً، أطلق الإنذار وأخلِ الممر قبل أن تقرر مهاجمة الحريق.",
+          "Raise the alarm and shout clear directions: evacuate the public to the usable exit, assist the wheelchair visitor to the step-free exit, reunite the child with his mother and stop the clerk going back for documents.",
+          "أطلق الإنذار واصرخ بتوجيه واضح: أخلِ الجمهور للمخرج الصالح، وساعد الزائرة على الكرسي المتحرك لمخرج بلا درج، ولمّ الطفل مع أمه، وامنع الموظف من الرجوع للوثائق.",
         ],
         acceptable: [
-          "Shout for help, confirm the corridor is clear and send someone to call the fire service.",
-          "اصرخ طالباً المساعدة، تأكد أن الممر خالٍ، وأرسل شخصاً للاتصال بالإطفاء.",
+          "Raise the alarm, direct everyone out and send someone to call the fire service while you help the wheelchair visitor and the child.",
+          "أطلق الإنذار، ووجّه الجميع للخارج، وأرسل شخصًا للاتصال بالإطفاء بينما تساعد الزائرة على الكرسي المتحرك والطفل.",
         ],
         unsafe: [
-          "Step inside, close the door behind you and fight the fire alone so it cannot spread.",
-          "ادخل وأغلق الباب خلفك وحاول إخماد الحريق وحدك حتى لا ينتشر.",
+          "Grab the extinguisher and fight the shelf fire first while the visitors wait inside.",
+          "خذ الطفاية وكافح حريق الرف أولًا بينما الزوار ينتظرون بالداخل.",
         ],
         safeNote: [
-          "You keep your exit behind you, the alarm sounds and the corridor is cleared. The fire is still confined to one room, so a trained member of staff can make a short extinguisher attempt.",
-          "أبقيت مخرجك خلفك، وعمل الإنذار، وأُخلي الممر. الحريق ما زال محصوراً في غرفة واحدة، لذا يمكن لموظف مدرب أن يحاول الإخماد لفترة قصيرة.",
+          "The alarm sounds and the public move with a leader: the wheelchair visitor heads for the step-free side exit, the child is found under the table and reunited with his mother, and the clerk is stopped before the documents. If smoke cuts the main exit, you reroute everyone to the side exit.",
+          "عمل الإنذار وتحرك الجمهور بقيادة واضحة: الزائرة على الكرسي المتحرك نحو المخرج الجانبي بلا درج، والطفل وُجد تحت الطاولة ولمّ مع أمه، والموظف أُوقف قبل الوثائق. وإذا قطع الدخان المخرج الرئيسي حوّلت الجميع للمخرج الجانبي.",
         ],
         riskNote: [
-          "The door closes behind you and the smoke layer drops. You lose sight of the exit, the heat builds and the fire gains the air it needs. A closed door is not a fire-fighting tactic.",
-          "أُغلق الباب خلفك وانخفضت طبقة الدخان. فقدت رؤية المخرج، وارتفعت الحرارة، وحصل الحريق على الهواء الذي يحتاجه. إغلاق الباب ليس أسلوب مكافحة.",
+          "While you fight the shelf, the smoke layer drops over the hall. Visitors panic toward the lift and the smoke-cut main exit, the mother runs back alone, and the clerk reaches the documents. People first — the extinguisher is last.",
+          "بينما تكافح الرف، تهبط طبقة الدخان فوق القاعة. يندفع الزوار نحو المصعد والمخرج الرئيسي المقطوع بالدخان، وترجع الأم وحدها، ويصل الموظف للوثائق. الأشخاص أولًا — الطفاية آخر شي.",
         ],
       },
       extinguisher: {
-        en: "The fire involves paper and wood (Class A) and is still small. Which extinguisher is correct?",
-        ar: "الحريق يشمل ورقاً وخشباً (فئة A) وما زال صغيراً. ما الطفاية الصحيحة؟",
+        en: "Everyone is out, the door can be contained, and only a small paper/wood fire (Class A) remains. If you fight it last, with the exit behind you and light smoke, which extinguisher is correct?",
+        ar: "الجميع برا، والباب يمكن حصره، ولم يبقَ إلا حريق ورق وخشب صغير (فئة A). إن كافحته أخيرًا والمخرج خلفك والدخان خفيف، فما الطفاية الصحيحة؟",
         correct: [
-          "Water (Class A) or approved ABC dry powder extinguisher, used by trained staff only while keeping the exit behind you.",
-          "طفاية ماء (فئة A) أو مسحوق جاف ABC معتمد، بواسطة شخص مدرّب فقط مع إبقاء المخرج خلفك.",
+          "Water (Class A) or approved ABC dry powder — water cools deep-seated paper/wood and prevents re-ignition.",
+          "ماء (فئة A) أو بودرة جافة ABC معتمدة — الماء يبرد الورق والخشب المتعمق ويمنع إعادة الاشتعال.",
         ],
         wrong: [
+          ["CO2, because it works best on deep paper/wood fires.", "CO2 لأنها الأفضل لحرائق الورق/الخشب المتعمقة."],
           ["Class K wet chemical extinguisher.", "طفاية كيميائية رطبة فئة K."],
-          ["CO2 only, because it works best on deep paper/wood fires.", "CO2 فقط لأنها الأفضل لحرائق الورق/الخشب المتعمقة."],
-          ["Use water only after closing yourself inside the room.", "استخدم الماء فقط بعد إغلاق الباب عليك داخل الغرفة."],
+          ["Any extinguisher, before evacuating the public.", "أي طفاية، قبل إخلاء الجمهور."],
         ],
         note: [
-          "Paper/wood fires are Class A: water cools the fuel; ABC powder is also suitable for small contained fires. Always keep an exit behind you.",
-          "حرائق الورق/الخشب فئة A: الماء يبرد الوقود، ومسحوق ABC مناسب أيضاً للحريق الصغير المحصور. أبقِ مخرجاً خلفك دائماً.",
+          "Paper/wood is Class A: water or ABC is correct; CO2 cannot cool deep embers and wet chemical is for cooking oils. Fighting is optional and last — a full pass is possible without extinguishing at all.",
+          "الورق والخشب فئة A: الماء أو ABC صحيح؛ CO2 لا يبرد الجمر العميق والكيميائية الرطبة لزيوت الطهي. المكافحة اختيارية وأخيرة — النجاح الكامل ممكن دون إطفاء أصلًا.",
         ],
       },
       action2: {
-        en: "You are trained and the fire is small. Which action is correct?",
-        ar: "أنت مدرب والحريق صغير. أي إجراء صحيح؟",
+        en: "Everyone is out. Which action is correct now?",
+        ar: "الجميع برا. أي إجراء صحيح الآن؟",
         correct: [
-          "Use the water extinguisher in short bursts, keeping the door open and your exit behind you; withdraw if smoke thickens.",
-          "استخدم طفاية الماء على دفعات قصيرة، مع إبقاء الباب مفتوحاً ومخرجك خلفك؛ وانسحب إذا كثف الدخان.",
+          "Close the archive door from outside to contain the fire and smoke, call the fire service with the location and who is out, and keep everyone out — even if the fire is still burning.",
+          "أغلق باب الأرشيف من الخارج لحصر الحريق والدخان، واتصل بالإطفاء وأبلغ بالمكان ومن خرج، وامنع عودة أي شخص — حتى لو الحريق ما زال مشتعلًا.",
         ],
         acceptable: [
-          "Close the door, leave the building and let the fire service handle it.",
-          "أغلق الباب، اخرج من المبنى، واترك الإطفاء يتولى المهمة.",
+          "If the fire is still small, the smoke light and the exit behind you, a short water/ABC attempt after evacuation and the call is acceptable.",
+          "إن بقي الحريق صغيرًا والدخان خفيفًا والمخرج خلفك، فمحاولة قصيرة بالماء/ABC بعد الإخلاء والبلاغ مقبولة.",
         ],
         critical: [
-          "Break the windows to let the smoke out, then continue extinguishing.",
-          "اكسر النوافذ لتصريف الدخان، ثم تابع الإخماد.",
+          "Break the windows to let the smoke out, or send people back in by lift for their belongings and documents.",
+          "اكسر النوافذ لتصريف الدخان، أو أعد الناس للداخل بالمصعد لأغراضهم ووثائقهم.",
         ],
         safeEnd: [
-          "The fire is knocked down, the room is ventilated by the fire service and the cause is investigated. Your escape route stayed open the whole time.",
-          "تم إخماد الحريق، ووفرت فرقة الإطفاء التهوية، وبُحث السبب. بقي طريق هروبك مفتوحاً طوال الوقت.",
+          "All the public are out — wheelchair visitor and child included — the door is contained and the fire service is on its way. That is a full pass even with the archive still burning.",
+          "كل الجمهور برا — بمن فيهم الزائرة على الكرسي المتحرك والطفل — والباب محصور والإطفاء في الطريق. هذا نجاح كامل حتى لو الأرشيف ما زال مشتعلًا.",
         ],
         riskEnd: [
-          "Breaking the windows feeds fresh air to the fire. The room flashes over and the smoke turns black. You created the conditions for a much larger fire.",
-          "كسر النوافذ يغذي الحريق بالهواء النقي. تشتعل الغرفة بالكامل ويتحول الدخان إلى أسود. لقد خلقت ظروف حريق أكبر بكثير.",
+          "Broken windows feed the fire with air, and the lift can stop and trap people in smoke. Sending anyone back for documents or belongings turns an evacuation into a rescue.",
+          "النوافذ المكسورة تغذي الحريق بالهواء، والمصعد قد يتوقف ويحبس الناس في الدخان. إعادة أي شخص للوثائق أو الأغراض تحوّل الإخلاء إلى عملية إنقاذ.",
         ],
       },
       finalCheck: {
-        en: "Put the archive-room response in the right order.",
-        ar: "رتّب استجابة غرفة الأرشيف بالترتيب الصحيح.",
+        en: "Put the public archive hall evacuation in the right order.",
+        ar: "رتّب إخلاء قاعة الأرشيف العامة بالترتيب الصحيح.",
         correct: [
-          "Raise the alarm → keep the exit behind you → call the fire service → extinguish only a small fire if trained → evacuate if smoke thickens.",
-          "أطلق الإنذار ← أبقِ المخرج خلفك ← اتصل بالإطفاء ← أخمد الحريق الصغير فقط إذا كنت مدرباً ← أخلِ إذا كثف الدخان.",
+          "Alarm + shout directions → evacuate to the usable exit (reroute to the side step-free exit if smoke cuts the main one; wheelchair assisted, child reunited, clerk stopped) → close the door from outside → call the fire service → water/ABC only last on a small fire.",
+          "الإنذار + صراخ التوجيه ← إخلاء للمخرج الصالح (التحويل للمخرج الجانبي بلا درج إذا قطع الدخان الرئيسي؛ مساعدة الكرسي المتحرك، لمّ الطفل، منع الموظف) ← إغلاق الباب من الخارج ← الاتصال بالإطفاء ← ماء/ABC أخيرًا فقط لحريق صغير.",
         ],
         wrong: [
-          ["Extinguish first → then raise the alarm → then evacuate.", "أخمد أولاً ← ثم أطلق الإنذار ← ثم أخلِ."],
-          ["Close all doors → break windows → fight the fire.", "أغلق كل الأبواب ← اكسر النوافذ ← حارب الحريق."],
+          ["Extinguisher first → then alarm → evacuate whoever is left.", "الطفاية أولًا ← ثم الإنذار ← إخلاء من تبقى."],
+          ["Save the documents → break windows → use the lift.", "إنقاذ الوثائق ← كسر النوافذ ← استخدام المصعد."],
         ],
       },
       debrief: [
-        "Paper and wood fires grow quickly and produce dense smoke. The extinguisher is only for a small, contained fire with the exit behind you. Closing yourself in, breaking windows or fighting alone turns a manageable bin fire into a fatal one.",
-        "حرائق الورق والخشب تنمو بسرعة وتنتج دخاناً كثيفاً. الطفاية مخصصة فقط لحريق صغير محصور مع بقاء المخرج خلفك. إغلاق نفسك في الغرفة أو كسر النوافذ أو المحاربة وحدك يحول حريق سلة مهملات بسيطاً إلى حريق قاتل.",
+        "In a public archive hall you are an evacuation leader, not a firefighter: alarm and clear direction, everyone out through a usable exit — wheelchair visitor assisted, hidden child reunited with his mother, clerk stopped from the documents, nobody sent to a smoke-cut exit or the lift — then the door closed from outside, the fire service called, and water/ABC only last on a small fire. Lift use, broken windows, closing yourself in, returning for files and staying in dense smoke are critical. Everyone out with the door contained is a full pass even if the fire still burns.",
+        "في قاعة أرشيف عامة أنت قائد إخلاء لا مطفئ: الإنذار والتوجيه الواضح، وخروج الجميع من مخرج صالح — مساعدة الزائرة على الكرسي المتحرك، ولمّ الطفل المختبئ مع أمه، ومنع الموظف من الوثائق، وعدم إرسال أحد لمخرج قطعه الدخان أو للمصعد — ثم إغلاق الباب من الخارج، والاتصال بالإطفاء، والماء/ABC أخيرًا فقط لحريق صغير. المصعد وكسر النوافذ وإغلاق الباب على النفس والرجوع للملفات والبقاء في الدخان الكثيف أخطاء حرجة. خروج الجميع مع حصر الباب نجاح كامل حتى لو الحريق ما زال مشتعلًا.",
       ],
     },
   },
@@ -535,8 +535,8 @@ const SCENARIOS: ScenarioSpec[] = [
     code: "GASOLINE_FIRE",
     title: ["Petrol pump fire at a filling station", "حريق عند مضخة وقود في محطة تعبئة"],
     description: [
-      "A leaking dispenser hose spills petrol beside a vehicle. Vapour ignites at the pump and the pool fire spreads across the forecourt.",
-      "خرطوم مضخة متسرب يسكب البنزين بجانب مركبة. يشتعل البخار عند المضخة ويمتد الحريق على ساحة المحطة.",
+      "A leaking hose at pump 3 spills petrol beside a vehicle; two customers are at the next pump. Evacuate upwind first, then alarm and the remote emergency fuel stop — foam/ABC only on a small fire from a safe distance, and a two-metre pool is left to the fire brigade.",
+      "خرطوم متسرب عند المضخة 3 يسكب البنزين بجانب مركبة؛ وعميلان عند المضخة المجاورة. أخلِ عكس الريح أولًا، ثم الإنذار وإيقاف الوقود الطارئ عن بُعد — الرغوة/ABC لحريق صغير فقط من مسافة آمنة، وبركة بعرض مترين تُترك للإطفاء.",
     ],
     category: "GASOLINE_FIRE",
     fireClass: "B",
@@ -565,20 +565,20 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "What is your first action?",
         ar: "ما إجراؤك الأول؟",
         correct: [
-          "Raise the manual alarm from the safe exit, operate the remote pump emergency stop only if safely reachable, evacuate upwind and call the fire service.",
-          "أطلق الإنذار اليدوي من المخرج الآمن، واضغط إيقاف المضخة عن بُعد فقط إن أمكن بأمان، وأخلِ عكس اتجاه الريح واتصل بالإطفاء.",
+          "Evacuate the two customers upwind first (nobody starts or moves a vehicle), then raise the alarm, press the remote emergency fuel stop at the safe exit and call the fire service.",
+          "أخلِ العميلين عكس اتجاه الريح أولًا (لا أحد يشغّل أو يحرّك مركبة)، ثم أطلق الإنذار واضغط إيقاف الوقود الطارئ عن بُعد عند المخرج الآمن واتصل بالإطفاء.",
         ],
         acceptable: [
-          "Warn customers to withdraw upwind and call the station control room to isolate the fuel supply remotely.",
-          "حذّر العملاء لينسحبوا عكس اتجاه الريح واتصل بغرفة التحكم لعزل الوقود عن بُعد.",
+          "Shout the customers upwind and block entry, then alarm and remote fuel stop from the safe exit.",
+          "اصرخ بالعملاء عكس اتجاه الريح وامنع الدخول، ثم الإنذار وإيقاف الوقود عن بُعد من المخرج الآمن.",
         ],
         unsafe: [
           "Throw water on the spill to dilute the petrol and wash it into the drain.",
           "ألقِ الماء على الانسكاب لتخفيف البنزين ودفعه إلى المصرف.",
         ],
         safeNote: [
-          "The manual alarm sounds, the remote stop shuts the dispenser and customers withdraw upwind. The forecourt is cleared; nobody approaches the pump or creates an ignition source.",
-          "يعمل الإنذار اليدوي ويتوقف تدفق الوقود بالإيقاف عن بُعد وينسحب العملاء عكس اتجاه الريح. أُخليت الساحة ولم يقترب أحد من المضخة أو يُحدث مصدر اشتعال.",
+          "The customers are out upwind, the alarm sounds and the remote stop shuts the fuel. Nobody approaches the pump, starts a vehicle or creates an ignition source.",
+          "العملاء برا عكس اتجاه الريح، وعمل الإنذار، وأوقف الإيقاف عن بُعد الوقود. لم يقترب أحد من المضخة أو يشغّل مركبة أو يُحدث مصدر اشتعال.",
         ],
         riskNote: [
           "Water pushes burning petrol beneath the parked vehicle and toward the next dispenser. Vapour flashes back under the canopy, trapping customers between the fire and the exit.",
@@ -589,8 +589,8 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "A small fuel spill fire is at the pump (Class B). If trained and it is safe, which extinguisher type is suitable?",
         ar: "حريق وقود صغير عند المضخة (فئة B). إذا كان الشخص مدرباً والظرف آمناً، ما نوع الطفاية المناسبة؟",
         correct: [
-          "Dry chemical powder (ABC/BC) or foam suitable for flammable liquid fires, only for a small incipient fire.",
-          "مسحوق كيميائي جاف (ABC/BC) أو رغوة مناسبة لحرائق السوائل المشتعلة، فقط لحريق صغير في بدايته.",
+          "Foam (AFFF) or ABC dry powder, only for a small incipient fire, from upwind at a safe distance with the exit behind you — after evacuation, alarm and remote fuel stop.",
+          "رغوة AFFF أو بودرة ABC، لحريق صغير في بدايته فقط، من عكس الريح ومسافة آمنة والمخرج خلفك — بعد الإخلاء والإنذار وإيقاف الوقود عن بُعد.",
         ],
         wrong: [
           ["Water jet extinguisher.", "طفاية ماء بدفق مباشر."],
@@ -598,24 +598,24 @@ const SCENARIOS: ScenarioSpec[] = [
           ["No extinguisher type matters; use anything available at close range.", "النوع لا يهم؛ استخدم أي شيء متاح من مسافة قريبة."],
         ],
         note: [
-          "Flammable liquid (Class B) fires need ABC/BC dry chemical or foam. Never use water jet on fuel; and only attempt if small, isolated, and you have a safe exit.",
-          "حرائق السوائل المشتعلة (فئة B) تحتاج مسحوقاً جافاً ABC/BC أو رغوة. لا تستخدم ماءً بدفق مباشر على الوقود، ولا تحاول الإخماد إلا إذا كان الحريق صغيراً ومعزولاً ويوجد مخرج آمن.",
+          "Class B fuel fires: foam/ABC on a small fire only, upwind, safe distance, exit behind. Water on fuel and starting the vehicle are critical. A spreading two-metre pool is not fightable — withdraw for the brigade.",
+          "حرائق وقود فئة B: رغوة/ABC لحريق صغير فقط، عكس الريح ومسافة آمنة والمخرج خلفك. الماء على الوقود وتشغيل المركبة خطآن حرجان. بركة منتشرة بعرض مترين لا تُكافح — انسحب للإطفاء.",
         ],
       },
       action2: {
         en: "The petrol pool is now two metres wide below the dispenser. What is your role?",
         ar: "أصبحت بركة البنزين بعرض مترين أسفل المضخة. ما دورك؟",
         correct: [
-          "Keep everyone out, confirm remote fuel isolation and let the fire service handle this pool fire with suitable foam. Trainees do not approach with extinguishers.",
-          "أبعد الجميع وتأكد من عزل الوقود عن بُعد واترك لفرقة الإطفاء التعامل مع البركة برغوة مناسبة. لا يقترب المتدربون بالطفايات.",
+          "Withdraw upwind via the safe exit, keep everyone out, confirm remote fuel isolation and leave this two-metre pool to the fire brigade — that correct withdrawal passes.",
+          "انسحب عكس الريح من المخرج الآمن، وأبعد الجميع وتأكد من عزل الوقود عن بُعد واترك بركة المترين لفرقة الإطفاء — هذا الانسحاب الصحيح نجاح.",
         ],
         acceptable: [
           "Warn arriving vehicles away, extend the cordon and wait for fire crews without entering the forecourt.",
           "امنع المركبات القادمة من الاقتراب، ووسّع نطاق العزل، وانتظر فرق الإطفاء دون دخول الساحة.",
         ],
         critical: [
-          "Drive the customer vehicle through the flames to clear the pump.",
-          "قد مركبة العميل عبر اللهب لإبعادها عن المضخة.",
+          "Start the customer vehicle and drive it through the flames to clear the pump.",
+          "شغّل مركبة العميل وقدها عبر اللهب لإبعادها عن المضخة.",
         ],
         safeEnd: [
           "The forecourt remains cordoned. Fire crews extinguish the spill with foam after fuel isolation, inspect dispensers and reopen only when vapours are safe.",
@@ -630,8 +630,8 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "Which sequence is correct for a petrol fire?",
         ar: "أي تسلسل صحيح لحريق بنزين؟",
         correct: [
-          "Raise the manual alarm → use the remote fuel stop if safe → evacuate upwind and block entry → call the fire service → leave foam attack to trained fire crews.",
-          "أطلق الإنذار اليدوي ← استخدم إيقاف الوقود عن بُعد إن كان آمناً ← أخلِ عكس الريح وامنع الدخول ← اتصل بالإطفاء ← اترك استخدام الرغوة لفرق مختصة.",
+          "Evacuate customers upwind → raise the alarm → remote emergency fuel stop → call the fire service → foam/ABC only on a small fire from a safe distance, exit behind; two-metre pool: withdraw for the brigade.",
+          "إخلاء العملاء عكس الريح ← إطلاق الإنذار ← إيقاف الوقود الطارئ عن بُعد ← الاتصال بالإطفاء ← رغوة/ABC لحريق صغير فقط من مسافة آمنة والمخرج خلفك؛ بركة مترين: الانسحاب للإطفاء.",
         ],
         wrong: [
           ["Drive through the spill to move the vehicle → then isolate the pumps.", "اعبر الانسكاب بالمركبة لإبعادها ← ثم اعزل المضخات."],
@@ -639,8 +639,8 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       debrief: [
-        "Petrol vapour can travel and flash back beneath the station canopy. Raise the manual alarm, stop fuel remotely only if safe, evacuate upwind and keep all vehicles out. A two-metre dispenser fire is for fire crews, who use suitable foam under the site emergency plan; do not use water.",
-        "قد ينتقل بخار البنزين ويشتعل مجدداً تحت مظلة المحطة. أطلق الإنذار اليدوي وأوقف الوقود عن بُعد إن كان آمناً وأخلِ عكس الريح وامنع المركبات. حريق مضخة بعرض مترين من اختصاص فرق الإطفاء التي تستخدم رغوة مناسبة وفق خطة الموقع؛ لا تستخدم الماء.",
+        "People first: evacuate customers upwind, alarm, remote emergency fuel stop, call the fire service. Foam/ABC only on a small incipient fire, upwind at a safe distance with the exit behind you. Water on fuel and starting a vehicle are critical. A two-metre pool is left to the fire brigade — correct withdrawal passes.",
+        "الأشخاص أولًا: إخلاء العملاء عكس الريح، الإنذار، إيقاف الوقود الطارئ عن بُعد، الاتصال بالإطفاء. الرغوة/ABC لحريق صغير في بدايته فقط، عكس الريح ومسافة آمنة والمخرج خلفك. الماء على الوقود وتشغيل مركبة خطآن حرجان. بركة بعرض مترين تُترك لفرقة الإطفاء — والانسحاب الصحيح نجاح.",
       ],
     },
   },
@@ -648,8 +648,8 @@ const SCENARIOS: ScenarioSpec[] = [
     code: "KITCHEN_OIL_FIRE",
     title: ["Cooking oil fire in the staff kitchen", "حريق زيت طهي في مطبخ الموظفين"],
     description: [
-      "A deep fryer overheats in the staff kitchen. Flames rise from the oil and a colleague reaches for a glass of water.",
-      "قلاية عميقة ترتفع حرارتها في مطبخ الموظفين. يتصاعد اللهب من الزيت ويمد زميل يده إلى كوب ماء.",
+      "A pan of cooking oil is on fire above the burner in the staff kitchen. Raise the alarm, isolate the gas valve from the side if safe, and use the wall-mounted wet-chemical extinguisher — never water, never move the pan.",
+      "مقلاة زيت طهي مشتعلة فوق الموقد في مطبخ الموظفين. أطلق الإنذار، واعزل محبس الغاز من الجانب إن كان آمنًا، واستخدم الطفاية الكيميائية الرطبة المعلقة على الحائط — لا ماء أبدًا ولا تحريك للمقلاة.",
     ],
     category: "KITCHEN_OIL_FIRE",
     fireClass: "K",
@@ -659,12 +659,12 @@ const SCENARIOS: ScenarioSpec[] = [
     published: true,
     flow: {
       intro: [
-        "The staff kitchen is busy at lunchtime. The deep fryer has been left on and the oil is smoking. Flames appear above the oil, the extractor hood starts to stain with soot, and a colleague picks up a jug of water.",
-        "مطبخ الموظفين مزدحم وقت الغداء. القلاية العميقة تُركت تعمل والزيت يتصاعد منه الدخان. يظهر لهب فوق الزيت، ويبدأ الشفاط في التلطخ بالسخام، ويلتقط زميل إبريق ماء.",
+        "In the staff kitchen a pan of cooking oil is burning above the burner — the fire is in the pan only. The gas valve is beside the stove, the alarm point is by the door, and a wet-chemical extinguisher hangs on its wall bracket near the exit.",
+        "في مطبخ الموظفين مقلاة زيت طهي مشتعلة فوق الموقد — الحريق داخل المقلاة فقط. محبس الغاز بجانب الموقد، ونقطة الإنذار قرب الباب، وطفاية كيميائية رطبة معلقة على حاملها الجداري قرب المخرج.",
       ],
       hazard: {
-        en: "What is the critical hazard in a chip-pan fire?",
-        ar: "ما الخطر الحرج في حريق زيت القلي؟",
+        en: "What is the critical hazard in a cooking-oil pan fire?",
+        ar: "ما الخطر الحرج في حريق مقلاة زيت الطهي؟",
         correct: [
           "Water turns to steam and throws burning oil into the air, creating a fireball.",
           "الماء يتحول إلى بخار ويقذف الزيت المشتعل في الهواء، مكوناً كرة لهب.",
@@ -675,40 +675,40 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       action1: {
-        en: "Your colleague is about to throw water. What do you do first?",
-        ar: "زميلك على وشك إلقاء الماء. ماذا تفعل أولاً؟",
+        en: "The oil pan is burning above the burner. What do you do first?",
+        ar: "مقلاة الزيت مشتعلة فوق الموقد. ماذا تفعل أولاً؟",
         correct: [
-          "Stop them, raise the alarm and clear everyone from the kitchen.",
-          "أوقفه، أطلق الإنذار، وأخرج الجميع من المطبخ.",
+          "Raise the alarm, clear everyone from the kitchen, and isolate the gas valve from the side if safely reachable — never reaching over the flames.",
+          "أطلق الإنذار، وأخرج الجميع من المطبخ، واعزل محبس الغاز من الجانب إن كان الوصول آمنًا — دون مدّ اليد فوق اللهب أبدًا.",
         ],
         acceptable: [
-          "Shout a warning and switch off the fryer at the wall if it is safe to reach.",
-          "اصرخ بالتحذير وأطفئ القلاية من المفتاح الجداري إذا كان الوصول آمناً.",
+          "Shout a warning, clear the kitchen and turn off the gas valve from the side if it is safe to reach.",
+          "اصرخ بالتحذير، وأخلِ المطبخ وأغلق محبس الغاز من الجانب إذا كان الوصول آمنًا.",
         ],
         unsafe: [
-          "Let them throw the water while you fetch the extinguisher.",
-          "دعهم يلقون الماء بينما تجلب الطفاية.",
+          "Throw water from the tap onto the burning oil while you fetch the extinguisher.",
+          "ألقِ ماء الصنبور على الزيت المشتعل بينما تجلب الطفاية.",
         ],
         safeNote: [
-          "The water is stopped, the alarm sounds and the kitchen is cleared. The fire is still inside the fryer, so there is one controlled option left.",
-          "أُوقف الماء، وعمل الإنذار، وأُخلي المطبخ. الحريق ما زال داخل القلاية، لذا تبقى هناك خيارات محدودة.",
+          "The alarm sounds, the kitchen is cleared and the gas is isolated from the side. The fire is still only in the pan above the burner, so the wet-chemical extinguisher can be used with the exit behind you.",
+          "عمل الإنذار، وأُخلي المطبخ، وعُزل الغاز من الجانب. الحريق ما زال داخل المقلاة فوق الموقد فقط، لذا يمكن استخدام الطفاية الكيميائية الرطبة والمخرج خلفك.",
         ],
         riskNote: [
-          "The water hits the hot oil. Steam explodes through the oil, a fireball reaches the ceiling and burning oil sprays across the kitchen. Your colleague is burned.",
-          "يصل الماء إلى الزيت الساخن. ينفجر البخار عبر الزيت، وتصل كرة اللهب إلى السقف، ويتطاير الزيت المشتعل في المطبخ. يُصاب زميلك بحروق.",
+          "The water hits the hot oil. Steam explodes through the oil, a fireball reaches the ceiling and burning oil sprays across the kitchen.",
+          "يصل الماء إلى الزيت الساخن. ينفجر البخار عبر الزيت، وتصل كرة اللهب إلى السقف، ويتطاير الزيت المشتعل في المطبخ.",
         ],
       },
       extinguisher: {
-        en: "After the hood suppression system is activated and power is isolated, which extinguisher is appropriate for hot cooking oil (Class K)?",
-        ar: "بعد تفعيل نظام الإخماد الثابت وعزل الطاقة، ما الطفاية المناسبة لزيت طهي حار (فئة K)؟",
+        en: "Which extinguisher is correct for the burning cooking-oil pan (Class F/K)?",
+        ar: "ما الطفاية الصحيحة لمقلاة زيت الطهي المشتعلة (فئة F/K)؟",
         correct: [
-          "Class K wet chemical extinguisher, used by trained staff only after suppression/isolation.",
-          "طفاية كيميائية رطبة فئة K، يستخدمها شخص مدرّب فقط بعد تفعيل الإخماد/العزل.",
+          "Wet chemical (Class F/K) from its wall bracket — lift it off, pull the pin, aim the hose at the pan, squeeze and sweep (PASS), exit behind you.",
+          "الكيميائية الرطبة (فئة F/K) من حاملها الجداري — ارفعها، اسحب المسمار، وجّه الخرطوم للمقلاة، اضغط وحرّك (PASS)، والمخرج خلفك.",
         ],
         wrong: [
           ["Water extinguisher to cool the burning oil.", "طفاية ماء لتبريد الزيت المشتعل."],
           ["CO2 only, aimed into the oil from close range.", "CO2 فقط، مع توجيهها داخل الزيت من مسافة قريبة."],
-          ["Foam/water jet to blanket the fryer.", "رغوة/دفق ماء لتغطية المقلاة."],
+          ["Foam jet aimed into the pan.", "رغوة تُوجَّه بقوة داخل المقلاة."],
         ],
         note: [
           "Class K wet chemical cools and saponifies hot cooking oil. Water on hot oil causes violent fire spread.",
@@ -716,23 +716,23 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       action2: {
-        en: "The fixed hood suppression has discharged and power is isolated. A Class K wet-chemical extinguisher is by the exit. What is correct?",
-        ar: "عمل نظام الإخماد الثابت في الشفاط وفُصلت الطاقة. توجد طفاية كيميائية رطبة فئة K عند المخرج. ما الصحيح؟",
+        en: "The alarm is raised, the gas valve is isolated and the fire is still only in the pan. The wet-chemical extinguisher hangs by the exit. What is correct?",
+        ar: "أُطلق الإنذار وعُزل محبس الغاز والحريق ما زال داخل المقلاة فقط. الطفاية الكيميائية الرطبة معلقة قرب المخرج. ما الصحيح؟",
         correct: [
-          "If trained, the fire is still small and the exit is clear, use the Class K extinguisher as labelled after the fixed system has activated; otherwise withdraw and call the fire service.",
-          "إذا كنت مدرباً والحريق ما زال صغيراً والمخرج واضحاً، فاستخدم طفاية K حسب ملصقها بعد عمل النظام الثابت؛ وإلا فانسحب واتصل بالإطفاء.",
+          "Lift the wet-chemical extinguisher off its bracket and use PASS on the pan with the exit behind you; if it empties and the fire still burns, withdraw, close the door if safe and evacuate.",
+          "ارفع الطفاية الكيميائية الرطبة عن حاملها واستخدم PASS على المقلاة والمخرج خلفك؛ إن فرغت وبقي الحريق فانسحب وأغلق الباب إن كان آمنًا وأخلِ المكان.",
         ],
         acceptable: [
           "Leave the kitchen, close the door and wait for the fire service.",
           "اخرج من المطبخ، أغلق الباب وانتظر فرقة الإطفاء.",
         ],
         critical: [
-          "Carry the burning pan outside through the busy canteen.",
-          "احمل المقلاة المشتعلة إلى الخارج عبر الكافتيريا المزدحمة.",
+          "Carry the burning pan to the sink or outside.",
+          "احمل المقلاة المشتعلة إلى المغسلة أو إلى الخارج.",
         ],
         safeEnd: [
-          "The hood system has contained the fire, the appliance is isolated and the fire service checks the kitchen before the fryer is tagged out for service.",
-          "احتوى نظام الشفاط الحريق، وعُزل الجهاز، وتفحص فرقة الإطفاء المطبخ قبل وضع بطاقة على القلاية وإخراجها من الخدمة للصيانة.",
+          "The wet chemical blankets the pan, the gas stays isolated and the fire service checks the kitchen before anything is used again.",
+          "غطّت الكيميائية الرطبة المقلاة، وبقي الغاز معزولًا، وتفحص فرقة الإطفاء المطبخ قبل استخدام أي شيء مجددًا.",
         ],
         riskEnd: [
           "The pan is unstable, oil spills over the rim and the fire spreads across the floor. Moving burning oil is one of the most common causes of serious kitchen burns.",
@@ -743,17 +743,17 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "Correct order for a cooking-oil fire?",
         ar: "الترتيب الصحيح لحريق زيت الطهي؟",
         correct: [
-          "Stop water → raise the alarm and clear the kitchen → activate fixed hood suppression if safe → isolate heat → use Class K only after fixed suppression and only if trained.",
-          "أوقف الماء ← أطلق الإنذار وأخلِ المطبخ ← فعّل نظام الشفاط الثابت إن كان آمناً ← افصل الحرارة ← استخدم طفاية K بعد النظام الثابت وبواسطة مدرّب فقط.",
+          "Raise the alarm and clear the kitchen → isolate the gas valve from the side if safe → wet chemical (PASS) on the pan, exit behind you → withdraw and close the door if it does not go out.",
+          "أطلق الإنذار وأخلِ المطبخ ← اعزل محبس الغاز من الجانب إن كان آمنًا ← كيميائية رطبة (PASS) على المقلاة والمخرج خلفك ← انسحب وأغلق الباب إن لم ينطفئ.",
         ],
         wrong: [
-          ["Throw water → then cover the pan → then call the fire service.", "ألقِ الماء ← ثم غطِّ المقلاة ← ثم اتصل بالإطفاء."],
+          ["Throw water on the oil → then raise the alarm.", "ألقِ الماء على الزيت ← ثم أطلق الإنذار."],
           ["Carry the pan outside → then raise the alarm → then return to the kitchen.", "احمل المقلاة للخارج ← ثم أطلق الإنذار ← ثم عد إلى المطبخ."],
         ],
       },
       debrief: [
-        "Cooking-oil fires are Class K. Stop water, raise the alarm, clear the kitchen, activate the fixed hood system and isolate heat if safe. Use the Class K wet-chemical extinguisher only after fixed suppression has activated, only if trained, and according to its label. Otherwise withdraw and call the fire service.",
-        "حرائق زيت الطهي من الفئة K. أوقف الماء وأطلق الإنذار وأخلِ المطبخ وفعّل نظام الشفاط الثابت وافصل الحرارة إن كان ذلك آمناً. لا تستخدم طفاية K الكيميائية الرطبة إلا بعد عمل النظام الثابت، وبواسطة مدرّب ووفق ملصق الطفاية. وإلا فانسحب واتصل بالإطفاء.",
+        "Cooking-oil fires are Class F/K and water on them is critical. Alarm and clear the kitchen, isolate the gas valve from the side if safe, then wet chemical by PASS on the pan with the exit behind you — never move the pan. If the extinguisher empties and the fire still burns, withdraw, close the door if safe and evacuate.",
+        "حرائق زيت الطهي فئة F/K والماء عليها خطأ حرج. الإنذار وإخلاء المطبخ، وعزل محبس الغاز من الجانب إن كان آمنًا، ثم الكيميائية الرطبة بـPASS على المقلاة والمخرج خلفك — ولا تحرّك المقلاة أبدًا. إن فرغت الطفاية وبقي الحريق فانسحب وأغلق الباب إن كان آمنًا وأخلِ المكان.",
       ],
     },
   },
@@ -761,8 +761,8 @@ const SCENARIOS: ScenarioSpec[] = [
     code: "WAREHOUSE_FIRE",
     title: ["Cardboard fire in a storage warehouse", "حريق كرتون في مستودع تخزين"],
     description: [
-      "A stack of cardboard pallets is burning beside racking loaded with packaging. A forklift is parked nearby.",
-      "كومة من منصات الكرتون تحترق بجانب أرفف محملة بمواد التغليف. رافعة شوكية متوقفة قربها.",
+      "A stack of cardboard is burning beside racking loaded with packaging, with labeled flammable paint/solvent cans and drums in the adjacent bay. Alarm, confirm the exit, water/ABC only on a small fire — if flames reach the flammables, withdraw and close the fire door.",
+      "كومة كرتون تحترق بجانب أرفف محملة بمواد التغليف، وعبوات وبراميل دهانات ومذيبات قابلة للاشتعال موسومة في الخليج المجاور. الإنذار وتأكيد المخرج، والماء/ABC لحريق صغير فقط — إن وصل اللهب للمواد القابلة للاشتعال فانسحب وأغلق باب الحريق.",
     ],
     category: "WAREHOUSE_FIRE",
     fireClass: "A",
@@ -772,15 +772,15 @@ const SCENARIOS: ScenarioSpec[] = [
     published: true,
     flow: {
       intro: [
-        "The warehouse is 40 metres wide and the racking runs the full length. A stack of flattened cardboard has caught fire beside an aisle, and flames are reaching the lower shelf of packaging. The smoke is banking across the roof. Your forklift is parked with the keys in it, and the main exit is 30 metres behind you.",
-        "المستودع بعرض 40 متراً والأرفف تمتد بطوله. كومة من الكرتون المسطح اشتعلت بجانب ممر، واللهب يلامس الرف السفلي لمواد التغليف. الدخان يتجمع تحت السقف. رافعتك الشوكية متوقفة والمفتاح فيها، والمخرج الرئيسي على بعد 30 متراً خلفك.",
+        "The warehouse is 40 metres wide and the racking runs the full length. A stack of flattened cardboard has caught fire beside an aisle, and flames are reaching the lower shelf of packaging. The smoke is banking across the roof. In the adjacent bay are labeled flammable paint/solvent cans and drums. Your forklift is parked with the keys in it, and the main exit is 30 metres behind you.",
+        "المستودع بعرض 40 متراً والأرفف تمتد بطوله. كومة من الكرتون المسطح اشتعلت بجانب ممر، واللهب يلامس الرف السفلي لمواد التغليف. الدخان يتجمع تحت السقف. وفي الخليج المجاور عبوات وبراميل دهانات ومذيبات قابلة للاشتعال موسومة. رافعتك الشوكية متوقفة والمفتاح فيها، والمخرج الرئيسي على بعد 30 متراً خلفك.",
       ],
       hazard: {
         en: "What makes this fire escalate quickly?",
         ar: "ما الذي يجعل هذا الحريق يتزايد بسرعة؟",
         correct: [
-          "The fuel load is continuous along the racking, and the smoke will obscure the 30-metre exit.",
-          "الحمل الوقودي متصل على طول الأرفف، والدخان سيحجب المخرج على بعد 30 متراً.",
+          "The fuel load is continuous along the racking, smoke will obscure the exit, and flames growing toward the labeled flammable paint/solvents next door can turn this into a liquid fire.",
+          "الحمل الوقودي متصل على طول الأرفف، والدخان سيحجب المخرج، واللهب المتجه نحو الدهانات والمذيبات القابلة للاشتعال المجاورة قد يحوّل الحريق لحريق سوائل.",
         ],
         wrong: [
           ["The forklift may block the aisle.", "قد تعيق الرافعة الشوكية الممر."],
@@ -824,28 +824,28 @@ const SCENARIOS: ScenarioSpec[] = [
           ["Any extinguisher is fine; type does not matter.", "أي طفاية مناسبة؛ النوع لا يهم."],
         ],
         note: [
-          "Class A (paper/wood) is controlled with water cooling or approved ABC powder when small and contained. The user must be trained and keep an exit behind them.",
-          "حرائق الفئة A (ورق/خشب) تُكافح بالماء للتبريد أو مسحوق ABC المعتمد عندما تكون صغيرة ومحصورة. يجب أن يكون المستخدم مدرباً ويحافظ على مخرج خلفه.",
+          "Class A (paper/wood): water or ABC is correct. CO2 and wet chemical are wrong here (-10 each) — CO2 does not cool deep embers and wet chemical is for cooking oils. Trained staff only, exit behind you.",
+          "الفئة A (ورق/خشب): الماء أو ABC صحيح. CO2 والكيميائية الرطبة خاطئتان هنا (-10 لكل) — CO2 لا يبرد الجمر العميق والكيميائية الرطبة لزيوت الطهي. مدربون فقط والمخرج خلفك.",
         ],
       },
       action2: {
-        en: "The fire is confined to one pallet stack. A water extinguisher is 5 metres away. What is correct?",
-        ar: "الحريق محصور في كومة منصات واحدة. طفاية ماء على بعد 5 أمتار. ما الصحيح؟",
+        en: "Flames are now reaching the labeled flammable paint/solvent cans and drums in the adjacent bay. What is correct?",
+        ar: "اللهب يصل الآن لعبوات وبراميل الدهانات والمذيبات القابلة للاشتعال الموسومة في الخليج المجاور. ما الصحيح؟",
         correct: [
-          "Only trained staff may attack a small fire with the water extinguisher while keeping the aisle and exit clear; otherwise evacuate.",
-          "الموظفون المدربون فقط قد يهاجمون حريقاً صغيراً بطفاية الماء مع إبقاء الممر والمخرج خاليين؛ وإلا فأخلِ.",
+          "Withdraw at once and close the fire door behind you, leaving it to the fire team — once flames reach flammable liquids, do not fight it and never move the containers.",
+          "انسحب فورًا وأغلق باب الحريق خلفك واتركها لفرقة الحريق — إذا وصل اللهب للسوائل القابلة للاشتعال لا تكافح ولا تحرّك العبوات أبدًا.",
         ],
         acceptable: [
-          "Close the nearest fire door, keep away and let the fire team take over.",
-          "أغلق أقرب باب حريق، ابقَ بعيداً واترك فرقة الحريق تتولى المهمة.",
+          "Before flames reach them, a small cardboard fire may be tackled with water/ABC by trained staff with the exit clear — handling the flammable containers themselves still deducts -15.",
+          "قبل وصول اللهب إليها، يمكن للمدربين مكافحة حريق كرتون صغير بالماء/ABC والمخرج واضح — ولمس عبوات المواد القابلة للاشتعال نفسه خصم -15.",
         ],
         critical: [
           "Raise the roller shutter door to let the smoke out.",
           "ارفع باب المستودع لتصريف الدخان.",
         ],
         safeEnd: [
-          "The fire is knocked down or kept in check until the fire team arrives. The evacuation route stayed open and the racking was protected.",
-          "تم إخماد الحريق أو احتواؤه حتى وصول فرقة الحريق. بقي طريق الإخلاء مفتوحاً وحُمت الأرفف.",
+          "You withdrew through the fire door and closed it, containing the fire for the fire team. That justified withdrawal passes even with the warehouse still burning.",
+          "انسحبت من باب الحريق وأغلقته، فاحتوى الحريق لفرقة الحريق. هذا الانسحاب المبرر نجاح حتى لو المستودع ما زال مشتعلًا.",
         ],
         riskEnd: [
           "The shutter rises and air rushes in. The fire crosses the aisle in seconds and the smoke layer descends. Venting a warehouse fire without control is never safe.",
@@ -856,8 +856,8 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "Correct warehouse-fire sequence?",
         ar: "التسلسل الصحيح لحريق المستودع؟",
         correct: [
-          "Raise the alarm → evacuate along the wall → confirm exits → call the fire team → only trained staff tackle a small fire.",
-          "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج ← اتصل بفرقة الحريق ← الموظفون المدربون فقط يتعاملون مع حريق صغير.",
+          "Raise the alarm → evacuate along the wall → confirm exits → call the fire team → water/ABC only on a small fire → if flames reach the flammables, withdraw and close the fire door.",
+          "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج ← اتصل بفرقة الحريق ← ماء/ABC لحريق صغير فقط ← إن وصل اللهب للمواد القابلة للاشتعال فانسحب وأغلق باب الحريق.",
         ],
         wrong: [
           ["Open the shutter → move pallets with the forklift → then call the fire team.", "افتح الباب ← حرّك المنصات بالرافعة ← ثم اتصل بفرقة الحريق."],
@@ -865,8 +865,8 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       debrief: [
-        "Warehouse fires spread through continuous fuel loads and produce smoke that hides exits within seconds. People first, alarm second, fire team third. Vehicles and shutters are never part of the first response, and only trained staff attempt a small fire with a clear escape route.",
-        "حرائق المستودعات تنتشر عبر أحمال وقودية متصلة وتنتج دخاناً يخفي المخارج في ثوانٍ. الأشخاص أولاً، الإنذار ثانياً، فرقة الحريق ثالثاً. المركبات والأبواب ليست جزءاً من الاستجابة الأولى، والموظفون المدربون فقط يحاولون إخماد حريق صغير مع طريق هروب واضح.",
+        "People first, alarm second, fire team third. Water/ABC only on a small cardboard fire (CO2/wet chemical -10). Driving the forklift into smoke, raising the roller shutter, moving burning cardboard and staying in dense smoke are critical. The labeled flammables next door are an exposure, not the source: moving them before flames reach deducts -15; moving them or staying after flames reach is critical, and spraying then deducts -15 before withdrawal. Withdraw and close the fire door.",
+        "الأشخاص أولًا، الإنذار ثانيًا، فرقة الحريق ثالثًا. الماء/ABC لحريق كرتون صغير فقط (CO2/الكيميائية الرطبة -10). قيادة الرافعة داخل الدخان ورفع باب الرولر وتحريك الكرتون المشتعل والبقاء في الدخان الكثيف أخطاء حرجة. المواد القابلة للاشتعال الموسومة المجاورة تعرّض لا مصدر: تحريكها قبل وصول اللهب -15؛ وتحريكها أو البقاء بعد وصوله خطأ حرج، والرش عندها -15 ثم الانسحاب. انسحب وأغلق باب الحريق.",
       ],
     },
   },
@@ -874,8 +874,8 @@ const SCENARIOS: ScenarioSpec[] = [
     code: "ELECTRICAL_PANEL_FIRE",
     title: ["Distribution board fire in the workshop", "حريق لوحة توزيع في الورشة"],
     description: [
-      "A workshop distribution board starts sparking and smoking while technicians are working nearby.",
-      "لوحة توزيع في الورشة تبدأ بإصدار شرارات ودخان بينما يعمل الفنيون بالقرب منها.",
+      "A distribution panel is arcing and smoking in the electrical panel room. Raise the alarm, isolate at the main breaker if safe, then CO2 (preferred) or ABC on a small fire — never water on a live panel, never open it.",
+      "لوحة توزيع تُحدث قوسًا ودخانًا في غرفة لوحات الكهرباء. أطلق الإنذار، واعزل من القاطع الرئيسي إن كان آمنًا، ثم CO2 (المفضلة) أو ABC لحريق صغير — لا ماء على لوحة حية أبدًا ولا فتح لها.",
     ],
     category: "ELECTRICAL_PANEL_FIRE",
     fireClass: "ELECTRICAL",
@@ -885,8 +885,8 @@ const SCENARIOS: ScenarioSpec[] = [
     published: true,
     flow: {
       intro: [
-        "Sparks and white smoke come from a distribution board on the workshop wall. The panel is still live, a stanley knife and metal conduit are on the bench below it, and two technicians are working within arm's reach.",
-        "شرارات ودخان أبيض يخرجان من لوحة توزيع على جدار الورشة. اللوحة ما زالت مكهربة، وسكين وماسورة معدنية على الطاولة تحتها، وفنيان يعملان على مرمى ذراع منها.",
+        "Sparks, arcing and white smoke come from a distribution panel in the electrical panel room. The panel is still live. The alarm point and main breaker are by the exit door, with CO2, ABC and water extinguishers at the choice point — only one choice is safe.",
+        "شرارات وقوس كهربائي ودخان أبيض من لوحة توزيع في غرفة لوحات الكهرباء. اللوحة ما زالت حية. نقطة الإنذار والقاطع الرئيسي قرب باب المخرج، وطفايات CO2 وABC وماء عند نقطة الاختيار — خيار واحد فقط آمن.",
       ],
       hazard: {
         en: "Why is this more than a small electrical fault?",
@@ -904,61 +904,61 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "What is your first action?",
         ar: "ما إجراؤك الأول؟",
         correct: [
-          "Move the technicians back, raise the alarm and have an authorised person isolate the board.",
-          "أبعد الفنيين، أطلق الإنذار، واطلب من شخص معتمد فصل اللوحة.",
+          "Keep out of the arc-flash zone, raise the alarm and isolate power at the main breaker if safely reachable.",
+          "ابقَ خارج منطقة القوس الكهربائي، أطلق الإنذار واعزل التيار من القاطع الرئيسي إن كان الوصول آمنًا.",
         ],
         acceptable: [
-          "Clear the area and call the site electrician before doing anything else.",
-          "أخلِ المنطقة واتصل بكهربائي الموقع قبل أي إجراء آخر.",
+          "Evacuate the room, raise the alarm and call the site electrician/fire service if the breaker cannot be reached safely.",
+          "أخلِ الغرفة وأطلق الإنذار واتصل بكهربائي الموقع/الإطفاء إن تعذر الوصول الآمن للقاطع.",
         ],
         unsafe: [
           "Spray the panel with the nearest water extinguisher.",
           "رشّ اللوحة بأقرب طفاية ماء.",
         ],
         safeNote: [
-          "The technicians step back, the alarm is raised and the board is isolated by an authorised electrician. The area is clear before any extinguisher is considered.",
-          "تراجع الفنيون، وأُطلق الإنذار، وفصل الكهربائي المعتمد اللوحة. المنطقة خالية قبل التفكير في أي طفاية.",
+          "The alarm is raised and power is isolated at the main breaker from beside the exit. Only then is a small fire tackled, from the side at a safe distance.",
+          "أُطلق الإنذار وعُزل التيار من القاطع الرئيسي بجانب المخرج. بعدها فقط يُكافح حريق صغير، من الجانب ومسافة آمنة.",
         ],
         riskNote: [
-          "Water hits the live panel. Current travels through the jet, the panel arcs and the technician holding the extinguisher receives a shock.",
-          "يصل الماء إلى اللوحة المكهربة. ينتقل التيار عبر النفاثة، وتقوس اللوحة، ويتعرض الفني الحامل للطفاية لصعقة كهربائية.",
+          "Water hits the live panel. Current travels through the jet, the panel arcs and whoever holds the extinguisher receives a shock — a critical error.",
+          "يصل الماء إلى اللوحة الحية. ينتقل التيار عبر النفاثة، وتقوس اللوحة، ويتعرض حامل الطفاية لصعقة — خطأ حرج.",
         ],
       },
       extinguisher: {
-        en: "The panel is still energized. Which extinguisher/response is correct for the trainee?",
-        ar: "اللوحة ما زالت مكهربة. ما الطفاية/الاستجابة الصحيحة للمتدرب؟",
+        en: "Which extinguisher is preferred for this electrical panel fire?",
+        ar: "ما الطفاية المفضلة لحريق لوحة الكهرباء هذا؟",
         correct: [
-          "Do not use water. Keep clear and let authorized personnel isolate power; only a suitable non-conductive extinguisher (e.g. CO2/clean agent) is used after isolation by trained responders.",
-          "لا تستخدم الماء. ابتعد ودع المختص المخول يعزل التيار؛ ولا تُستخدم إلا طفاية غير موصلة مناسبة (مثل CO2/عامل نظيف) بعد العزل وبواسطة مستجيبين مدربين.",
+          "CO2 — non-conductive and leaves no residue. ABC powder also works but damages electronics. Water is critical on a live panel and wrong even after isolation.",
+          "CO2 — غير موصلة ولا تترك رواسب. بودرة ABC تعمل أيضًا لكنها تتلف الإلكترونيات. الماء خطأ حرج على لوحة حية وخاطئ حتى بعد العزل.",
         ],
         wrong: [
           ["Water extinguisher on the energized panel.", "طفاية ماء على اللوحة المكهربة."],
-          ["Foam extinguisher directly into the live panel.", "طفاية رغوة مباشرة داخل اللوحة الحية."],
+          ["Wet chemical extinguisher into the panel.", "طفاية كيميائية رطبة داخل اللوحة."],
           ["Any extinguisher is fine as long as you stand close.", "أي طفاية مناسبة ما دمت قريباً."],
         ],
         note: [
-          "Energized electrical fires require isolation first. Water/foam conduct electricity; non-conductive agents (CO2/clean agent) are for trained responders after isolation.",
-          "حرائق الكهرباء المكهربة تتطلب العزل أولاً. الماء/الرغوة موصلان للكهرباء؛ والعوامل غير الموصلة (CO2/عامل نظيف) للمستجيبين المدربين بعد العزل.",
+          "Alarm and breaker isolation first if safe; CO2 preferred, ABC acceptable. Never water, never open the panel, never stand in the arc-flash zone in front of it.",
+          "الإنذار وعزل القاطع أولًا إن كان آمنًا؛ CO2 مفضلة وABC مقبولة. لا ماء أبدًا، ولا فتح للوحة، ولا وقوف في منطقة القوس أمامها.",
         ],
       },
       action2: {
-        en: "The board is isolated and the fire is small. A CO2 extinguisher is nearby. What is correct?",
-        ar: "اللوحة مفصولة والحريق صغير. طفاية CO2 قريبة. ما الصحيح؟",
+        en: "Arcing continues, you cannot isolate safely and your extinguisher is empty. What is correct?",
+        ar: "القوس مستمر، ولا تستطيع العزل بأمان وطفايتك فرغت. ما الصحيح؟",
         correct: [
-          "If trained, use CO2 on the small fire, keep clear of the panel and watch for re-ignition until the fire service arrives.",
-          "إذا كنت مدرباً، استخدم CO2 على الحريق الصغير، وابقَ بعيداً عن اللوحة وراقب عودة الاشتعال حتى وصول الإطفاء.",
+          "Withdraw via the exit door, close it if safe, ensure the alarm is raised and evacuate — a correct withdrawal passes; do not try water.",
+          "انسحب من باب المخرج وأغلقه إن كان آمنًا، وتأكد من إطلاق الإنذار وأخلِ المكان — الانسحاب الصحيح نجاح؛ ولا تجرب الماء.",
         ],
         acceptable: [
-          "Leave the area closed and let the fire service inspect the panel.",
-          "اترك المنطقة مغلقة ودع فرقة الإطفاء تفحص اللوحة.",
+          "If isolation succeeds and the fire is small, CO2 from the side at a safe distance, watching for re-ignition.",
+          "إن نجح العزل وبقي الحريق صغيرًا، فـCO2 من الجانب ومسافة آمنة مع مراقبة عودة الاشتعال.",
         ],
         critical: [
           "Open the panel cover to spray directly onto the busbars.",
           "افتح غطاء اللوحة لرشّ القضبان مباشرة.",
         ],
         safeEnd: [
-          "The fire is out, the panel is locked out and tagged, and an electrician finds the cause before the board is re-energised.",
-          "أُخمد الحريق، وعُزلت اللوحة ووُضعت عليها بطاقة، ووجد الكهربائي السبب قبل إعادة التكهرب.",
+          "You are out safely, the alarm is raised and the fire service/electrician take over the live panel. Nobody was shocked and nobody opened it.",
+          "خرجت بأمان، والإنذار مُطلق، وتسلمت فرقة الإطفاء/الكهربائي اللوحة الحية. لم يُصعق أحد ولم يفتحها أحد.",
         ],
         riskEnd: [
           "The cover opens onto live busbars and the arc flashes in your face. Even isolated, a panel can hold stored energy.",
@@ -969,26 +969,26 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "Correct sequence for a live panel fire?",
         ar: "التسلسل الصحيح لحريق لوحة مكهربة؟",
         correct: [
-          "Move people back → raise the alarm → isolate by an authorised person → call the fire service → use CO2 only on a small fire if trained.",
-          "أبعد الأشخاص ← أطلق الإنذار ← افصل بواسطة شخص معتمد ← اتصل بالإطفاء ← استخدم CO2 فقط على حريق صغير إذا كنت مدرباً.",
+          "Raise the alarm → isolate at the main breaker if safe → CO2 (preferred) / ABC on a small fire from the side → withdraw via the exit if arcing continues or you cannot isolate.",
+          "أطلق الإنذار ← اعزل من القاطع الرئيسي إن كان آمنًا ← CO2 (المفضلة) / ABC لحريق صغير من الجانب ← انسحب من المخرج إن استمر القوس أو تعذر العزل.",
         ],
         wrong: [
           ["Open the panel → spray water → then isolate.", "افتح اللوحة ← رشّ الماء ← ثم افصل."],
-          ["Use CO2 while live → then raise the alarm → then evacuate.", "استخدم CO2 وهي مكهربة ← ثم أطلق الإنذار ← ثم أخلِ."],
+          ["Open the panel → spray CO2 inside → then raise the alarm.", "افتح اللوحة ← رش CO2 بالداخل ← ثم أطلق الإنذار."],
         ],
       },
       debrief: [
-        "Electrical panel fires stay dangerous until isolation. Water conducts, opening covers exposes live parts, and re-ignition is common. Alarm, isolation by an authorised person, then CO2 only for a small fire by trained staff.",
-        "حرائق لوحات التوزيع تبقى خطرة حتى الفصل. الماء موصل، وفتح الأغطية يكشف أجزاء مكهربة، وعودة الاشتعال شائعة. الإنذار، ثم الفصل بواسطة شخص معتمد، ثم CO2 فقط لحريق صغير على يد موظفين مدربين.",
+        "Alarm first, isolate at the main breaker if safe, stay out of the arc-flash zone. CO2 is preferred, ABC acceptable; water on a live panel is critical and wrong even after isolation. Never open the panel. If arcing continues, you cannot isolate or the extinguisher empties, withdraw via the exit — that passes.",
+        "الإنذار أولًا، والعزل من القاطع الرئيسي إن كان آمنًا، والبقاء خارج منطقة القوس. CO2 مفضلة وABC مقبولة؛ والماء على لوحة حية خطأ حرج وخاطئ حتى بعد العزل. لا تفتح اللوحة أبدًا. إن استمر القوس أو تعذر العزل أو فرغت الطفاية فانسحب من المخرج — وهذا نجاح.",
       ],
     },
   },
   {
     code: "INDUSTRIAL_EQUIPMENT_FIRE",
-    title: ["Fire in industrial processing equipment", "حريق في معدات تصنيع صناعية"],
+    title: ["Industrial area — hydraulic unit fire, workers to muster", "المنطقة الصناعية — حريق وحدة هيدروليكية وعمال إلى نقطة التجمع"],
     description: [
-      "A hydraulic unit on a production line overheats and ignites, with the line still running.",
-      "وحدة هيدروليكية على خط إنتاج ترتفع حرارتها وتشتعل، والخط ما زال يعمل.",
+      "The hydraulic unit on line 3 sprays burning oil mist with workers in the area. Direct everyone to the muster point, e-stop, alarm, isolate, call the fire service, headcount 5 of 6 and report the missing worker — extinguishing is secondary.",
+      "الوحدة الهيدروليكية على الخط 3 ترش رذاذ زيت مشتعل وعمال في المنطقة. وجّه الجميع لنقطة التجمع، الإيقاف الطارئ، الإنذار، العزل، الاتصال بالإطفاء، عدّ الحضور 5 من 6 والإبلاغ عن العامل المفقود — والإطفاء ثانوي.",
     ],
     category: "INDUSTRIAL_EQUIPMENT_FIRE",
     fireClass: "B",
@@ -998,8 +998,8 @@ const SCENARIOS: ScenarioSpec[] = [
     published: true,
     flow: {
       intro: [
-        "The hydraulic power unit at the end of line 3 is spraying a fine oil mist and flames are visible around the pump housing. The line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist.",
-        "وحدة الطاقة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت ناعم واللهب مرئي حول غلاف المضخة. الخط ما زال يعمل، وزر الإيقاف الطارئ على بعد 8 أمتار، ومشغّلان يحاولان الوصول إلى لوحة التحكم عبر الرذاذ.",
+        "The hydraulic power unit at the end of line 3 is spraying a fine oil mist and flames are visible around the pump housing. The line is still running and the emergency stop is 8 metres away. Workers are moving in the area: an operator pushing through the mist toward the panel, one frozen, one turning back for belongings, others needing direction to the muster point.",
+        "وحدة الطاقة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت ناعم واللهب مرئي حول غلاف المضخة. الخط ما زال يعمل وزر الإيقاف الطارئ على بعد 8 أمتار. عمال يتحركون في المنطقة: مشغّل يتقدم عبر الرذاذ نحو اللوحة، وآخر متجمد، وآخر يعود لأغراضه، وآخرون يحتاجون توجيهًا لنقطة التجمع.",
       ],
       hazard: {
         en: "What is the priority hazard here?",
@@ -1017,20 +1017,20 @@ const SCENARIOS: ScenarioSpec[] = [
         en: "What do you do first?",
         ar: "ماذا تفعل أولاً؟",
         correct: [
-          "Stop the line using the emergency stop, move the operators back and raise the alarm.",
-          "أوقف الخط بزر الإيقاف الطارئ، أبعد المشغلين، وأطلق الإنذار.",
+          "Press the emergency stop, shout/direct every worker out to the muster point (stop the one returning for belongings, move the frozen one) and raise the alarm.",
+          "اضغط الإيقاف الطارئ، واصرخ/وجّه كل عامل للخارج لنقطة التجمع (أوقف العائد لأغراضه وحرّك المتجمد) وأطلق الإنذار.",
         ],
         acceptable: [
-          "Shout to the operators to withdraw and call the shift supervisor before approaching.",
-          "اصرخ للمشغلين بالانسحاب واتصل بمشرف الوردية قبل الاقتراب.",
+          "Shout the operators out of the mist to the muster point and raise the alarm before approaching the unit.",
+          "اصرخ بالمشغّلين خارج الرذاذ لنقطة التجمع وأطلق الإنذار قبل الاقتراب من الوحدة.",
         ],
         unsafe: [
           "Reach into the mist to close the hydraulic valve by hand.",
           "مدّ يدك داخل الرذاذ لإغلاق الصمام الهيدروليكي يدوياً.",
         ],
         safeNote: [
-          "The line stops, the operators withdraw and the alarm is raised. Energy to the fire is cut at the source.",
-          "يتوقف الخط، ينسحب المشغلون، ويُطلق الإنذار. تُقطع الطاقة عن الحريق من المصدر.",
+          "The line stops, the workers move to the muster point under direction and the alarm is raised. Then isolate energy, call the fire service and count heads.",
+          "يتوقف الخط، ويتحرك العمال لنقطة التجمع بالتوجيه، ويُطلق الإنذار. ثم اعزل الطاقة واتصل بالإطفاء وعدّ الحضور.",
         ],
         riskNote: [
           "The valve is hot and under pressure. Oil sprays onto your arm and ignites, and the fire follows the mist towards the operators.",
@@ -1055,35 +1055,35 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       action2: {
-        en: "The line is stopped but the hydraulic unit is still hot. A dry-powder extinguisher is available. What is correct?",
-        ar: "الخط متوقف لكن الوحدة الهيدروليكية ما زالت ساخنة. طفاية بودرة جافة متوفرة. ما الصحيح؟",
+        en: "At the muster point the headcount is 5 of 6 — one worker is missing, last seen near the hydraulic unit. What is correct?",
+        ar: "في نقطة التجمع العدّ 5 من 6 — عامل واحد مفقود، آخر مرة شوهد قرب الوحدة الهيدروليكية. ما الصحيح؟",
         correct: [
-          "Call the fire service, keep the area clear and let trained responders tackle the unit with dry powder or foam; watch for re-ignition.",
-          "اتصل بالإطفاء، أبقِ المنطقة خالية، واترك المستجيبين المدربين يتعاملون مع الوحدة بالبودرة أو الرغوة؛ وراقب عودة الاشتعال.",
+          "Report the missing worker and last known location by radio to the fire service; nobody re-enters or is sent back to search. ABC/foam is secondary, only if trained with a clear exit.",
+          "أبلغ بالإطفاء عبر اللاسلكي عن العامل المفقود وآخر موقع معروف؛ ولا يعود أحد ولا يُرسل أحد للبحث. ABC/الرغوة ثانوية، للمدرب فقط والمخرج واضح.",
         ],
         acceptable: [
-          "Isolate the hydraulic pump and cool the surrounding equipment from a protected position if trained.",
-          "اعزل المضخة الهيدروليكية وبرّد المعدات المحيطة من موقع محمي إذا كنت مدرباً.",
+          "Withdraw to the muster point for the fire crews even if the unit still burns — with everyone accounted for and the missing reported, that passes.",
+          "انسحب لنقطة التجمع لفرق الإطفاء حتى لو الوحدة ما زالت مشتعلة — مع حصر الجميع والإبلاغ عن المفقود، هذا نجاح.",
         ],
         critical: [
-          "Use a water jet on the burning hydraulic oil to cool it quickly.",
-          "استخدم نفاثة ماء على الزيت الهيدروليكي المشتعل لتبريده بسرعة.",
+          "Go back in yourself, or send the fittest worker back, to search the smoke for the missing worker.",
+          "عد للداخل بنفسك، أو أرسل أقدر عامل للعودة، للبحث في الدخان عن العامل المفقود.",
         ],
         safeEnd: [
-          "The fire is extinguished, the unit is locked out and the cause is found before the line restarts. No one is injured.",
-          "أُخمد الحريق، وعُزلت الوحدة، ووُجد السبب قبل إعادة تشغيل الخط. لم يُصب أحد.",
+          "Workers are accounted for at muster, the missing worker and last location are reported, the line is stopped and isolated, and fire crews take over — a pass even if the unit still burns.",
+          "حُصر العمال في نقطة التجمع، وأُبلغ عن المفقود وآخر موقع، والخط متوقف ومعزول، وتسلمت فرق الإطفاء — نجاح حتى لو الوحدة ما زالت مشتعلة.",
         ],
         riskEnd: [
-          "The water jet scatters burning oil across the floor and the fire spreads under the line. You have turned a unit fire into a line fire.",
-          "نفاثة الماء تنشر الزيت المشتعل على الأرض ويمتد الحريق تحت الخط. لقد حولت حريق وحدة إلى حريق خط كامل.",
+          "Re-entry into oil mist and smoke turns one missing worker into two casualties. Search is for fire crews with breathing apparatus, guided by your report.",
+          "العودة داخل رذاذ الزيت والدخان تحوّل مفقودًا واحدًا إلى مصابين. البحث لفرق الإطفاء بأجهزة التنفس، بدلالة بلاغك.",
         ],
       },
       finalCheck: {
         en: "Correct sequence for industrial equipment fire?",
         ar: "التسلسل الصحيح لحريق معدات صناعية؟",
         correct: [
-          "Emergency stop → withdraw operators → raise the alarm → isolate energy → call the fire service → dry powder or foam only if trained.",
-          "الإيقاف الطارئ ← انسحاب المشغلين ← إطلاق الإنذار ← عزل الطاقة ← الاتصال بالإطفاء ← بودرة أو رغوة فقط إذا كنت مدرباً.",
+          "Emergency stop → direct workers to muster → raise the alarm → isolate energy → call the fire service → headcount and report the missing worker → ABC/foam secondary, only if trained; correct withdrawal passes.",
+          "الإيقاف الطارئ ← توجيه العمال للتجمع ← إطلاق الإنذار ← عزل الطاقة ← الاتصال بالإطفاء ← عدّ الحضور والإبلاغ عن المفقود ← ABC/رغوة ثانوية للمدرب فقط؛ والانسحاب الصحيح نجاح.",
         ],
         wrong: [
           ["Close the valve by hand → then stop the line → then call for help.", "أغلق الصمام يدوياً ← ثم أوقف الخط ← ثم اطلب المساعدة."],
@@ -1091,8 +1091,8 @@ const SCENARIOS: ScenarioSpec[] = [
         ],
       },
       debrief: [
-        "Industrial equipment fires are fed by energy and fuel: stop the machine, isolate the energy, then decide. Hydraulic oil behaves like a flammable liquid and water spreads it. Only trained responders use dry powder or foam, and re-ignition must be expected.",
-        "حرائق المعدات الصناعية يغذيها الطاقة والوقود: أوقف الآلة، اعزل الطاقة، ثم قرر. الزيت الهيدروليكي يتصرف كسائل قابل للاشتعال والماء ينشره. المستجيبون المدربون فقط يستخدمون البودرة أو الرغوة، ويجب توقع عودة الاشتعال.",
+        "People and movement first: e-stop, direct every worker to muster (frozen, returning-for-belongings and mist-crossing included), alarm, isolate, call the fire service, headcount 5 of 6 and report the missing worker by radio — re-entry or sending anyone back is critical. Water jet on hydraulic oil and reaching into the mist are critical. ABC/foam is secondary; correct withdrawal to muster passes even if the fire still burns.",
+        "الأشخاص والحركة أولًا: الإيقاف الطارئ، توجيه كل عامل للتجمع (المتجمد والعائد لأغراضه وعابر الرذاذ)، الإنذار، العزل، الاتصال بالإطفاء، عدّ الحضور 5 من 6 والإبلاغ عن المفقود باللاسلكي — العودة أو إرسال أحد خطأ حرج. نفاثة الماء على الزيت الهيدروليكي ومدّ اليد داخل الرذاذ خطآن حرجان. ABC/الرغوة ثانوية؛ والانسحاب الصحيح لنقطة التجمع نجاح حتى لو الحريق ما زال مشتعلًا.",
       ],
     },
   },
@@ -1103,58 +1103,58 @@ const SCENARIOS: ScenarioSpec[] = [
 const ROOMS: Array<{ code: string; name: string; nameAr: string; description: string; descriptionAr: string; scenario: string }> = [
   {
     code: "TRANSFORMER_YARD",
-    name: "Electrical Transformer Yard",
+    name: "Electrical transformer yard",
     nameAr: "ساحة المحولات الكهربائية",
-    description: "Oil-filled transformer, live compound and cable trench.",
-    descriptionAr: "محول زيتي ومنطقة مكهربة وخندق كابلات.",
+    description: "Live oil-filled transformer: stay behind the barrier, notify control (mandatory), isolate via control or technician, then CO2/ABC on a small fire.",
+    descriptionAr: "محول زيتي حي: ابقَ خلف الحاجز، أبلغ التحكم (إلزامي)، اعزل من التحكم أو الفني، ثم CO2/ABC لحريق صغير.",
     scenario: "ELECTRICAL_TRANSFORMER_FIRE",
   },
   {
     code: "KITCHEN",
-    name: "Kitchen Fire Room",
-    nameAr: "غرفة المطبخ",
-    description: "Cooking oil, gas and appliance fire risks.",
-    descriptionAr: "مخاطر زيت الطهي والغاز وأجهزة المطبخ.",
+    name: "Kitchen — cooking-oil fire",
+    nameAr: "غرفة المطبخ — حريق زيت الطهي",
+    description: "Oil pan burning above the burner: alarm, gas valve from the side, wall-mounted wet chemical (PASS) — never water.",
+    descriptionAr: "مقلاة زيت مشتعلة فوق الموقد: الإنذار، محبس الغاز من الجانب، كيميائية رطبة جدارية (PASS) — لا ماء أبدًا.",
     scenario: "KITCHEN_OIL_FIRE",
   },
   {
     code: "WAREHOUSE",
-    name: "Warehouse Fire Room",
-    nameAr: "غرفة المستودع",
-    description: "Stored combustibles, smoke spread and evacuation routes.",
-    descriptionAr: "المواد القابلة للاشتعال وانتشار الدخان ومخارج الإخلاء.",
+    name: "Cardboard fire in a storage warehouse",
+    nameAr: "حريق كرتون في مستودع تخزين",
+    description: "Cardboard fire beside racking with labeled flammable paint/solvents next door: alarm, confirm exit, water/ABC small only, withdraw and close the fire door if flames reach the flammables.",
+    descriptionAr: "حريق كرتون بجانب أرفف ودهانات ومذيبات قابلة للاشتعال موسومة مجاورة: الإنذار وتأكيد المخرج، ماء/ABC لحريق صغير فقط، والانسحاب وإغلاق باب الحريق إن وصل اللهب للمواد القابلة للاشتعال.",
     scenario: "WAREHOUSE_FIRE",
   },
   {
     code: "GAS_STATION",
-    name: "Gas Station Fire Room",
-    nameAr: "محطة البنزين",
-    description: "Fuel dispenser, leaking hose, vapour ignition and remote emergency isolation.",
-    descriptionAr: "مضخات الوقود وتسرب الخرطوم واشتغال الأبخرة والعزل الطارئ عن بُعد.",
+    name: "Gas station — petrol pump fire",
+    nameAr: "محطة البنزين — حريق عند مضخة وقود",
+    description: "Leaking hose at pump 3, two customers at the next pump: evacuate upwind, alarm, remote fuel stop, foam/ABC small only; two-metre pool to the brigade.",
+    descriptionAr: "خرطوم متسرب عند المضخة 3 وعميلان عند المضخة المجاورة: إخلاء عكس الريح، الإنذار، إيقاف الوقود عن بُعد، رغوة/ABC لحريق صغير فقط؛ وبركة مترين للإطفاء.",
     scenario: "GASOLINE_FIRE",
   },
   {
     code: "BUILDING",
-    name: "Wooden Archive Room",
-    nameAr: "غرفة الأرشيف الخشبية",
-    description: "Paper and wood fire, smoke movement, and clear exit routes.",
-    descriptionAr: "حريق الورق والخشب وحركة الدخان ومسارات الخروج الآمنة.",
+    name: "Public archive hall evacuation — the corridor fills with smoke",
+    nameAr: "إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا",
+    description: "Public evacuation from an archive hall: wheelchair visitor, hidden child, clerk and documents, smoke-cut main exit, door containment.",
+    descriptionAr: "إخلاء جمهور من قاعة أرشيف: زائرة على كرسي متحرك، طفل مختبئ، موظف ووثائق، مخرج رئيسي يقطعه الدخان، وحصر الباب.",
     scenario: "WOODEN_ROOM_FIRE",
   },
   {
     code: "ELECTRICAL_PANEL",
-    name: "Electrical Panel Room",
+    name: "Electrical panel room",
     nameAr: "غرفة لوحات الكهرباء",
-    description: "Distribution panel, arc flash and isolation hazards.",
-    descriptionAr: "لوحة التوزيع ومخاطر القوس الكهربائي والعزل.",
+    description: "Arcing distribution panel: alarm, main-breaker isolation, CO2 preferred/ABC acceptable — never water, never open the panel.",
+    descriptionAr: "لوحة توزيع تُحدث قوسًا: الإنذار، عزل القاطع الرئيسي، CO2 مفضلة وABC مقبولة — لا ماء أبدًا ولا فتح للوحة.",
     scenario: "ELECTRICAL_PANEL_FIRE",
   },
   {
     code: "INDUSTRIAL_AREA",
-    name: "Industrial Area",
-    nameAr: "المنطقة الصناعية",
-    description: "Machinery, industrial equipment and flammable materials.",
-    descriptionAr: "الآلات والمعدات الصناعية والمواد القابلة للاشتعال.",
+    name: "Industrial area — hydraulic unit fire, workers to muster",
+    nameAr: "المنطقة الصناعية — حريق وحدة هيدروليكية وعمال إلى نقطة التجمع",
+    description: "Hydraulic unit line 3 oil-mist fire with workers moving: direct to muster, e-stop, alarm, isolate, call fire service, headcount 5/6 and report the missing worker.",
+    descriptionAr: "حريق رذاذ زيت وحدة هيدروليكية خط 3 وعمال يتحركون: توجيه للتجمع، إيقاف طارئ، إنذار، عزل، اتصال بالإطفاء، عدّ حضور 5/6 والإبلاغ عن المفقود.",
     scenario: "INDUSTRIAL_EQUIPMENT_FIRE",
   },
 ];
@@ -1629,7 +1629,16 @@ async function reconcile(entityType: string, base: number) {
 /**
  * Deployment-safe repair mode. Re-syncs built-in scenario stages and their
  * questions (including the extinguisher question) without touching staff
- * accounts, passwords, rooms, media, attempts or frozen snapshots.
+ * accounts, passwords, media, attempts or frozen snapshots. It also
+ * applies every built-in scenario's title/description and every room's
+ * name/description (all seven rooms, archive rename included) to the
+ * existing rows — display texts only, idempotent, codes/identity/
+ * attempts/results unchanged — because site texts are DB-driven and a
+ * code-only seed change never reaches existing production rows.
+ * Running this against production is a separate step needing Yaser's
+ * explicit approval:
+ *   npm run db:prod:ensure-stages
+ * (Never run the full seed on production: it resets staff accounts.)
  */
 async function ensureBuiltInStagesOnly() {
   console.log("Ensuring built-in scenario stages (extinguisher question included) …");
@@ -1647,6 +1656,33 @@ async function ensureBuiltInStagesOnly() {
     }
     await syncBuiltInScenarioStages(scenario.id, spec);
     synced += 1;
+  }
+  // Display-text sync for ALL built-in rooms: existing rows keep
+  // their id/code/attempts/results; only scenario title/description
+  // and room name/description move to the seed wording above.
+  for (const spec of SCENARIOS) {
+    const updated = await db.fireScenario.updateMany({
+      where: { code: spec.code },
+      data: {
+        title: spec.title[0],
+        titleAr: spec.title[1],
+        description: spec.description[0],
+        descriptionAr: spec.description[1],
+      },
+    });
+    console.log(`  scenario texts ${spec.code}: ${updated.count} row(s)`);
+  }
+  for (const room of ROOMS) {
+    const updated = await db.simulationRoom.updateMany({
+      where: { code: room.code },
+      data: {
+        name: room.name,
+        nameAr: room.nameAr,
+        description: room.description,
+        descriptionAr: room.descriptionAr,
+      },
+    });
+    console.log(`  room texts ${room.code}: ${updated.count} row(s)`);
   }
   console.log(`Synced ${synced} published scenarios; ${absent} not found in this database.`);
   console.log("Existing attempts and their frozen snapshots were left untouched.");

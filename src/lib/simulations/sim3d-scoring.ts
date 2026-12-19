@@ -140,6 +140,43 @@
 //   water jet on hydraulic oil, hand into the mist to close the
 //   valve, re-entering/sending a worker back to search, staying in
 //   the mist zone, staying fighting after escalation .. critical
+// Wooden archive room (WOODEN_ROOM_FIRE) — public evacuation, not
+// extinguishing first: waste-bin fire spread to a wooden shelf in a
+// public archive/library hall, ~8 visitors who do not know the
+// building, a wheelchair visitor, a child hiding under a table
+// separated from his mother, a clerk going back for documents, a
+// visitor filming/blocking the corridor, one heading for the lift,
+// and descending smoke that can cut off the main exit (reroute to
+// the side exit). Sequence: alarm + shout directions -> direct the
+// public to the usable exit -> assist wheelchair / reunite child /
+// stop the clerk -> sweep if safe -> close the archive door from
+// outside (contain) -> call the fire service -> water/ABC only last,
+// small fire, exit behind, light smoke. Trainer defaults:
+//   fighting before the public are all out .. -10 once (people first)
+//   fighting before alarm ................... -10 once
+//   alarm never raised ...................... -10 (archive value)
+//   fire service never called ............... -5
+//   water or ABC on Class A ................. correct (no critical agent)
+//   CO2 deep-seated / wet chemical .......... -10 each (wrong class)
+//   door not contained ...................... -10 on withdrawn/timeout
+//     only — a fire put out early is not punished for the door, since
+//     containment matters when leaving the fire to burn
+//   wheelchair not assisted / child not reunited /
+//     public not all out .................... -15 each (ended without)
+//   clerk returning and never stopped ....... -10
+//   person in hazard (filming blocking / heading for lift /
+//     mother returning) ..................... -5 each, capped -10
+//   smoke exposure (standing in descending smoke) -5 each, cap -10
+//   lift used, windows broken, closing the door on yourself,
+//   sending people to the smoke-cut exit, clerk reaching the
+//   documents, staying in dense smoke, mother re-entering alone
+//   ......................................... critical fail
+// Pass gates: score >= 70 AND no critical AND people_evacuated
+// (ALL_OUT) AND wheelchair_assisted AND child_reunited. A correct
+// withdrawal (all out + alarm + door contained + fire service
+// called) passes with the fire still burning; withdrawing while
+// people are still inside is unjustified (-20). A fire-out pass
+// also requires everyone out.
 // Elapsed time is reported only; there is no speed bonus.
 
 export type Sim3dEventType =
@@ -164,7 +201,17 @@ export type Sim3dEventType =
   | "worker_hazard" // industrial: undirected worker entered mist / returned for belongings
   | "headcount_done" // industrial: muster headcount done (detail = count, e.g. 5_OF_6)
   | "missing_reported" // industrial: missing worker + last location reported at radio point
-  | "fire_service_called" // industrial: fire service called from radio/report point
+  | "fire_service_called" // industrial/archive: fire service called from radio/report point
+  | "people_directed" // archive: public directed (detail = personId | SHOUT | REROUTE_SIDE)
+  | "person_hazard" // archive: detail = CLERK_RETURNING | FILMING_BLOCKING | LIFT_HEADING | MOTHER_RETURNING
+  | "wheelchair_assisted" // archive: wheelchair visitor assisted to a step-free exit
+  | "child_reunited" // archive: hidden child found and reunited with his mother
+  | "clerk_stopped" // archive: clerk stopped from going back for documents
+  | "door_contained" // archive: archive door closed from outside to contain the fire
+  | "rooms_swept" // archive: rooms / under tables swept for anyone left behind
+  | "main_exit_cut" // archive: smoke has cut off the main exit (reroute to the side exit)
+  | "smoke_exposure" // archive: sustained standing in descending smoke
+  | "people_evacuated" // archive: detail = ALL_OUT when every public member incl. wheelchair + child is out
   | "extinguisher_chosen" // panel room: detail = CO2 | DRY_POWDER_ABC | WATER
   | "extinguisher_swapped" // panel room: put one back, took another (detail = new type)
   | "agent_on_fire" // discharge actually reached the fire (detail = agent type)
@@ -219,7 +266,14 @@ export type DeductionCode =
   | "WORKERS_NOT_ACCOUNTED"
   | "MISSING_NOT_REPORTED"
   | "FIRE_SERVICE_NOT_CALLED"
-  | "WORKER_IN_HAZARD";
+  | "WORKER_IN_HAZARD"
+  | "DOOR_NOT_CONTAINED"
+  | "WHEELCHAIR_NOT_ASSISTED"
+  | "CHILD_NOT_REUNITED"
+  | "CLERK_NOT_STOPPED"
+  | "SMOKE_EXPOSURE"
+  | "PEOPLE_NOT_EVACUATED"
+  | "PERSON_IN_HAZARD";
 
 export interface Sim3dDeduction {
   code: DeductionCode;
@@ -255,6 +309,14 @@ export interface Sim3dScoreOutcome {
   missingReported: boolean;
   /** Industrial: fire service called. */
   fireServiceCalled: boolean;
+  /** Archive: every public member (incl. wheelchair + child) is out. */
+  peopleEvacuated: boolean;
+  /** Archive: wheelchair visitor assisted to a step-free exit. */
+  wheelchairAssisted: boolean;
+  /** Archive: child found and reunited with his mother. */
+  childReunited: boolean;
+  /** Archive: archive door closed from outside to contain the fire. */
+  doorContained: boolean;
   /** Last extinguisher type chosen (panel room), if any. */
   extinguisherType: string | null;
   failReasonsAr: string[];
@@ -438,6 +500,48 @@ const RULES: Record<
     reasonAr: "دخول عامل رذاذ الزيت/منطقة الخطر أو عودته لأغراضه دون توجيه — الأشخاص أولًا",
     reasonEn: "A worker entered the oil mist/hazard area or went back for belongings undirected — people first",
   },
+  DOOR_NOT_CONTAINED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم إغلاق باب الأرشيف من الخارج بعد خروج الجميع لحصر الحريق والدخان — تركه مفتوحًا ينشر الدخان للممر",
+    reasonEn: "Did not close the archive door from outside once everyone was out to contain the fire and smoke — left open it spreads smoke to the corridor",
+  },
+  WHEELCHAIR_NOT_ASSISTED: {
+    points: -15,
+    cap: -15,
+    reasonAr: "ترك الزائرة على الكرسي المتحرك دون مساعدة لمخرج بلا درج",
+    reasonEn: "Left the wheelchair visitor without assistance to a step-free exit",
+  },
+  CHILD_NOT_REUNITED: {
+    points: -15,
+    cap: -15,
+    reasonAr: "عدم العثور على الطفل المختبئ ولمّه مع أمه",
+    reasonEn: "Did not find the hidden child and reunite him with his mother",
+  },
+  CLERK_NOT_STOPPED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم منع موظف الأرشيف من الرجوع نحو الرف المشتعل لإنقاذ الوثائق — لا وثائق تستحق حياة",
+    reasonEn: "Did not stop the archive clerk going back toward the burning shelf for documents — no document is worth a life",
+  },
+  SMOKE_EXPOSURE: {
+    points: -5,
+    cap: -10,
+    reasonAr: "الوقوف طويلًا في الدخان الهابط بدل الانخفاض تحته أو الخروج منه",
+    reasonEn: "Stood too long in the descending smoke instead of staying low under it or getting out of it",
+  },
+  PEOPLE_NOT_EVACUATED: {
+    points: -15,
+    cap: -15,
+    reasonAr: "انتهى الاختبار وليس كل الجمهور برا — الإخلاء الكامل هو قلب هذه الغرفة",
+    reasonEn: "The test ended without all the public out — complete evacuation is the heart of this room",
+  },
+  PERSON_IN_HAZARD: {
+    points: -5,
+    cap: -10,
+    reasonAr: "ترك شخص من الجمهور في خطر دون توجيه: يسد الممر للتصوير، أو يتجه للمصعد، أو أم ترجع وحدها",
+    reasonEn: "Left a member of the public in hazard undirected: blocking the corridor filming, heading for the lift, or a mother going back alone",
+  },
   EXTINGUISHER_EMPTY: {
     points: -15,
     cap: -15,
@@ -467,6 +571,13 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "MISSING_NOT_REPORTED",
   "FIRE_SERVICE_NOT_CALLED",
   "WORKER_IN_HAZARD",
+  "DOOR_NOT_CONTAINED",
+  "WHEELCHAIR_NOT_ASSISTED",
+  "CHILD_NOT_REUNITED",
+  "CLERK_NOT_STOPPED",
+  "SMOKE_EXPOSURE",
+  "PEOPLE_NOT_EVACUATED",
+  "PERSON_IN_HAZARD",
 ];
 
 export type Sim3dRubricRow = {
@@ -499,7 +610,14 @@ export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as Deduc
       code !== "WORKERS_NOT_ACCOUNTED" &&
       code !== "MISSING_NOT_REPORTED" &&
       code !== "FIRE_SERVICE_NOT_CALLED" &&
-      code !== "WORKER_IN_HAZARD",
+      code !== "WORKER_IN_HAZARD" &&
+      code !== "DOOR_NOT_CONTAINED" &&
+      code !== "WHEELCHAIR_NOT_ASSISTED" &&
+      code !== "CHILD_NOT_REUNITED" &&
+      code !== "CLERK_NOT_STOPPED" &&
+      code !== "SMOKE_EXPOSURE" &&
+      code !== "PEOPLE_NOT_EVACUATED" &&
+      code !== "PERSON_IN_HAZARD",
   )
   .map((code) => ({ code, ...RULES[code] }));
 
@@ -508,6 +626,7 @@ export const SIM3D_TRANSFORMER_SCENARIO_CODE = "ELECTRICAL_TRANSFORMER_FIRE";
 export const SIM3D_WAREHOUSE_SCENARIO_CODE = "WAREHOUSE_FIRE";
 export const SIM3D_GAS_STATION_SCENARIO_CODE = "GASOLINE_FIRE";
 export const SIM3D_INDUSTRIAL_SCENARIO_CODE = "INDUSTRIAL_EQUIPMENT_FIRE";
+export const SIM3D_ARCHIVE_SCENARIO_CODE = "WOODEN_ROOM_FIRE";
 
 /** Transformer wording for shared choice-room deduction codes. */
 const TRANSFORMER_RULE_OVERRIDES: Partial<
@@ -550,7 +669,14 @@ export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = (
       code !== "WORKERS_NOT_ACCOUNTED" &&
       code !== "MISSING_NOT_REPORTED" &&
       code !== "FIRE_SERVICE_NOT_CALLED" &&
-      code !== "WORKER_IN_HAZARD",
+      code !== "WORKER_IN_HAZARD" &&
+      code !== "DOOR_NOT_CONTAINED" &&
+      code !== "WHEELCHAIR_NOT_ASSISTED" &&
+      code !== "CHILD_NOT_REUNITED" &&
+      code !== "CLERK_NOT_STOPPED" &&
+      code !== "SMOKE_EXPOSURE" &&
+      code !== "PEOPLE_NOT_EVACUATED" &&
+      code !== "PERSON_IN_HAZARD",
   )
   .map((code) => ({
     code,
@@ -766,6 +892,90 @@ export const SIM3D_INDUSTRIAL_RUBRIC: Sim3dRubricRow[] =
     ...(INDUSTRIAL_RULE_OVERRIDES[code] ?? {}),
   }));
 
+/**
+ * Archive wording (and, for ALARM_NOT_RAISED, archive points) for
+ * shared deduction codes. The public do not know the building, so
+ * the alarm that starts their evacuation is worth -10 here, not
+ * the -5 of the staff rooms.
+ */
+const ARCHIVE_RULE_OVERRIDES: Partial<
+  Record<
+    DeductionCode,
+    { points?: number; cap?: number; reasonAr: string; reasonEn: string }
+  >
+> = {
+  ALARM_NOT_RAISED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم إطلاق إنذار الحريق — الجمهور لا يعرف المبنى والإنذار يبدأ إخلاءهم",
+    reasonEn: "Did not raise the fire alarm — the public do not know the building and the alarm starts their evacuation",
+  },
+  FIGHT_BEFORE_EVACUATION: {
+    reasonAr: "مكافحة الحريق قبل إخراج كل الجمهور — الأشخاص أولًا، الطفاية آخر شي",
+    reasonEn: "Fought the fire before all the public were out — people first, the extinguisher last",
+  },
+  FIGHT_BEFORE_ALARM: {
+    reasonAr: "مكافحة الحريق قبل إطلاق الإنذار وتوجيه الجمهور — الإنذار والإخلاء أولًا",
+    reasonEn: "Fought the fire before raising the alarm and directing the public — alarm and evacuation first",
+  },
+  CO2_DEEP_SEATED: {
+    reasonAr: "استخدام CO₂ على حريق ورق وخشب متعمق — لا يبرّد الجمر فيعيد الاشتعال؛ الصحيح ماء أو ABC",
+    reasonEn: "Used CO₂ on a deep-seated paper/wood fire — it does not cool embers, re-ignition likely; water or ABC is correct",
+  },
+  WRONG_EXTINGUISHER_WET_CHEMICAL: {
+    reasonAr: "استخدام الكيميائية الرطبة (فئة K لزيوت الطهي) على حريق ورق وخشب — طفاية خاطئة",
+    reasonEn: "Used wet chemical (Class K, cooking oils) on a paper/wood fire — wrong extinguisher",
+  },
+  SWAP_AFTER_PIN: {
+    reasonAr: "سحب مسمار طفاية ثم تبديلها بأخرى",
+    reasonEn: "Pulled an extinguisher pin, then swapped to another extinguisher",
+  },
+  UNJUSTIFIED_WITHDRAWAL: {
+    reasonAr: "الانسحاب والجمهور ما زال داخل المبنى — لا تترك الناس خلفك",
+    reasonEn: "Withdrew while the public were still inside the building — never leave people behind",
+  },
+};
+
+/**
+ * Every deduction code the archive scoring can emit; the displayed
+ * rubric is derived from this list and a test asserts they match.
+ * There is no critical extinguisher agent in this room (water is
+ * correct on Class A), so there is no water/isolation row.
+ */
+export const SIM3D_ARCHIVE_DEDUCTION_CODES: DeductionCode[] = [
+  "HOSE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_HOSE",
+  "AIM_TOP",
+  "TOO_CLOSE",
+  "WASTE_AGENT",
+  "NO_SWEEP",
+  "FIGHT_BEFORE_EVACUATION",
+  "FIGHT_BEFORE_ALARM",
+  "ALARM_NOT_RAISED",
+  "PEOPLE_NOT_EVACUATED",
+  "WHEELCHAIR_NOT_ASSISTED",
+  "CHILD_NOT_REUNITED",
+  "CLERK_NOT_STOPPED",
+  "PERSON_IN_HAZARD",
+  "SMOKE_EXPOSURE",
+  "DOOR_NOT_CONTAINED",
+  "FIRE_SERVICE_NOT_CALLED",
+  "CO2_DEEP_SEATED",
+  "WRONG_EXTINGUISHER_WET_CHEMICAL",
+  "SWAP_AFTER_PIN",
+  "UNJUSTIFIED_WITHDRAWAL",
+  "EXTINGUISHER_EMPTY",
+];
+
+/** Rubric rows for the wooden archive room (shared rules, own wording). */
+export const SIM3D_ARCHIVE_RUBRIC: Sim3dRubricRow[] =
+  SIM3D_ARCHIVE_DEDUCTION_CODES.map((code) => ({
+    code,
+    ...RULES[code],
+    ...(ARCHIVE_RULE_OVERRIDES[code] ?? {}),
+  }));
+
 /** Bilingual fail reasons for known critical-error detail codes. */
 const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
   WATER_ON_LIVE_PANEL: {
@@ -848,6 +1058,34 @@ const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
     ar: "البقاء في مكافحة حريق وحدة متصاعد بدل الانسحاب لنقطة التجمع لفرق الإطفاء",
     en: "Stayed fighting an escalating unit fire instead of withdrawing to the muster point for fire crews",
   },
+  LIFT_USED: {
+    ar: "استخدام المصعد أثناء الحريق — قد يتوقف ويحبس من فيه في الدخان؛ الدرج والمخارج فقط",
+    en: "Used the lift during the fire — it can stop and trap people in smoke; stairs and exits only",
+  },
+  WINDOW_BROKEN: {
+    ar: "كسر النوافذ — يغذي الحريق بالهواء ويشعل الرفوف أسرع",
+    en: "Broke windows — it feeds the fire with air and makes the shelving burn faster",
+  },
+  CLOSED_SELF_IN: {
+    ar: "إغلاق باب الأرشيف على النفس داخلًا مع الحريق والدخان",
+    en: "Closed the archive door on yourself inside with the fire and smoke",
+  },
+  SENT_TO_CUT_EXIT: {
+    ar: "إرسال الجمهور إلى مخرج قطعه الدخان بدل تحويلهم للمخرج الجانبي الصالح",
+    en: "Sent the public to an exit cut off by smoke instead of rerouting them to the usable side exit",
+  },
+  CLERK_REACHED_DOCUMENTS: {
+    ar: "ترك موظف الأرشيف يصل للوثائق عند الرف المشتعل — لا وثائق تستحق حياة",
+    en: "Let the archive clerk reach the documents at the burning shelf — no document is worth a life",
+  },
+  STAYED_IN_DENSE_SMOKE: {
+    ar: "البقاء واقفًا في الدخان الكثيف حتى قطع طريق الهروب",
+    en: "Stayed standing in dense smoke until the escape route was cut off",
+  },
+  MOTHER_REENTERED: {
+    ar: "ترك الأم ترجع وحدها داخل الدخان بحثًا عن طفلها بدل لمّهما معًا بأمان",
+    en: "Let the mother re-enter the smoke alone to search for her child instead of reuniting them safely",
+  },
   TRANSFORMER_TOUCHED_LIVE: {
     ar: "لمس المحول أو كابلاته وهو حي أو مشتعل",
     en: "Touched the transformer or its cables while live or burning",
@@ -876,12 +1114,15 @@ export function scoreSim3dEvents(
     options.scenarioCode === SIM3D_GAS_STATION_SCENARIO_CODE;
   const isIndustrial =
     options.scenarioCode === SIM3D_INDUSTRIAL_SCENARIO_CODE;
+  const isArchive =
+    options.scenarioCode === SIM3D_ARCHIVE_SCENARIO_CODE;
   const isPanel =
     options.scenarioCode === SIM3D_PANEL_SCENARIO_CODE ||
     isTransformer ||
     isWarehouse ||
     isGasStation ||
     isIndustrial ||
+    isArchive ||
     ordered.some((e) =>
       ["alarm_raised", "power_isolated", "extinguisher_chosen", "withdrawn", "agent_on_fire"].includes(e.type),
     );
@@ -890,10 +1131,7 @@ export function scoreSim3dEvents(
   const deductedByCode = new Map<DeductionCode, number>();
   const deduct = (code: DeductionCode, atSeconds: number) => {
     const rule = RULES[code];
-    const already = deductedByCode.get(code) ?? 0;
-    if (already <= rule.cap) return; // category cap reached
-    const points = Math.max(rule.points, rule.cap - already);
-    deductedByCode.set(code, already + points);
+    // Archive overrides may carry their own points/cap (alarm -10).
     const wording = isTransformer
       ? { ...rule, ...(TRANSFORMER_RULE_OVERRIDES[code] ?? {}) }
       : isWarehouse
@@ -902,7 +1140,13 @@ export function scoreSim3dEvents(
           ? { ...rule, ...(GAS_STATION_RULE_OVERRIDES[code] ?? {}) }
           : isIndustrial
             ? { ...rule, ...(INDUSTRIAL_RULE_OVERRIDES[code] ?? {}) }
-            : rule;
+            : isArchive
+              ? { ...rule, ...(ARCHIVE_RULE_OVERRIDES[code] ?? {}) }
+              : rule;
+    const already = deductedByCode.get(code) ?? 0;
+    if (already <= wording.cap) return; // category cap reached
+    const points = Math.max(wording.points, wording.cap - already);
+    deductedByCode.set(code, already + points);
     deductions.push({ code, points, atSeconds, reasonAr: wording.reasonAr, reasonEn: wording.reasonEn });
   };
 
@@ -921,6 +1165,13 @@ export function scoreSim3dEvents(
   let headcountDone = false;
   let missingReported = false;
   let fireServiceCalled = false;
+  let peopleEvacuated = false;
+  let wheelchairAssisted = false;
+  let childReunited = false;
+  let clerkStopped = false;
+  let clerkReturning = false;
+  let doorContained = false;
+  let endedEarly = false;
   let flammablesThreatened = false;
   let flammablesInvolved = false;
   let sprayAfterInvolved = 0;
@@ -1005,6 +1256,43 @@ export function scoreSim3dEvents(
       case "fire_service_called":
         fireServiceCalled = true;
         break;
+      case "people_directed":
+      case "rooms_swept":
+      case "main_exit_cut":
+        // Direction/sweep/exit-loss are recorded for the debrief;
+        // scoring bites on the outcomes (people out, hazards) below.
+        break;
+      case "person_hazard":
+        if (isArchive) {
+          if (event.detail === "CLERK_RETURNING") {
+            // Deducted at the end only if he was never stopped.
+            clerkReturning = true;
+          } else {
+            // FILMING_BLOCKING / LIFT_HEADING / MOTHER_RETURNING.
+            deduct("PERSON_IN_HAZARD", event.atSeconds);
+          }
+        }
+        break;
+      case "wheelchair_assisted":
+        wheelchairAssisted = true;
+        break;
+      case "child_reunited":
+        childReunited = true;
+        break;
+      case "clerk_stopped":
+        clerkStopped = true;
+        break;
+      case "door_contained":
+        doorContained = true;
+        break;
+      case "smoke_exposure":
+        if (isArchive) deduct("SMOKE_EXPOSURE", event.atSeconds);
+        break;
+      case "people_evacuated":
+        // Only ALL_OUT counts: every public member, wheelchair
+        // visitor and child included, is outside.
+        if (event.detail === "ALL_OUT") peopleEvacuated = true;
+        break;
       case "flammables_threatened":
         flammablesThreatened = true;
         break;
@@ -1027,7 +1315,7 @@ export function scoreSim3dEvents(
         // pulling the water pin first, then swapping, costs 5.
         if (
           pinRemoved &&
-          (extinguisherType === "WATER" || isWarehouse || isGasStation || isIndustrial)
+          (extinguisherType === "WATER" || isWarehouse || isGasStation || isIndustrial || isArchive)
         ) {
           deduct("SWAP_AFTER_PIN", event.atSeconds);
         }
@@ -1045,7 +1333,18 @@ export function scoreSim3dEvents(
           deduct("CONTROL_NOT_NOTIFIED", event.atSeconds);
         }
         const agent = event.detail ?? extinguisherType;
-        if (isIndustrial) {
+        if (isArchive) {
+          // People first, alarm first; the extinguisher is last.
+          if (!peopleEvacuated) deduct("FIGHT_BEFORE_EVACUATION", event.atSeconds);
+          if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
+          // Water / ABC are correct on Class A — no critical agent
+          // in this room. CO2 cannot cool deep-seated embers and
+          // wet chemical is a cooking-oil agent: wrong class.
+          if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
+          if (agent === "WET_CHEMICAL") {
+            deduct("WRONG_EXTINGUISHER_WET_CHEMICAL", event.atSeconds);
+          }
+        } else if (isIndustrial) {
           if (!exitConfirmed) deduct("FIGHT_BEFORE_EVACUATION", event.atSeconds);
           if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
           if (agent === "WATER" || agent === "WATER_JET") {
@@ -1169,6 +1468,7 @@ export function scoreSim3dEvents(
         durationSeconds = durationSeconds ?? event.atSeconds;
         break;
       case "ended_early":
+        endedEarly = true;
         durationSeconds = durationSeconds ?? event.atSeconds;
         break;
       case "extinguisher_lifted":
@@ -1185,7 +1485,12 @@ export function scoreSim3dEvents(
   const correctWithdrawal =
     withdrawn &&
     !criticalFail &&
-    (isIndustrial
+    (isArchive
+      ? // Evacuation-leader success: every public member out, alarm
+        // raised, archive door closed from outside to contain the
+        // fire, fire service called — passes with the fire burning.
+        peopleEvacuated && alarmRaised && doorContained && fireServiceCalled
+      : isIndustrial
       ? // People-first success: everyone out + accounted + missing
         // reported, line stopped and isolated, alarm raised and the
         // fire service called — withdrawing to the muster point for
@@ -1225,7 +1530,14 @@ export function scoreSim3dEvents(
         (dischargedOnFire && endAt >= 45) ||
         (dischargedOnFire && powerIsolated && endAt >= 30) ||
         endAt >= 120);
-  const unjustifiedWithdrawal = withdrawn && !correctWithdrawal && !criticalFail;
+  // Archive: withdrawing while people are still inside is the
+  // unjustified act; with everyone out but alarm/door/call missing
+  // the withdrawal simply does not pass and those rows deduct.
+  const unjustifiedWithdrawal =
+    withdrawn &&
+    !correctWithdrawal &&
+    !criticalFail &&
+    (!isArchive || !peopleEvacuated);
 
   if (options.requiresHeatIsolation && fireOut && !heatIsolated) {
     deduct("HEAT_NOT_ISOLATED", endAt);
@@ -1242,9 +1554,27 @@ export function scoreSim3dEvents(
     } else if (isGasStation) {
       if (!exitConfirmed) deduct("EXIT_NOT_CONFIRMED", endAt);
       if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
+    } else if (isArchive) {
+      // Archive end-of-test rows are applied just below, on every
+      // ending (fire out / withdrawn / timeout / ended early).
     } else if (isWarehouse) {
       if (!exitConfirmed) deduct("EXIT_NOT_CONFIRMED", endAt);
     } else if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
+  }
+  if (isArchive && (fireOut || withdrawn || timedOut || endedEarly)) {
+    // Cap-shared with the block above, so the alarm row (archive
+    // -10) is never double-counted.
+    if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
+    if (!fireServiceCalled) deduct("FIRE_SERVICE_NOT_CALLED", endAt);
+    if (!peopleEvacuated) deduct("PEOPLE_NOT_EVACUATED", endAt);
+    if (!wheelchairAssisted) deduct("WHEELCHAIR_NOT_ASSISTED", endAt);
+    if (!childReunited) deduct("CHILD_NOT_REUNITED", endAt);
+    if (clerkReturning && !clerkStopped) deduct("CLERK_NOT_STOPPED", endAt);
+    // Containment is expected when leaving the fire to burn
+    // (withdrawn/timeout), not when it was put out early.
+    if ((withdrawn || timedOut) && !doorContained) {
+      deduct("DOOR_NOT_CONTAINED", endAt);
+    }
   }
   if (isTransformer && (fireOut || withdrawn || timedOut) && !controlNotified) {
     deduct("CONTROL_NOT_NOTIFIED", endAt);
@@ -1261,12 +1591,59 @@ export function scoreSim3dEvents(
     failReasonsEn.push("The extinguisher ran empty with the fire still burning");
   }
   if (timedOut) {
-    failReasonsAr.push("لم يُطفأ الحريق خلال وقت السيناريو (03:00)");
-    failReasonsEn.push("The fire was not extinguished within the scenario time (03:00)");
+    const clock = `${String(Math.floor(scenarioSeconds / 60)).padStart(2, "0")}:${String(scenarioSeconds % 60).padStart(2, "0")}`;
+    failReasonsAr.push(
+      isArchive
+        ? `انتهى وقت السيناريو (${clock}) قبل إكمال الإخلاء والحصر والبلاغ`
+        : `لم يُطفأ الحريق خلال وقت السيناريو (${clock})`,
+    );
+    failReasonsEn.push(
+      isArchive
+        ? `The scenario time (${clock}) ran out before evacuation, containment and the call were complete`
+        : `The fire was not extinguished within the scenario time (${clock})`,
+    );
   }
   if (unjustifiedWithdrawal) {
-    failReasonsAr.push("انسحبت قبل محاولة جدية رغم أن الحريق كان قابلًا للتعامل معه");
-    failReasonsEn.push("You withdrew before a serious attempt although the fire was fightable");
+    failReasonsAr.push(
+      isArchive
+        ? "انسحبت والجمهور ما زال داخل المبنى — الإخلاء الكامل أولًا"
+        : "انسحبت قبل محاولة جدية رغم أن الحريق كان قابلًا للتعامل معه",
+    );
+    failReasonsEn.push(
+      isArchive
+        ? "You withdrew while the public were still inside — complete evacuation first"
+        : "You withdrew before a serious attempt although the fire was fightable",
+    );
+  }
+  // Archive pass gates, named plainly when a pass-candidate ending
+  // (fire out / withdrawn) is missing one of them.
+  if (isArchive && (fireOut || withdrawn) && !criticalFail) {
+    if (!peopleEvacuated) {
+      failReasonsAr.push("ليس كل الجمهور برا — لا نجاح ولو انطفأ الحريق");
+      failReasonsEn.push("Not all the public are out — no pass even if the fire is out");
+    }
+    if (!wheelchairAssisted) {
+      failReasonsAr.push("الزائرة على الكرسي المتحرك لم تُساعَد للخروج");
+      failReasonsEn.push("The wheelchair visitor was not assisted out");
+    }
+    if (!childReunited) {
+      failReasonsAr.push("الطفل لم يُلمّ مع أمه");
+      failReasonsEn.push("The child was not reunited with his mother");
+    }
+    if (withdrawn && peopleEvacuated && !correctWithdrawal) {
+      if (!alarmRaised) {
+        failReasonsAr.push("الإنذار لم يُطلق قبل الانسحاب");
+        failReasonsEn.push("The alarm was not raised before withdrawing");
+      }
+      if (!doorContained) {
+        failReasonsAr.push("باب الأرشيف لم يُغلق من الخارج لحصر الحريق قبل الانسحاب");
+        failReasonsEn.push("The archive door was not closed from outside to contain the fire before withdrawing");
+      }
+      if (!fireServiceCalled) {
+        failReasonsAr.push("لم يتم الاتصال بالإطفاء قبل الانسحاب");
+        failReasonsEn.push("The fire service was not called before withdrawing");
+      }
+    }
   }
   if (!fireOut && !correctWithdrawal && !timedOut && !emptyBeforeOut && !criticalFail && !withdrawn) {
     failReasonsAr.push("انتهى التدريب والحريق ما زال مشتعلًا");
@@ -1285,6 +1662,9 @@ export function scoreSim3dEvents(
     !timedOut &&
     !criticalFail &&
     (!emptyOutstanding || correctWithdrawal || fireOut) &&
+    // Archive gates: everyone out, wheelchair assisted, child
+    // reunited — a fire-out alone never passes this room.
+    (!isArchive || (peopleEvacuated && wheelchairAssisted && childReunited)) &&
     score >= passScore;
   return {
     score,
@@ -1303,6 +1683,10 @@ export function scoreSim3dEvents(
     headcountDone,
     missingReported,
     fireServiceCalled,
+    peopleEvacuated,
+    wheelchairAssisted,
+    childReunited,
+    doorContained,
     extinguisherType,
     failReasonsAr,
     failReasonsEn,

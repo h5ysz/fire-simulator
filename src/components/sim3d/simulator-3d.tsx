@@ -33,6 +33,7 @@ import {
   SIM3D_TRANSFORMER_RUBRIC,
   SIM3D_GAS_STATION_RUBRIC,
   SIM3D_INDUSTRIAL_RUBRIC,
+  SIM3D_ARCHIVE_RUBRIC,
   SIM3D_WAREHOUSE_RUBRIC,
   scoreSim3dEvents,
   type Sim3dEvent,
@@ -78,6 +79,13 @@ interface HudState {
   missingReported: boolean;
   fireServiceCalled: boolean;
   workersOut: number;
+  peopleTotal: number;
+  mainExitCut: boolean;
+  smokeExposure: number;
+  smokeWarning: boolean;
+  doorContained: boolean;
+  roomsSwept: boolean;
+  crouching: boolean;
   extinguisherType: string | null;
   arcWarning: boolean;
   nearBracket: boolean;
@@ -113,6 +121,13 @@ const INITIAL_HUD: HudState = {
   missingReported: false,
   fireServiceCalled: false,
   workersOut: 0,
+  peopleTotal: 0,
+  mainExitCut: false,
+  smokeExposure: 0,
+  smokeWarning: false,
+  doorContained: false,
+  roomsSwept: false,
+  crouching: false,
   extinguisherType: null,
   arcWarning: false,
   nearBracket: false,
@@ -624,6 +639,38 @@ interface IndustrialWorker {
   baseZ: number;
 }
 
+/** Archive room: one animated member of the public with a role. */
+interface ArchivePerson {
+  id: string;
+  ar: string;
+  en: string;
+  role: "wheelchair" | "child" | "mother" | "clerk" | "filming" | "lift" | "ordinary";
+  group: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  /** Wheelchair wheels (rotate while wheeling); empty for others. */
+  wheels: THREE.Group[];
+  /** idle | evacuating | blocked | returning | assisted | reunited | out */
+  state: string;
+  directed: boolean;
+  out: boolean;
+  hazardEmitted: boolean;
+  phase: number;
+  speed: number;
+  walkPhase: number;
+  baseX: number;
+  baseZ: number;
+  /** Current waypoint route + index. */
+  route: THREE.Vector3[];
+  routeIdx: number;
+  /** Destination exit for the current route. */
+  dest: "main" | "side";
+  outSlot: THREE.Vector3;
+  pauseUntil: number;
+}
+
 interface SceneRefs {
   scene: THREE.Scene;
   hemiLight: THREE.HemisphereLight;
@@ -659,7 +706,7 @@ interface SceneRefs {
   // ── Room-general / choice-room refs (kitchen: inert defaults) ──
   // Choice rooms (panel + transformer yard) share alarm / isolation /
   // extinguisher-choice / arc-zone / withdrawal mechanics.
-  kind: "kitchen" | "panel" | "transformer" | "warehouse" | "gas-station" | "industrial";
+  kind: "kitchen" | "panel" | "transformer" | "warehouse" | "gas-station" | "industrial" | "archive";
   isChoice: boolean;
   /** Assessed live zone: crossing barrierZ toward the hazard. */
   arcZone: { minX: number; maxX: number; barrierZ: number } | null;
@@ -697,6 +744,26 @@ interface SceneRefs {
   radioPos?: THREE.Vector3;
   /** Industrial: energy isolator cabinet. */
   isolatorPos?: THREE.Vector3;
+  /** Archive: animated public (~9 people incl. wheelchair + child). */
+  people?: ArchivePerson[];
+  /** Archive: archive fire-door pivot group (rotates open/closed). */
+  archiveDoor?: THREE.Group;
+  /** Archive: main-exit / side-exit / lift / phone / sweep points. */
+  mainExitPos?: THREE.Vector3;
+  sideExitPos?: THREE.Vector3;
+  liftPos?: THREE.Vector3;
+  phonePos?: THREE.Vector3;
+  phone2Pos?: THREE.Vector3;
+  sweepPos?: THREE.Vector3;
+  windowPos?: THREE.Vector3;
+  /** Archive: dense smoke blocking the main exit after the cut. */
+  mainSmoke?: THREE.Sprite[];
+  /** Archive: corridor smoke (grows while the archive door is open). */
+  corridorSmoke?: THREE.Sprite[];
+  /** Archive: "MAIN EXIT CUT OFF" sign shown after the cut. */
+  mainCutSign?: THREE.Mesh;
+  /** Archive: child callout sprite above the hiding table. */
+  childCallout?: THREE.Sprite;
   arcLight: THREE.PointLight | null;
   arcSprites: THREE.Sprite[];
   sparks: THREE.Points | null;
@@ -4827,6 +4894,922 @@ function buildIndustrial(): SceneRefs {
   };
 }
 
+function buildArchive(): SceneRefs {
+  // «إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا» / "Public
+  // archive hall evacuation — the corridor fills with smoke"
+  // (WOODEN_ROOM_FIRE): waste-bin fire spreading to a wooden shelf
+  // in a public archive hall. People are the heart of this room:
+  // ~9 animated members of the public (wheelchair visitor, hidden
+  // child + mother, clerk returning for documents, filming visitor
+  // blocking the aisle, visitor heading for the lift, ordinary
+  // visitors) must be directed out before smoke cuts the main exit;
+  // the archive door contains smoke, windows/lift are critical
+  // temptations, and the extinguisher (water/ABC) is optional last.
+  resetRnd();
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1a140f);
+  scene.fog = new THREE.Fog(0x241c14, 14, 30);
+
+  const glowTex = softCircleTexture("rgba(255,190,90,1)", "rgba(255,90,0,0)");
+  const smokeTex = softCircleTexture("rgba(120,116,112,.92)", "rgba(70,66,64,0)");
+  const dropTex = softCircleTexture("rgba(255,255,255,1)", "rgba(255,255,255,0)");
+  const flameTex = flameTexture();
+
+  const woodDark = protoMat(0x5d3a1e, 0.8);
+  const woodMid = protoMat(0x7a4e28, 0.78);
+  const woodLight = protoMat(0x9a6a3a, 0.75);
+  M = {
+    floor: new THREE.MeshStandardMaterial({ map: woodFloorTexture(), roughness: 0.6 }),
+    wall: new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.92 }),
+    ceil: protoMat(0xe6ded0, 0.9),
+    cab: woodDark,
+    cabFace: woodMid,
+    counter: woodLight,
+    tile: protoMat(0x8a7a63, 0.7),
+    steel: protoMat(0xb9bec6, 0.32, 0.55),
+    steelDark: protoMat(0x565d66, 0.42, 0.5),
+    black: protoMat(0x141518, 0.5, 0.3),
+    glassDark: protoMat(0x9fc4e8, 0.15, 0.3),
+    red: protoMat(0xc81e1e, 0.32, 0.25),
+    redDark: protoMat(0x8f1210, 0.4, 0.2),
+    brass: protoMat(0xc9a24d, 0.32, 0.6),
+    rubber: protoMat(0x1b1c1e, 0.85),
+    white: protoMat(0xf2efe9, 0.5),
+    olive: protoMat(0x2e4023, 0.25, 0.1),
+    amber: protoMat(0x5c3a14, 0.25, 0.1),
+  };
+  const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = scene, shadow = true) =>
+    protoBox(w, h, d, material, x, y, z, parent, shadow);
+  const cyl = (rt: number, rb: number, h: number, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = scene, seg = 28) =>
+    protoCyl(rt, rb, h, material, x, y, z, parent, seg);
+  const sign = (lines: string[], bg: string, w: number, h: number, x: number, y: number, z: number, rotY = 0, fg = "#ffffff") => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: plateTexture(lines, bg, fg, 768, Math.max(160, Math.round(768 * h / w))) }),
+    );
+    mesh.rotation.y = rotY;
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    return mesh;
+  };
+
+  const FIRE_POS = new THREE.Vector3(3.5, 0.32, -4.92);
+
+  const hemiLight = new THREE.HemisphereLight(0xfff1dd, 0x3a2c1c, 0.85);
+  scene.add(hemiLight);
+  const ceilLight = new THREE.DirectionalLight(0xfff2dd, 1.15);
+  ceilLight.position.set(-3, 6, 3);
+  ceilLight.castShadow = true;
+  ceilLight.shadow.mapSize.set(1024, 1024);
+  ceilLight.shadow.camera.left = -9;
+  ceilLight.shadow.camera.right = 9;
+  ceilLight.shadow.camera.top = 9;
+  ceilLight.shadow.camera.bottom = -9;
+  ceilLight.shadow.bias = -0.0004;
+  scene.add(ceilLight);
+  const fillLight = new THREE.DirectionalLight(0xdfeaff, 0.4);
+  fillLight.position.set(4, 4, 5);
+  scene.add(fillLight);
+  const fireLight = new THREE.PointLight(0xff7a1e, 30, 11, 1.8);
+  fireLight.position.set(FIRE_POS.x, 1.4, FIRE_POS.z + 0.7);
+  scene.add(fireLight);
+  const fireLight2 = new THREE.PointLight(0xffa63e, 12, 7, 1.8);
+  fireLight2.position.set(FIRE_POS.x - 0.5, 0.9, FIRE_POS.z + 0.9);
+  scene.add(fireLight2);
+
+  // ── Hall shell + lobby (main exit) + corridor + side-exit strip ──
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14.6, 13.9), M.floor);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0.7, 0, 0.75);
+  floor.receiveShadow = true;
+  scene.add(floor);
+  // Carpet aisle runner (south-north) + reading-area rug
+  const rug = (w: number, d: number, x: number, z: number, color: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), protoMat(color, 0.95));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.012, z);
+    m.receiveShadow = true;
+    scene.add(m);
+  };
+  rug(2.0, 9.6, -1.6, 0.6, 0x6d1f24);
+  rug(6.4, 3.4, -1.2, -0.5, 0x33455c);
+  rug(3.4, 1.7, -4.6, 6.55, 0x1e5c3a); // main-exit lobby
+  rug(4.6, 1.7, 3.9, 6.55, 0x5c4a33); // corridor
+  rug(1.3, 3.0, 7.1, 1.6, 0x1e5c3a); // side-exit strip
+  // North + west walls (solid), ceiling
+  box(13, 3.7, 0.2, M.wall, 0, 1.85, -6.05, scene, false);
+  box(0.2, 3.7, 11.9, M.wall, -6.45, 1.85, -0.15, scene, false);
+  box(14.6, 0.18, 13.9, M.ceil, 0.7, 3.78, 0.75, scene, false);
+  // South wall with gaps: main exit x[-5.2,-4.0], archive door x[2.7,3.7]
+  box(1.25, 3.7, 0.2, M.wall, -5.82, 1.85, 5.72, scene, false);
+  box(6.7, 3.7, 0.2, M.wall, -0.65, 1.85, 5.72, scene, false);
+  box(2.75, 3.7, 0.2, M.wall, 5.07, 1.85, 5.72, scene, false);
+  box(1.2, 1.35, 0.2, M.wall, -4.6, 3.02, 5.72, scene, false); // lintel main
+  box(1.0, 1.45, 0.2, M.wall, 3.2, 2.97, 5.72, scene, false); // lintel door
+  // East wall with side-exit gap z[1.0,2.2]
+  box(0.2, 3.7, 7.1, M.wall, 6.45, 1.85, -2.5, scene, false);
+  box(0.2, 3.7, 3.55, M.wall, 6.45, 1.85, 3.92, scene, false);
+  box(0.2, 1.35, 1.2, M.wall, 6.45, 3.02, 1.6, scene, false);
+  // Outer walls: lobby/corridor south, side strip east + caps
+  box(13, 3.7, 0.2, M.wall, 0, 1.85, 7.55, scene, false);
+  box(0.2, 3.7, 1.85, M.wall, -6.45, 1.85, 6.62, scene, false);
+  box(0.2, 3.7, 3.4, M.wall, 7.85, 1.85, 1.6, scene, false);
+  box(1.5, 3.7, 0.2, M.wall, 7.12, 1.85, -0.05, scene, false);
+  box(1.5, 3.7, 0.2, M.wall, 7.12, 1.85, 3.28, scene, false);
+  // Blocked middle-south void walls (behind extinguisher wall)
+  box(0.2, 3.7, 1.85, M.wall, -2.55, 1.85, 6.62, scene, false);
+  box(0.2, 3.7, 1.85, M.wall, 1.45, 1.85, 6.62, scene, false);
+  // Wood wainscot band + ceiling beams + hanging lamps
+  box(12.9, 0.9, 0.05, woodMid, 0, 0.45, -5.93, scene, false);
+  box(0.05, 0.9, 11.7, woodMid, -6.33, 0.45, -0.15, scene, false);
+  for (const bz of [-4.4, -1.6, 1.2, 4.0]) {
+    box(12.8, 0.22, 0.3, woodDark, 0, 3.58, bz, scene, false);
+    for (const lx of [-4, 0, 4]) {
+      cyl(0.02, 0.02, 0.45, M.black, lx, 3.35, bz, scene, 8);
+      const shade = cyl(0.09, 0.24, 0.2, protoMat(0x1e5c3a, 0.5, 0.3), lx, 3.08, bz, scene, 20);
+      shade.castShadow = false;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe9b8 }));
+      bulb.position.set(lx, 2.98, bz);
+      scene.add(bulb);
+    }
+  }
+  sign(
+    ["قاعة الأرشيف العامة", "PUBLIC ARCHIVE HALL", "الأرشيف • ARCHIVE — هدوء من فضلكم • QUIET PLEASE"],
+    "#3a2a16", 4.4, 1.05, -1.4, 2.95, -5.92,
+  );
+
+  // ── Windows (north + west): daylight glass, breakable temptation ──
+  const windowMats: THREE.MeshStandardMaterial[] = [];
+  const addWindow = (x: number, z: number, rotY: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 2.35, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xbfe0f2, roughness: 0.12, metalness: 0.25,
+      emissive: 0x8fb8d8, emissiveIntensity: 0.55,
+    });
+    windowMats.push(glassMat);
+    const glass = box(1.7, 1.9, 0.05, glassMat, 0, 0, 0, g, false);
+    glass.castShadow = false;
+    box(1.86, 0.1, 0.09, woodDark, 0, 1.0, 0.02, g, false);
+    box(1.86, 0.1, 0.09, woodDark, 0, -1.0, 0.02, g, false);
+    box(0.1, 2.05, 0.09, woodDark, -0.9, 0, 0.02, g, false);
+    box(0.1, 2.05, 0.09, woodDark, 0.9, 0, 0.02, g, false);
+    box(0.06, 1.9, 0.07, woodDark, 0, 0, 0.03, g, false);
+    box(1.7, 0.06, 0.07, woodDark, 0, 0, 0.03, g, false);
+    return g;
+  };
+  addWindow(-4.6, -5.94, 0);
+  addWindow(-1.6, -5.94, 0);
+  addWindow(1.2, -5.94, 0);
+  addWindow(-6.34, 0.6, Math.PI / 2);
+  addWindow(-6.34, 3.4, Math.PI / 2);
+  sign(["لا تكسر النوافذ", "DO NOT BREAK WINDOWS", "الهواء يغذي الحريق • AIR FEEDS THE FIRE"], "#8f1210", 1.5, 0.72, -1.6, 1.05, -5.92);
+
+  // ── Wooden archive shelves + file boxes ──
+  const fileColors = [0xc8a165, 0xb7c9a8, 0x9db8d2, 0xd8c9a8, 0xc47a5a, 0x8a9a7a, 0xe0d6c2, 0xa85a4a];
+  const shelfUnit = (cx: number, cz: number, w: number, rotY = 0, burning = false) => {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    g.rotation.y = rotY;
+    scene.add(g);
+    box(0.08, 2.5, 0.55, woodDark, -w / 2, 1.25, 0, g);
+    box(0.08, 2.5, 0.55, woodDark, w / 2, 1.25, 0, g);
+    box(w + 0.1, 0.09, 0.6, woodDark, 0, 2.52, 0, g);
+    box(w, 2.5, 0.05, woodMid, 0, 1.25, -0.26, g, false);
+    for (let level = 0; level < 4; level += 1) {
+      const y = 0.18 + level * 0.58;
+      box(w, 0.06, 0.55, woodMid, 0, y, 0, g, false);
+      let x = -w / 2 + 0.14;
+      while (x < w / 2 - 0.16) {
+        const bw = 0.16 + rnd() * 0.2;
+        const bh = 0.34 + rnd() * 0.16;
+        const charred = burning && level === 0 && rnd() < 0.75;
+        const fileBox = box(
+          bw, bh, 0.42,
+          protoMat(charred ? 0x1c130c : fileColors[Math.floor(rnd() * fileColors.length)], 0.9),
+          x + bw / 2, y + 0.03 + bh / 2, 0.02, g, false,
+        );
+        if (rnd() < 0.5) {
+          box(bw * 0.7, 0.09, 0.02, M.white, x + bw / 2, y + 0.03 + bh * 0.62, 0.24, g, false);
+        }
+        void fileBox;
+        x += bw + 0.025 + (rnd() < 0.14 ? 0.16 : 0);
+      }
+    }
+    if (burning) {
+      box(w * 0.8, 0.85, 0.06, protoMat(0x140d08, 0.98), 0, 0.55, 0.3, g, false); // scorch
+    }
+    return g;
+  };
+  shelfUnit(-3.4, -5.55, 2.6);
+  shelfUnit(-0.5, -5.55, 2.6);
+  shelfUnit(2.2, -5.55, 1.7);
+  shelfUnit(3.9, -5.55, 1.9, 0, true); // burning shelf (fire only here + bin)
+  shelfUnit(5.75, -5.55, 1.5);
+  shelfUnit(-2.9, -3.55, 3.2);
+  shelfUnit(0.9, -3.55, 2.2);
+  shelfUnit(6.05, -3.4, 3.4, -Math.PI / 2);
+  sign(["أرشيف الوثائق", "DOCUMENT ARCHIVE", "ملفات • FILES"], "#3a2a16", 1.5, 0.62, -0.5, 2.82, -5.9);
+  sign(["وثائق مهمة", "IMPORTANT DOCUMENTS"], "#5b3a1a", 1.15, 0.44, 5.75, 2.82, -5.9);
+
+  // Waste bin (fire source) at the burning shelf + scattered papers
+  const bin = cyl(0.21, 0.16, 0.52, protoMat(0x3c4148, 0.5, 0.5), FIRE_POS.x, 0.26, -4.78, scene, 20);
+  bin.castShadow = true;
+  cyl(0.22, 0.22, 0.05, protoMat(0x14100c, 0.95), FIRE_POS.x, 0.53, -4.78, scene, 20);
+  for (let i = 0; i < 14; i += 1) {
+    const paper = box(0.3, 0.012, 0.42, M.white, 2.4 + rnd() * 2.6, 0.02 + rnd() * 0.02, -4.6 + rnd() * 1.1, scene, false);
+    paper.rotation.y = rnd() * Math.PI;
+    paper.castShadow = false;
+  }
+
+  // ── Reading tables + chairs + lamps + books ──
+  const table = (cx: number, cz: number, rotY = 0) => {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    g.rotation.y = rotY;
+    scene.add(g);
+    box(2.2, 0.08, 1.05, woodLight, 0, 0.76, 0, g);
+    for (const [lx, lz] of [[-1.0, -0.42], [1.0, -0.42], [-1.0, 0.42], [1.0, 0.42]] as const) {
+      box(0.09, 0.76, 0.09, woodDark, lx, 0.38, lz, g);
+    }
+    box(2.0, 0.18, 0.06, woodMid, 0, 0.62, -0.44, g, false);
+    box(2.0, 0.18, 0.06, woodMid, 0, 0.62, 0.44, g, false);
+    for (const sx of [-0.7, 0, 0.7]) {
+      for (const sz of [-0.78, 0.78]) {
+        box(0.46, 0.06, 0.44, woodMid, sx, 0.46, sz, g);
+        box(0.46, 0.55, 0.06, woodMid, sx, 0.78, sz + (sz > 0 ? 0.22 : -0.22), g, false);
+        for (const [lx, lz] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]] as const) {
+          box(0.05, 0.46, 0.05, woodDark, sx + lx, 0.23, sz + lz, g, false);
+        }
+      }
+    }
+    // Reading lamps + open books + file boxes on top
+    for (const lx of [-0.75, 0.75]) {
+      cyl(0.09, 0.11, 0.04, M.brass, lx, 0.82, 0, g, 14);
+      cyl(0.018, 0.018, 0.34, M.brass, lx, 1.0, 0, g, 8);
+      cyl(0.06, 0.15, 0.14, protoMat(0x1e5c3a, 0.5, 0.3), lx, 1.2, 0, g, 16);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const bk = box(0.34, 0.045, 0.46, protoMat(fileColors[Math.floor(rnd() * fileColors.length)], 0.85),
+        -0.9 + rnd() * 1.8, 0.83, -0.3 + rnd() * 0.6, g, false);
+      bk.rotation.y = (rnd() - 0.5) * 0.7;
+    }
+    return g;
+  };
+  table(-3.4, -0.6);
+  table(-0.6, -0.6); // child hides under this one
+  table(2.3, 1.0, 0.12);
+  // Clerk's desk / counter east
+  box(1.9, 0.09, 0.85, woodLight, 4.7, 0.98, -1.9);
+  box(1.8, 0.92, 0.75, woodMid, 4.7, 0.49, -1.9);
+  box(0.55, 0.4, 0.45, protoMat(0xc8a165, 0.9), 4.25, 1.23, -1.9, scene, false);
+  box(0.5, 0.34, 0.42, protoMat(0x9db8d2, 0.9), 5.15, 1.2, -1.85, scene, false);
+  sign(["مكتب الأرشيف", "ARCHIVE DESK"], "#3a2a16", 1.25, 0.46, 4.7, 1.85, -2.36);
+  // Side reading room (NW alcove) — sweep point
+  box(0.14, 3.0, 1.9, M.wall, -4.85, 1.5, -5.0, scene, false);
+  box(1.6, 3.0, 0.14, M.wall, -5.65, 1.5, -4.08, scene, false);
+  sign(["غرفة قراءة جانبية", "SIDE READING ROOM"], "#33455c", 1.35, 0.5, -5.65, 2.45, -4.0);
+  table(-5.65, -5.15);
+  // Plants, clock, fire-action notice, posters
+  for (const [px, pz] of [[-6.0, 4.9], [6.0, 4.9], [-6.0, -1.2]] as const) {
+    cyl(0.26, 0.2, 0.45, protoMat(0x8a4a2a, 0.85), px, 0.23, pz, scene, 16);
+    const foliage = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), protoMat(0x2e6b3a, 0.9));
+    foliage.position.set(px, 0.95, pz);
+    foliage.scale.y = 1.25;
+    foliage.castShadow = true;
+    scene.add(foliage);
+  }
+  const clockFace = cyl(0.34, 0.34, 0.06, M.white, -4.6, 3.05, 5.6, scene, 28);
+  clockFace.rotation.x = Math.PI / 2;
+  sign(
+    ["عند الحريق: أنذر • أخلِ • أغلق الأبواب • اتصل بالإطفاء", "IN FIRE: ALARM • EVACUATE • CLOSE DOORS • CALL FIRE SERVICE", "لا تستخدم المصعد • NO LIFT IN FIRE"],
+    "#8f1210", 2.5, 0.95, 0.9, 2.5, 5.6, Math.PI,
+  );
+
+  // ── Main exit (south-west, double doors open to lobby) ──
+  const exitSignMesh = (x: number, y: number, z: number, rotY: number, lines: string[]) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.35, 0.52),
+      new THREE.MeshStandardMaterial({
+        map: plateTexture(lines, "#0a7a3d", "#ffffff", 768, 300),
+        emissive: 0x0a7a3d, emissiveIntensity: 0.45, roughness: 0.5,
+      }),
+    );
+    mesh.rotation.y = rotY;
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    return mesh;
+  };
+  for (const dx of [-5.55, -3.65]) {
+    const doorLeaf = box(0.06, 2.3, 0.95, protoMat(0x2e5d43, 0.55, 0.25), dx, 1.15, 6.05);
+    doorLeaf.rotation.y = dx < -4.6 ? 0.5 : -0.5;
+    box(0.04, 0.7, 0.5, M.glassDark, dx, 1.55, 6.05, scene, false).rotation.y = doorLeaf.rotation.y;
+  }
+  exitSignMesh(-4.6, 2.62, 5.58, Math.PI, ["مخرج رئيسي", "MAIN EXIT →"]);
+  sign(["نقطة تجمع خارجية", "ASSEMBLY POINT OUTSIDE"], "#14532d", 1.6, 0.55, -4.6, 2.5, 7.42, Math.PI);
+  // "Cut off" sign, hidden until smoke cuts the main exit
+  const mainCutSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.9, 0.85),
+    new THREE.MeshBasicMaterial({
+      map: plateTexture(
+        ["⚠ المخرج الرئيسي مقطوع بالدخان", "MAIN EXIT CUT OFF BY SMOKE", "استخدم مخرج الطوارئ الجانبي • USE SIDE EMERGENCY EXIT"],
+        "#8f1210", "#ffffff", 900, 420,
+      ),
+    }),
+  );
+  mainCutSign.rotation.y = Math.PI;
+  mainCutSign.position.set(-4.6, 1.75, 5.52);
+  mainCutSign.visible = false;
+  scene.add(mainCutSign);
+
+  // ── Side emergency exit (east, step-free) ──
+  const sideLeaf = box(0.95, 2.3, 0.06, protoMat(0x2e5d43, 0.55, 0.25), 6.75, 1.15, 2.45);
+  sideLeaf.rotation.y = -0.7;
+  exitSignMesh(6.32, 2.62, 1.6, -Math.PI / 2, ["مخرج طوارئ", "EMERGENCY EXIT →"]);
+  sign(
+    ["مخرج بلا درج ♿", "STEP-FREE EXIT ♿", "مناسب للكراسي المتحركة • WHEELCHAIR ACCESSIBLE"],
+    "#14532d", 1.55, 0.78, 6.32, 1.55, 3.05, -Math.PI / 2,
+  );
+  // Ramp wedge visual in the side strip
+  const ramp = box(1.25, 0.07, 1.15, protoMat(0x9a958c, 0.85), 7.05, 0.035, 1.6, scene, false);
+  ramp.rotation.z = 0.045;
+  sign(["نقطة تجمع", "ASSEMBLY POINT"], "#14532d", 1.25, 0.5, 7.72, 2.4, 1.6, -Math.PI / 2);
+
+  // ── Lift (west wall, forbidden) ──
+  box(0.18, 2.6, 1.9, M.steelDark, -6.3, 1.3, -2.2);
+  box(0.06, 2.25, 0.78, M.steel, -6.18, 1.13, -2.6, scene, false);
+  box(0.06, 2.25, 0.78, M.steel, -6.18, 1.13, -1.8, scene, false);
+  box(0.05, 2.25, 0.045, M.black, -6.16, 1.13, -2.2, scene, false);
+  const liftLight = new THREE.MeshBasicMaterial({ color: 0xffb03a });
+  liftLight.userData.base = 0xffb03a;
+  const liftLamp = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), liftLight);
+  liftLamp.position.set(-6.14, 2.42, -2.2);
+  scene.add(liftLamp);
+  sign(
+    ["المصعد", "LIFT", "⚠ لا تستخدم المصعد عند الحريق", "NO LIFT IN FIRE"],
+    "#8f1210", 1.45, 0.95, -6.3, 3.05, -2.2, Math.PI / 2,
+  );
+  cyl(0.035, 0.035, 0.05, M.steel, -6.14, 1.15, -1.25, scene, 12).rotation.z = Math.PI / 2;
+
+  // ── Archive fire door to corridor (clickable open/close) ──
+  const archiveDoor = new THREE.Group();
+  archiveDoor.position.set(2.72, 0, 5.72); // hinge at west jamb
+  scene.add(archiveDoor);
+  const doorPanel = box(0.96, 2.25, 0.07, protoMat(0x7a3a1c, 0.6, 0.15), 0.48, 1.13, 0, archiveDoor);
+  box(0.34, 0.55, 0.03, M.glassDark, 0.48, 1.6, -0.045, archiveDoor, false);
+  box(0.34, 0.55, 0.03, M.glassDark, 0.48, 1.6, 0.045, archiveDoor, false);
+  const doorBar = cyl(0.022, 0.022, 0.8, M.steel, 0.48, 1.02, -0.09, archiveDoor, 12);
+  doorBar.rotation.z = Math.PI / 2;
+  const doorBar2 = cyl(0.022, 0.022, 0.8, M.steel, 0.48, 1.02, 0.09, archiveDoor, 12);
+  doorBar2.rotation.z = Math.PI / 2;
+  sign(["باب الأرشيف — باب حريق", "ARCHIVE FIRE DOOR", "أغلقه بعد الخروج لحصر الدخان", "CLOSE AFTER EXITING TO CONTAIN SMOKE"],
+    "#8a6100", 1.7, 0.85, 3.2, 2.72, 5.58, Math.PI);
+  archiveDoor.rotation.y = -1.15; // starts open (evacuation in progress)
+  void doorPanel;
+  // Corridor: phone/report point + exit door at its south end
+  box(1.1, 2.3, 0.09, protoMat(0x2e5d43, 0.55, 0.25), 5.6, 1.15, 7.42, scene, false);
+  exitSignMesh(5.6, 2.62, 7.38, Math.PI, ["مخرج", "EXIT →"]);
+  sign(["الممر", "CORRIDOR", "إلى الدرج • TO STAIRS"], "#33455c", 1.3, 0.62, 2.1, 2.5, 7.42, Math.PI);
+  const phoneUnit = (x: number, z: number, rotY: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+    box(0.5, 0.72, 0.14, protoMat(0x8f1210, 0.5, 0.25), 0, 1.42, 0, g);
+    box(0.36, 0.26, 0.04, M.black, 0, 1.6, -0.08, g, false);
+    box(0.1, 0.34, 0.07, M.black, 0.33, 1.4, -0.04, g, false);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0x2eff6a });
+    lampMat.userData.base = 0x2eff6a;
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), lampMat);
+    lamp.position.set(-0.16, 1.86, -0.06);
+    g.add(lamp);
+    return lampMat;
+  };
+  const indicatorMats: THREE.MeshBasicMaterial[] = [liftLight];
+  indicatorMats.push(phoneUnit(4.55, 7.4, Math.PI));
+  sign(["هاتف الطوارئ / نقطة البلاغ", "EMERGENCY PHONE / REPORT POINT", "اتصل بالإطفاء • CALL FIRE SERVICE"],
+    "#8f1210", 1.6, 0.8, 4.55, 2.42, 7.42, Math.PI);
+  indicatorMats.push(phoneUnit(7.72, 2.85, -Math.PI / 2));
+  sign(["هاتف الطوارئ", "EMERGENCY PHONE", "اتصل بالإطفاء • CALL FIRE SERVICE"],
+    "#8f1210", 1.35, 0.72, 7.72, 2.42, 2.85, -Math.PI / 2);
+
+  // ── Alarm call point (south wall by main exit) ──
+  const alarmMat = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.45 });
+  box(0.26, 0.36, 0.08, alarmMat, -3.35, 1.42, 5.58);
+  box(0.14, 0.14, 0.03, M.white, -3.35, 1.48, 5.53, scene, false);
+  box(0.16, 0.05, 0.03, M.black, -3.35, 1.32, 5.53, scene, false);
+  sign(["نقطة إنذار الحريق", "FIRE ALARM", "اضغط هنا • PRESS"], "#8f1210", 0.78, 0.5, -3.35, 2.02, 5.58, Math.PI);
+  const sounder = cyl(0.09, 0.1, 0.05, M.red, -3.35, 2.45, 5.55, scene, 24);
+  sounder.rotation.x = Math.PI / 2;
+
+  // ── Extinguisher choice point (south wall by the main exit) ──
+  const unitSpecs: Array<{ type: ExtinguisherVariant; x: number; signAr: string; signEn: string; bg: string }> = [
+    { type: "WATER", x: -2.5, signAr: "ماء", signEn: "WATER — CLASS A", bg: "#8f1210" },
+    { type: "DRY_POWDER_ABC", x: -1.75, signAr: "بودرة جافة ABC", signEn: "DRY POWDER ABC", bg: "#1d4ed8" },
+    { type: "CO2", x: -1.0, signAr: "CO₂ ثاني أكسيد الكربون", signEn: "CO₂ — ELECTRICAL", bg: "#111111" },
+    { type: "WET_CHEMICAL", x: -0.25, signAr: "كيميائية رطبة K", signEn: "WET CHEMICAL — CLASS K", bg: "#7a4a12" },
+  ];
+  const extUnits: SceneRefs["extUnits"] = [];
+  for (const spec of unitSpecs) {
+    const pos = new THREE.Vector3(spec.x, 0.82, 5.28);
+    box(0.24, 0.62, 0.045, M.steelDark, spec.x, 1.14, 5.56);
+    box(0.26, 0.035, 0.26, M.steelDark, spec.x, 0.8, 5.42);
+    box(0.055, 0.04, 0.24, M.steelDark, spec.x, 1.34, 5.44);
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.014, 10, 36), M.black);
+    strap.rotation.x = Math.PI / 2;
+    strap.position.set(spec.x, 1.22, pos.z);
+    strap.castShadow = true;
+    scene.add(strap);
+    const group = buildExtinguisher(1.05, spec.type);
+    group.position.copy(pos);
+    group.rotation.y = Math.PI;
+    scene.add(group);
+    group.add(hoseMesh([
+      new THREE.Vector3(0.05, 0.63, 0), new THREE.Vector3(0.17, 0.55, 0.05),
+      new THREE.Vector3(0.19, 0.3, 0.1), new THREE.Vector3(0.15, 0.12, 0.14),
+    ], 0.015));
+    const wallNozzle = nozzleMesh();
+    wallNozzle.position.set(0.15, 0.06, 0.15);
+    wallNozzle.rotation.z = 0.5;
+    if (spec.type === "CO2") wallNozzle.scale.setScalar(1.5);
+    group.add(wallNozzle);
+    const marker = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 0.37, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffcf4d, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    marker.rotation.x = -Math.PI / 2;
+    marker.position.set(spec.x, 0.02, pos.z - 0.34);
+    scene.add(marker);
+    sign([spec.signAr, spec.signEn], spec.bg, 0.68, 0.38, spec.x, 1.95, 5.58, Math.PI);
+    extUnits.push({ type: spec.type, group, pos, marker, rotY: Math.PI });
+  }
+  sign(["نقطة الطفايات", "EXTINGUISHER POINT"], "#8f1210", 1.6, 0.36, -1.38, 2.45, 5.58, Math.PI);
+
+  // ── People: animated public with roles ──
+  const buildPerson = (
+    id: string, ar: string, en: string,
+    role: ArchivePerson["role"],
+    x: number, z: number,
+    opts: {
+      top: number; trousers: number; skin: number; hair: number;
+      scarf?: number; scale?: number; labelY?: number;
+    },
+    outSlot: THREE.Vector3, speed: number,
+  ): ArchivePerson => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.order = "YXZ";
+    const sc = opts.scale ?? 1;
+    g.scale.setScalar(sc);
+    scene.add(g);
+    const topMat = protoMat(opts.top, 0.8);
+    const trouserMat = protoMat(opts.trousers, 0.85);
+    const skinMat = protoMat(opts.skin, 0.7);
+    const legL = new THREE.Group(); legL.position.set(-0.11, 0.84, 0); g.add(legL);
+    const legR = new THREE.Group(); legR.position.set(0.11, 0.84, 0); g.add(legR);
+    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legL);
+    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legR);
+    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legL, false);
+    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legR, false);
+    box(0.46, 0.64, 0.28, topMat, 0, 1.16, 0, g); // torso
+    box(0.48, 0.1, 0.3, protoMat(opts.trousers, 0.85), 0, 0.86, 0, g, false); // waistband
+    const armL = new THREE.Group(); armL.position.set(-0.29, 1.42, 0); g.add(armL);
+    const armR = new THREE.Group(); armR.position.set(0.29, 1.42, 0); g.add(armR);
+    box(0.12, 0.6, 0.14, topMat, 0, -0.28, 0, armL);
+    box(0.12, 0.6, 0.14, topMat, 0, -0.28, 0, armR);
+    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armL, false);
+    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armR, false);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 20, 16), skinMat);
+    head.position.set(0, 1.66, 0);
+    head.castShadow = true;
+    g.add(head);
+    if (opts.scarf !== undefined) {
+      const scarfMat = protoMat(opts.scarf, 0.85);
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.175, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.72), scarfMat,
+      );
+      cap.position.set(0, 1.68, -0.015);
+      cap.castShadow = true;
+      g.add(cap);
+      const drape = cyl(0.16, 0.24, 0.34, scarfMat, 0, 1.42, -0.03, g, 18);
+      drape.castShadow = false;
+    } else {
+      const hairCap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.163, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        protoMat(opts.hair, 0.9),
+      );
+      hairCap.position.set(0, 1.7, -0.012);
+      hairCap.castShadow = true;
+      g.add(hairCap);
+    }
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: plateTexture([ar, en], "#2a1c10", "#ffffff", 512, 192),
+      transparent: true, depthWrite: false,
+    }));
+    label.scale.set(0.95, 0.356, 1);
+    label.position.set(0, (opts.labelY ?? 2.14) / sc, 0);
+    label.renderOrder = 16;
+    g.add(label);
+    return {
+      id, ar, en, role, group: g, legL, legR, armL, armR, wheels: [],
+      state: "idle", directed: false, out: false, hazardEmitted: false,
+      phase: 0, speed, walkPhase: rnd() * Math.PI * 2, baseX: x, baseZ: z,
+      route: [], routeIdx: 0, dest: "main", outSlot, pauseUntil: 0,
+    };
+  };
+
+  const mainSlot = (i: number) => new THREE.Vector3(-5.3 + (i % 4) * 0.52, 0, 6.45 + Math.floor(i / 4) * 0.55);
+  const sideSlot = (i: number) => new THREE.Vector3(6.95 + (i % 2) * 0.5, 0, 0.62 + Math.floor(i / 2) * 0.52);
+
+  // Wheelchair visitor: seated figure + wheelchair with rotating wheels
+  const wheelchairPerson = (() => {
+    const p = buildPerson(
+      "WHEELCHAIR_VISITOR", "زائرة على كرسي متحرك", "WHEELCHAIR VISITOR", "wheelchair",
+      1.15, 2.05,
+      { top: 0x7a3a6b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0xe8e0d0, labelY: 1.85 },
+      new THREE.Vector3(7.2, 0, 2.62), 1.05,
+    );
+    const g = p.group;
+    // Seat the figure: torso/head/arms lower, legs bent forward
+    g.children.forEach((child) => {
+      if (child !== p.legL && child !== p.legR && child !== p.armL && child !== p.armR) {
+        child.position.y -= 0.42;
+      }
+    });
+    p.armL.position.y -= 0.42;
+    p.armR.position.y -= 0.42;
+    for (const leg of [p.legL, p.legR]) {
+      leg.position.y = 0.52;
+      leg.rotation.x = -1.35; // thighs forward
+      leg.children[0].position.y = -0.22;
+      leg.children[0].scale.y = 0.55;
+      leg.children[1].position.set(0, -0.42, 0.16); // shoe on footrest
+    }
+    // Wheelchair frame
+    const frame = new THREE.Group();
+    g.add(frame);
+    box(0.52, 0.07, 0.5, protoMat(0x2b3440, 0.7), 0, 0.5, -0.02, frame); // seat
+    box(0.52, 0.55, 0.07, protoMat(0x2b3440, 0.7), 0, 0.82, -0.28, frame); // backrest
+    box(0.07, 0.05, 0.45, M.black, -0.31, 0.72, 0, frame, false); // armrests
+    box(0.07, 0.05, 0.45, M.black, 0.31, 0.72, 0, frame, false);
+    box(0.4, 0.04, 0.22, M.steelDark, 0, 0.14, 0.38, frame, false); // footrest
+    cyl(0.02, 0.02, 0.5, M.steel, -0.24, 0.35, 0.3, frame, 8).rotation.x = 0.5;
+    cyl(0.02, 0.02, 0.5, M.steel, 0.24, 0.35, 0.3, frame, 8).rotation.x = 0.5;
+    box(0.34, 0.05, 0.06, M.black, 0, 1.12, -0.34, frame, false); // push handles bar
+    const makeWheel = (x: number, z: number, r: number) => {
+      const wheel = new THREE.Group();
+      wheel.position.set(x, r, z);
+      frame.add(wheel);
+      const tyre = new THREE.Mesh(new THREE.TorusGeometry(r, 0.028, 10, 30), M.rubber);
+      tyre.rotation.y = Math.PI / 2;
+      tyre.castShadow = true;
+      wheel.add(tyre);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.82, 0.012, 8, 26), M.steel);
+      rim.rotation.y = Math.PI / 2;
+      wheel.add(rim);
+      for (let i = 0; i < 3; i += 1) {
+        const spoke = box(0.02, r * 1.9, 0.02, M.steel, 0, 0, 0, wheel, false);
+        spoke.rotation.x = (i / 3) * Math.PI;
+      }
+      cyl(0.045, 0.045, 0.07, M.steelDark, 0, 0, 0, wheel, 12).rotation.z = Math.PI / 2;
+      return wheel;
+    };
+    p.wheels = [
+      makeWheel(-0.34, -0.08, 0.31),
+      makeWheel(0.34, -0.08, 0.31),
+      makeWheel(-0.24, 0.42, 0.09),
+      makeWheel(0.24, 0.42, 0.09),
+    ];
+    // Bag on her lap
+    box(0.34, 0.26, 0.14, protoMat(0x8a4a2a, 0.85), 0, 0.72, 0.16, frame, false);
+    p.group.rotation.y = -2.6; // facing the tables / fire side
+    return p;
+  })();
+
+  const child = buildPerson(
+    "CHILD", "طفل مختبئ", "HIDDEN CHILD", "child",
+    -0.6, -0.55,
+    { top: 0xf2c41c, trousers: 0x2456a6, skin: 0xd8a878, hair: 0x2a1c10, scale: 0.62, labelY: 1.35 },
+    sideSlot(8), 1.5,
+  );
+  // Crouched under the reading table, peeking out, arms up
+  child.group.position.y = 0;
+  child.legL.rotation.x = -2.2;
+  child.legR.rotation.x = -2.2;
+  child.group.rotation.x = 0.35;
+  child.armL.rotation.z = 2.4;
+  child.armR.rotation.z = -2.4;
+  const childCallout = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: plateTexture(["ماما! 😢", "MAMA!"], "#8f1210", "#ffffff", 384, 192),
+    transparent: true, depthWrite: false,
+  }));
+  childCallout.scale.set(0.85, 0.425, 1);
+  childCallout.position.set(-0.6, 1.45, -0.55);
+  childCallout.renderOrder = 17;
+  scene.add(childCallout);
+
+  const mother = buildPerson(
+    "MOTHER", "أم الطفل", "MOTHER", "mother",
+    -3.55, 4.35,
+    { top: 0xc0392b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x33455c },
+    mainSlot(7), 1.55,
+  );
+  mother.group.rotation.y = Math.PI; // facing into the hall, shouting
+  mother.armL.rotation.z = 2.7;
+  mother.armR.rotation.z = -2.7;
+
+  const clerk = buildPerson(
+    "ARCHIVE_CLERK", "موظف الأرشيف", "ARCHIVE CLERK", "clerk",
+    4.55, -0.85,
+    { top: 0xe8e4da, trousers: 0x3a3f47, skin: 0x8a5a3b, hair: 0x1c130c },
+    mainSlot(6), 1.6,
+  );
+  clerk.group.rotation.y = Math.PI; // facing the shelves/fire
+  // Document box carried in both arms
+  const docBox = box(0.46, 0.34, 0.36, protoMat(0xc8a165, 0.9), 0, 1.12, 0.34, clerk.group, false);
+  box(0.34, 0.1, 0.02, M.white, 0, 1.16, 0.53, clerk.group, false);
+  void docBox;
+  clerk.armL.rotation.x = -1.15;
+  clerk.armR.rotation.x = -1.15;
+
+  const filming = buildPerson(
+    "FILMING_VISITOR", "زائر يصوّر", "FILMING VISITOR", "filming",
+    -1.6, 2.55,
+    { top: 0x1d4ed8, trousers: 0x22252b, skin: 0xd8a878, hair: 0x1c130c },
+    mainSlot(5), 1.6,
+  );
+  filming.group.rotation.y = Math.PI + 0.25; // phone up toward the fire, blocking aisle
+  filming.armR.rotation.x = -2.5; // phone held high
+  filming.armL.rotation.x = -0.5;
+  box(0.09, 0.17, 0.025, M.black, 0.3, 2.02, 0.22, filming.group, false);
+  box(0.075, 0.15, 0.01, new THREE.MeshBasicMaterial({ color: 0xffd9a8 }), 0.3, 2.02, 0.24, filming.group, false);
+
+  const liftVisitor = buildPerson(
+    "LIFT_VISITOR", "زائر متجه للمصعد", "VISITOR → LIFT", "lift",
+    -3.9, 1.35,
+    { top: 0x2e6b46, trousers: 0x5c4a33, skin: 0x6b4429, hair: 0x1c130c },
+    mainSlot(4), 1.6,
+  );
+  liftVisitor.group.rotation.y = -Math.PI / 2; // toward the lift (west)
+  box(0.3, 0.42, 0.16, protoMat(0x7c2d12, 0.85), -0.42, 0.95, 0, liftVisitor.group, false); // bag
+
+  const visitorA = buildPerson(
+    "VISITOR_A", "زائرة أ", "VISITOR A", "ordinary",
+    -4.55, -2.55,
+    { top: 0xd8e021, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x9a3a5c },
+    mainSlot(0), 1.65,
+  );
+  visitorA.group.rotation.y = Math.PI;
+  const visitorB = buildPerson(
+    "VISITOR_B", "زائر ب", "VISITOR B", "ordinary",
+    0.85, -2.35,
+    { top: 0xe8641c, trousers: 0x2b3440, skin: 0x8a5a3b, hair: 0x1c130c },
+    mainSlot(1), 1.7,
+  );
+  visitorB.group.rotation.y = 2.7;
+  box(0.3, 0.4, 0.08, protoMat(0x9db8d2, 0.85), 0.38, 1.0, 0.1, visitorB.group, false); // book under arm
+  const visitorC = buildPerson(
+    "VISITOR_C", "زائرة ج", "VISITOR C", "ordinary",
+    4.95, 2.1,
+    { top: 0x5b8a72, trousers: 0x3a3f47, skin: 0xd8a878, hair: 0x4a2c14 },
+    mainSlot(2), 1.6,
+  );
+  visitorC.group.rotation.y = -2.9;
+
+  const people: ArchivePerson[] = [
+    wheelchairPerson, child, mother, clerk, filming, liftVisitor,
+    visitorA, visitorB, visitorC,
+  ];
+
+  // ── Fire at the bin / wooden shelf (only fire source) ──
+  const flameSprites: THREE.Sprite[] = [];
+  const flameData: FlameSpriteData[] = [];
+  for (let i = 0; i < 12; i += 1) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: flameTex, transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    flameData.push({
+      cx: FIRE_POS.x + (rnd() - 0.5) * 1.25,
+      cz: FIRE_POS.z + 0.22 + (rnd() - 0.5) * 0.4,
+      baseY: i < 4 ? 0.18 : 0.55, w: 0.65 + rnd() * 0.5,
+      h: 1.45 + rnd() * 0.95, ph: rnd() * Math.PI * 2, sp: 5 + rnd() * 5,
+    });
+    sp.renderOrder = 10;
+    scene.add(sp);
+    flameSprites.push(sp);
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity: 0.42,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  glow.position.set(FIRE_POS.x, 1.15, FIRE_POS.z + 0.4);
+  glow.scale.set(2.6, 1.9, 1);
+  glow.renderOrder = 9;
+  scene.add(glow);
+  const glow2 = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity: 0.3,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  glow2.position.set(FIRE_POS.x, 0.8, FIRE_POS.z + 0.35);
+  glow2.scale.set(1.5, 1.05, 1);
+  glow2.renderOrder = 9;
+  scene.add(glow2);
+
+  const FP_N = 260;
+  const fpGeo = new THREE.BufferGeometry();
+  const fpSeed: ParticleSeed[] = [];
+  for (let i = 0; i < FP_N; i += 1) {
+    fpSeed.push({ a: rnd() * Math.PI * 2, r: Math.sqrt(rnd()), h: rnd(), sp: 0.55 + rnd() * 0.8, drift: (rnd() - 0.5) * 0.12, sw: 0 });
+  }
+  fpGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(FP_N * 3), 3));
+  const flamePoints = new THREE.Points(fpGeo, new THREE.PointsMaterial({
+    map: dropTex, size: 0.16, transparent: true, opacity: 0.85, color: 0xffa63e,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  }));
+  flamePoints.frustumCulled = false;
+  flamePoints.renderOrder = 11;
+  scene.add(flamePoints);
+
+  const EM_N = 90;
+  const emGeo = new THREE.BufferGeometry();
+  const emSeed: ParticleSeed[] = [];
+  for (let i = 0; i < EM_N; i += 1) {
+    emSeed.push({ a: rnd() * Math.PI * 2, r: Math.sqrt(rnd()) * 0.5, h: rnd(), sp: 0.25 + rnd() * 0.5, drift: 0, sw: rnd() * 9 });
+  }
+  emGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(EM_N * 3), 3));
+  const embers = new THREE.Points(emGeo, new THREE.PointsMaterial({
+    map: dropTex, size: 0.035, transparent: true, opacity: 0.95, color: 0xffc46b,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  }));
+  embers.frustumCulled = false;
+  embers.renderOrder = 12;
+  scene.add(embers);
+
+  const smokeSprites: THREE.Sprite[] = [];
+  const smokeData: SmokeSpriteData[] = [];
+  for (let i = 0; i < 18; i += 1) {
+    const ssp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, opacity: 0.4, depthWrite: false, color: 0x9a968f,
+    }));
+    smokeData.push({ h: rnd(), x: (rnd() - 0.5) * 1.1, z: (rnd() - 0.5) * 0.7, sp: 0.05 + rnd() * 0.05, rot: (rnd() - 0.5) * 0.5 });
+    ssp.renderOrder = 13;
+    scene.add(ssp);
+    smokeSprites.push(ssp);
+  }
+  // Descending grey smoke layer across the hall ceiling
+  const smokeLayer: THREE.Sprite[] = [];
+  for (let i = 0; i < 14; i += 1) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, opacity: 0.1, depthWrite: false, color: 0x8f8b85,
+    }));
+    sp.position.set(-5.4 + (i % 7) * 1.8, 3.35, -4.6 + Math.floor(i / 7) * 4.6 + (i % 3) * 0.8);
+    sp.scale.set(3.6, 1.6, 1);
+    sp.renderOrder = 13;
+    scene.add(sp);
+    smokeLayer.push(sp);
+  }
+  // Dense smoke that will cut the main exit (hidden until the cut)
+  const mainSmoke: THREE.Sprite[] = [];
+  for (let i = 0; i < 8; i += 1) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, opacity: 0, depthWrite: false, color: 0x555250,
+    }));
+    sp.position.set(-4.6 + (rnd() - 0.5) * 1.3, 0.7 + rnd() * 1.9, 5.35 + rnd() * 0.9);
+    sp.scale.set(2.2 + rnd() * 1.2, 1.7 + rnd(), 1);
+    sp.renderOrder = 14;
+    sp.visible = false;
+    scene.add(sp);
+    mainSmoke.push(sp);
+  }
+  // Corridor smoke (grows while the archive door stands open)
+  const corridorSmoke: THREE.Sprite[] = [];
+  for (let i = 0; i < 8; i += 1) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, opacity: 0, depthWrite: false, color: 0x7d7973,
+    }));
+    sp.position.set(2.2 + i * 0.55, 2.5 - (i % 3) * 0.55, 6.6 + (rnd() - 0.5) * 0.7);
+    sp.scale.set(2.4, 1.5, 1);
+    sp.renderOrder = 14;
+    scene.add(sp);
+    corridorSmoke.push(sp);
+  }
+
+  const SP_N = 700;
+  const spGeo = new THREE.BufferGeometry();
+  const spPos = new Float32Array(SP_N * 3);
+  for (let i = 0; i < SP_N; i += 1) spPos[i * 3 + 1] = -50;
+  spGeo.setAttribute("position", new THREE.BufferAttribute(spPos, 3));
+  const spray = new THREE.Points(spGeo, new THREE.PointsMaterial({
+    map: dropTex, size: 0.052, transparent: true, opacity: 0.5, color: 0xf2f8ff,
+    depthWrite: false, sizeAttenuation: true,
+  }));
+  spray.frustumCulled = false;
+  spray.renderOrder = 14;
+  scene.add(spray);
+
+  const blanket = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: dropTex, transparent: true, opacity: 0, color: 0xffffff, depthWrite: false,
+  }));
+  blanket.position.set(FIRE_POS.x, 0.85, FIRE_POS.z + 0.4);
+  blanket.scale.set(0.7, 0.35, 1);
+  blanket.renderOrder = 15;
+  scene.add(blanket);
+  const blanket2 = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: dropTex, transparent: true, opacity: 0, color: 0xf2f8ff, depthWrite: false,
+  }));
+  blanket2.position.set(FIRE_POS.x + 0.3, 0.6, FIRE_POS.z + 0.55);
+  blanket2.scale.set(0.5, 0.25, 1);
+  blanket2.renderOrder = 15;
+  scene.add(blanket2);
+
+  const viewmodel = buildExtinguisher(1.0, "WATER");
+  viewmodel.position.set(-0.44, -0.78, -0.88);
+  viewmodel.rotation.set(0.06, 0.5, 0.05);
+  viewmodel.visible = false;
+  viewmodel.traverse((o) => {
+    o.castShadow = false;
+    o.receiveShadow = false;
+  });
+  const viewNozzle = nozzleMesh();
+  viewNozzle.visible = false;
+
+  return {
+    scene, hemiLight, ceilLight, fillLight, fireLight, fireLight2,
+    flameSprites, flameData, glow, glow2, flamePoints, fpSeed,
+    embers, emSeed, smokeSprites, smokeData,
+    spray, sprayVel: new Float32Array(SP_N * 3), sprayLife: new Float32Array(SP_N),
+    blanket, blanket2,
+    wallExtinguisher: extUnits[0].group,
+    marker: extUnits[0].marker,
+    viewmodel, viewHose: null, viewNozzle,
+    valveWheel: archiveDoor,
+    valveWheelMat: alarmMat,
+    fireBase: FIRE_POS,
+    bracketPos: new THREE.Vector3(-2.5, 1.45, 5.28),
+    // valvePos = archive fire door (key 4 slot)
+    valvePos: new THREE.Vector3(3.2, 1.3, 5.6),
+    kind: "archive",
+    isChoice: true,
+    arcZone: null, // smoke exposure is modelled separately
+    sparkOrigin: FIRE_POS.clone(),
+    windSock: null,
+    bounds: { minX: -6.05, maxX: 7.5, minZ: -5.62, maxZ: 7.18 },
+    colliders: [
+      [-4.85, -5.95, 6.4, -5.18], // north shelves
+      [-4.6, -3.95, -1.2, -3.15], // shelf row A
+      [-0.3, -3.95, 2.1, -3.15], // shelf row B
+      [5.7, -5.2, 6.4, -1.7], // east shelves
+      [-4.65, -1.35, -2.15, 0.15], // reading table 1
+      [-1.85, -1.35, 0.65, 0.15], // reading table 2 (child)
+      [1.05, 0.25, 3.55, 1.75], // reading table 3
+      [3.7, -2.4, 5.7, -1.4], // clerk desk
+      [-6.45, -3.3, -5.95, -1.1], // lift
+      [-6.45, -6.0, -4.75, -4.0], // side reading room block
+      [-2.95, 5.05, 0.2, 5.72], // extinguisher point
+      [-6.45, 5.55, -5.25, 5.9], // south wall west of main exit
+      [-3.95, 5.55, 2.65, 5.9], // south wall middle
+      [3.75, 5.55, 6.45, 5.9], // south wall east of archive door
+      [-2.7, 5.9, 1.6, 7.55], // blocked middle-south void
+      [6.28, -6.0, 6.62, 0.95], // east wall north of side exit
+      [6.28, 2.25, 6.62, 5.72], // east wall south of side exit
+      [6.45, -0.2, 7.85, 0.05], // side strip north cap
+      [6.45, 3.15, 7.85, 5.72], // side strip south block
+    ],
+    extUnits,
+    smokeLayer,
+    shutterPos: new THREE.Vector3(-4.6, 1.3, 5.6), // main exit
+    flammablesPos: new THREE.Vector3(-6.15, 1.4, -2.2), // lift
+    people,
+    archiveDoor,
+    mainExitPos: new THREE.Vector3(-4.6, 1.3, 5.6),
+    sideExitPos: new THREE.Vector3(6.45, 1.3, 1.6),
+    liftPos: new THREE.Vector3(-6.15, 1.4, -2.2),
+    phonePos: new THREE.Vector3(4.55, 1.45, 7.25),
+    phone2Pos: new THREE.Vector3(7.55, 1.45, 2.85),
+    sweepPos: new THREE.Vector3(-5.0, 1.1, -4.35),
+    windowPos: new THREE.Vector3(-1.6, 2.35, -5.85),
+    mainSmoke,
+    corridorSmoke,
+    mainCutSign,
+    childCallout,
+    arcLight: null,
+    arcSprites: [],
+    sparks: null,
+    sparkSeed: [],
+    indicatorMats,
+    alarmPos: new THREE.Vector3(-3.35, 1.42, 5.5),
+    alarmMat,
+    controlPos: new THREE.Vector3(4.55, 1.45, 7.25),
+    controlMat: alarmMat,
+    exitPos: new THREE.Vector3(-4.6, 1.2, 5.6),
+    // panelPos = lift doors (temptation slot)
+    panelPos: new THREE.Vector3(-6.15, 1.4, -2.2),
+  };
+}
+
 // ── Simulator component ──────────────────────────────────────────────────
 
 interface GameState {
@@ -4889,6 +5872,26 @@ interface GameState {
   sprayCursor: number;
   sprayAcc: number;
   valveAnim: number;
+  // Archive room state (inert in other rooms)
+  mainExitCut: boolean;
+  doorOpen: boolean;
+  doorContained: boolean;
+  roomsSwept: boolean;
+  crouching: boolean;
+  crouchAmt: number;
+  smokeExposure: number;
+  denseSmokeTime: number;
+  lastExposureAt: number;
+  corridorSmokeAmt: number;
+  childReunited: boolean;
+  wheelchairAssisted: boolean;
+  clerkStopped: boolean;
+  lastCryAt: number;
+  lastMotherCallAt: number;
+  lastClerkCallAt: number;
+  lastSqueakAt: number;
+  lastCoughAt: number;
+  smokeWarned: boolean;
 }
 
 function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
@@ -4914,6 +5917,10 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
                 ? // South walkway: line 3 + hydraulic unit ahead,
                   // muster/exit behind-left, e-stop pedestal ahead-right.
                   new THREE.Vector3(-2.3, 1.62, 3.9)
+                : kind === "archive"
+                  ? // Public archive hall: shelves + bin fire ahead,
+                    // main exit behind-left, side exit to the east.
+                    new THREE.Vector3(2.2, 1.62, 4.25)
             : new THREE.Vector3(0.95, 1.62, 2.55),
     yaw:
       kind === "panel"
@@ -4926,6 +5933,8 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
               ? -0.28
               : kind === "industrial"
                 ? -0.32
+                : kind === "archive"
+                  ? -0.28
               : 0.3,
     pitch: -0.05,
     keys: new Set(),
@@ -4980,6 +5989,25 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
     sprayCursor: 0,
     sprayAcc: 0,
     valveAnim: -1,
+    mainExitCut: false,
+    doorOpen: true,
+    doorContained: false,
+    roomsSwept: false,
+    crouching: false,
+    crouchAmt: 0,
+    smokeExposure: 0,
+    denseSmokeTime: 0,
+    lastExposureAt: -99,
+    corridorSmokeAmt: 0,
+    childReunited: false,
+    wheelchairAssisted: false,
+    clerkStopped: false,
+    lastCryAt: -99,
+    lastMotherCallAt: -99,
+    lastClerkCallAt: -99,
+    lastSqueakAt: -99,
+    lastCoughAt: -99,
+    smokeWarned: false,
   };
 }
 
@@ -5036,7 +6064,8 @@ export function Simulator3D({
   const isWarehouseRoom = scenarioCode === "WAREHOUSE_FIRE";
   const isGasStationRoom = scenarioCode === "GASOLINE_FIRE";
   const isIndustrialRoom = scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE";
-  const isChoiceRoom = isPanelRoom || isTransformerRoom || isWarehouseRoom || isGasStationRoom || isIndustrialRoom;
+  const isArchiveRoom = scenarioCode === "WOODEN_ROOM_FIRE";
+  const isChoiceRoom = isPanelRoom || isTransformerRoom || isWarehouseRoom || isGasStationRoom || isIndustrialRoom || isArchiveRoom;
   const roomKind: SceneRefs["kind"] = isTransformerRoom
     ? "transformer"
     : isWarehouseRoom
@@ -5045,6 +6074,8 @@ export function Simulator3D({
         ? "gas-station"
         : isIndustrialRoom
           ? "industrial"
+          : isArchiveRoom
+            ? "archive"
       : isPanelRoom
         ? "panel"
         : "kitchen";
@@ -5263,6 +6294,80 @@ export function Simulator3D({
     burst(0, 520, 340);
     burst(0.38, 560, 320);
   }, []);
+  // Archive room voices (synthesized, through master gain so the
+  // mute toggle silences them): child cry, mother/clerk callouts,
+  // wheelchair squeak, door slam, window glass, smoke cough.
+  const voiceBurst = useCallback((from: number, to: number, dur: number, vol: number, delay = 0, type: OscillatorType = "sawtooth") => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      const osc = audio.ctx.createOscillator();
+      const gain = audio.ctx.createGain();
+      const t0 = audio.ctx.currentTime + delay;
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), t0 + dur);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur + 0.04);
+      osc.connect(gain);
+      gain.connect(audio.master);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.08);
+    } catch {
+      /* audio unavailable */
+    }
+  }, []);
+  const sndChildCry = useCallback((vol = 0.07) => {
+    voiceBurst(980, 620, 0.34, vol, 0, "sine");
+    voiceBurst(1050, 640, 0.4, vol, 0.42, "sine");
+    voiceBurst(920, 560, 0.46, vol * 0.9, 0.92, "sine");
+  }, [voiceBurst]);
+  const sndMotherCall = useCallback((vol = 0.1) => {
+    voiceBurst(760, 480, 0.3, vol);
+    voiceBurst(820, 460, 0.36, vol, 0.4);
+  }, [voiceBurst]);
+  const sndClerkCall = useCallback((vol = 0.09) => {
+    voiceBurst(430, 300, 0.28, vol);
+    voiceBurst(470, 290, 0.32, vol, 0.36);
+  }, [voiceBurst]);
+  const sndSqueak = useCallback(() => {
+    voiceBurst(2100, 2600, 0.09, 0.022, 0, "sine");
+  }, [voiceBurst]);
+  const noiseBurst = useCallback((freq: number, dur: number, vol: number, type: BiquadFilterType = "lowpass") => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      const src = audio.ctx.createBufferSource();
+      src.buffer = audio.noiseBuf;
+      const filter = audio.ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      const gain = audio.ctx.createGain();
+      const now = audio.ctx.currentTime;
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audio.master);
+      src.start(now, Math.random() * 1.5, dur + 0.05);
+    } catch {
+      /* audio unavailable */
+    }
+  }, []);
+  const sndDoor = useCallback((closing: boolean) => {
+    noiseBurst(closing ? 240 : 420, closing ? 0.32 : 0.2, closing ? 0.22 : 0.1);
+    if (closing) beep(90, 0.25, "sine", 0.16);
+  }, [beep, noiseBurst]);
+  const sndGlass = useCallback(() => {
+    noiseBurst(5200, 0.5, 0.2, "highpass");
+    beep(3400, 0.18, "square", 0.05);
+    delaySnd(() => beep(2600, 0.22, "square", 0.04), 90);
+  }, [beep, delaySnd, noiseBurst]);
+  const sndCough = useCallback(() => {
+    noiseBurst(900, 0.16, 0.13, "bandpass");
+    delaySnd(() => noiseBurst(800, 0.18, 0.11, "bandpass"), 220);
+  }, [delaySnd, noiseBurst]);
   // Control-room phone/radio: two-tone ring bursts while the call
   // connects, then a distinct ascending confirmation chirp — pitched
   // where phone speakers reproduce it clearly.
@@ -5592,7 +6697,12 @@ export function Simulator3D({
         }
       }
       if (nearest < 0 || nearestDist > 2.6) {
-        say(isIndustrialRoom
+        say(isArchiveRoom
+          ? t(
+              "People first. The extinguisher point is on the south wall by the main exit: water, ABC powder, CO₂, or wet chemical — only for a small fire with the exit behind you.",
+              "الأشخاص أولًا. نقطة الطفايات على الجدار الجنوبي قرب المخرج الرئيسي: ماء، بودرة ABC، CO₂، أو كيميائية رطبة — لحريق صغير فقط والمخرج خلفك.",
+            )
+          : isIndustrialRoom
           ? t(
               "Go to the extinguisher point on the south wall and choose a type: ABC powder, foam AFFF, CO₂, wet chemical, or water.",
               "توجّه لنقطة الطفايات على الجدار الجنوبي واختر النوع: بودرة ABC أو رغوة AFFF أو CO₂ أو كيميائية رطبة أو ماء.",
@@ -5676,7 +6786,7 @@ export function Simulator3D({
     setHud((h) => ({ ...h, hasExtinguisher: true }));
     sndClick();
     delaySnd(sndOk, 120);
-  }, [applyViewmodelType, delaySnd, emit, extName, initAudio, isChoiceRoom, isGasStationRoom, isIndustrialRoom, isTransformerRoom, say, sndClick, sndOk, t]);
+  }, [applyViewmodelType, delaySnd, emit, extName, initAudio, isArchiveRoom, isChoiceRoom, isGasStationRoom, isIndustrialRoom, isTransformerRoom, say, sndClick, sndOk, t]);
 
   const pullPin = useCallback(() => {
     initAudio();
@@ -5736,6 +6846,37 @@ export function Simulator3D({
     sndOk();
   }, [emit, initAudio, say, sndOk, t]);
 
+  const archiveRoute = useCallback((person: ArchivePerson, dest: "main" | "side") => {
+    const from = person.group.position;
+    const slot = dest === "side"
+      ? person.role === "wheelchair"
+        ? person.outSlot
+        : new THREE.Vector3(6.95 + (person.id.length % 2) * 0.5, 0, 0.62 + (person.id.charCodeAt(0) % 5) * 0.52)
+      : person.outSlot;
+    const pts: THREE.Vector3[] = [];
+    const aisleZ = dest === "main" ? 3.9 : 2.9;
+    if (from.x < -3.8 && from.z < 0.5) {
+      pts.push(new THREE.Vector3(-5.35, 0, from.z));
+      pts.push(new THREE.Vector3(-5.35, 0, aisleZ));
+    } else if (Math.abs(from.z - aisleZ) > 0.4) {
+      pts.push(new THREE.Vector3(from.x, 0, aisleZ));
+    }
+    if (dest === "main") {
+      pts.push(new THREE.Vector3(-2.4, 0, 3.9));
+      pts.push(new THREE.Vector3(-4.6, 0, 4.8));
+      pts.push(new THREE.Vector3(-4.6, 0, 6.05));
+    } else {
+      pts.push(new THREE.Vector3(3.4, 0, 2.9));
+      pts.push(new THREE.Vector3(5.7, 0, 1.8));
+      pts.push(new THREE.Vector3(6.95, 0, 1.6));
+    }
+    pts.push(slot.clone());
+    person.route = pts;
+    person.routeIdx = 0;
+    person.dest = dest;
+  }, []);
+
+
   const raiseAlarm = useCallback(() => {
     initAudio();
     const game = gameRef.current;
@@ -5746,8 +6887,10 @@ export function Simulator3D({
       return;
     }
     const alarm = refs?.alarmPos ?? new THREE.Vector3(-3.95, 1.42, 3.05);
-    if (Math.hypot(game.pos.x - alarm.x, game.pos.z - alarm.z) > (isGasStationRoom || isIndustrialRoom ? 2.4 : 1.9)) {
-      say(isIndustrialRoom
+    if (Math.hypot(game.pos.x - alarm.x, game.pos.z - alarm.z) > (isGasStationRoom || isIndustrialRoom || isArchiveRoom ? 2.4 : 1.9)) {
+      say(isArchiveRoom
+        ? t("Move closer to the fire alarm call point on the south wall by the main exit.", "اقترب من نقطة إنذار الحريق على الجدار الجنوبي قرب المخرج الرئيسي.")
+        : isIndustrialRoom
         ? t("Move closer to the fire alarm call point on the south wall.", "اقترب من نقطة إنذار الحريق على الجدار الجنوبي.")
         : isGasStationRoom
         ? t("Move closer to the fire alarm call point by the safe exit.", "اقترب من نقطة إنذار الحريق بجانب المخرج الآمن.")
@@ -5767,7 +6910,21 @@ export function Simulator3D({
         if (worker.role === "normal") worker.directed = true;
       }
     }
-    say(isIndustrialRoom
+    // Archive: alarm alone moves ordinary visitors to the main exit;
+    // wheelchair visitor, mother/child, clerk, filming and lift
+    // visitors still need direct direction/assist in person.
+    if (isArchiveRoom && refs?.people) {
+      for (const person of refs.people) {
+        if (person.role === "ordinary" && !person.out && person.state === "idle") {
+          person.directed = true;
+          person.state = "evacuating";
+          archiveRoute(person, "main");
+        }
+      }
+    }
+    say(isArchiveRoom
+      ? t("Fire alarm raised. Ordinary visitors are evacuating through the main exit — now direct the special cases in person: wheelchair visitor, mother and hidden child, clerk, filming visitor, lift visitor. Smoke is filling the corridor side.", "تم إطلاق إنذار الحريق. الزوار العاديون يخلون من المخرج الرئيسي — الآن وجّه الحالات الخاصة بنفسك: زائرة الكرسي المتحرك، الأم والطفل المختبئ، الموظف، الزائر الذي يصوّر، وزائر المصعد. الدخان يملأ جهة الممر.")
+      : isIndustrialRoom
       ? t("Fire alarm raised. Workers who know the procedure are evacuating to the muster point — direct anyone still pushing, frozen or going back.", "تم إطلاق إنذار الحريق. العمال الذين يعرفون الإجراء يخلون لنقطة التجمع — وجّه من ما زال يتقدم أو متجمدًا أو عائدًا.")
       : isGasStationRoom
       ? t("Fire alarm raised. Forecourt alerted — customers upwind, no vehicle may start or move.", "تم إطلاق إنذار الحريق وتنبيه الساحة — العملاء عكس اتجاه الريح، ولا تُشغَّل أو تُحرَّك أي مركبة.")
@@ -5778,7 +6935,7 @@ export function Simulator3D({
         : t("Fire alarm raised. Occupants alerted.", "تم إطلاق إنذار الحريق وتنبيه الموجودين."));
     setHud((h) => ({ ...h, alarmRaised: true }));
     sndAlarm();
-  }, [emit, initAudio, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, sndAlarm, t]);
+  }, [archiveRoute, emit, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, sndAlarm, t]);
 
   const isolatePower = useCallback(() => {
     initAudio();
@@ -6341,9 +7498,35 @@ export function Simulator3D({
     initAudio();
     const game = gameRef.current;
     const refs = sceneRef.current;
-    if (!game.started || game.finished || !isIndustrialRoom) return;
+    if (!game.started || game.finished || (!isIndustrialRoom && !isArchiveRoom)) return;
     if (game.fireServiceCalled) {
       say(t("Fire service already called.", "تم الاتصال بخدمة الإطفاء بالفعل."));
+      return;
+    }
+    if (isArchiveRoom) {
+      const phoneA = refs?.phonePos ?? new THREE.Vector3(4.55, 1.45, 7.25);
+      const phoneB = refs?.phone2Pos ?? new THREE.Vector3(7.55, 1.45, 2.85);
+      const nearPhone =
+        Math.hypot(game.pos.x - phoneA.x, game.pos.z - phoneA.z) <= 2.6 ||
+        Math.hypot(game.pos.x - phoneB.x, game.pos.z - phoneB.z) <= 2.6;
+      if (!nearPhone) {
+        say(t(
+          "Move to an emergency phone/report point — in the corridor outside the archive door, or outside the side emergency exit — to call the fire service.",
+          "توجّه لهاتف طوارئ/نقطة بلاغ — في الممر خارج باب الأرشيف، أو خارج مخرج الطوارئ الجانبي — للاتصال بالإطفاء.",
+        ));
+        return;
+      }
+      game.fireServiceCalled = true;
+      emit("fire_service_called");
+      const outCount = refs?.people ? refs.people.filter((pp) => pp.out).length : 0;
+      const totalCount = refs?.people ? refs.people.length : 0;
+      say(t(
+        `Fire service called: fire in the public archive hall, wooden shelves and file boxes, corridor filling with smoke. ${outCount} of ${totalCount} people out${game.doorContained ? ", archive door closed to contain smoke" : ""}.`,
+        `تم الاتصال بالإطفاء: حريق في قاعة الأرشيف العامة، أرفف خشبية وصناديق ملفات، والممر يمتلئ دخانًا. خرج ${outCount} من ${totalCount} أشخاص${game.doorContained ? "، وباب الأرشيف مغلق لحصر الدخان" : ""}.`,
+      ));
+      setHud((h) => ({ ...h, fireServiceCalled: true }));
+      sndRadioRing();
+      delaySnd(sndRadioConfirm, 1100);
       return;
     }
     const radio = refs?.radioPos ?? new THREE.Vector3(-3.15, 1.45, 5.45);
@@ -6363,7 +7546,7 @@ export function Simulator3D({
     setHud((h) => ({ ...h, fireServiceCalled: true }));
     sndRadioRing();
     delaySnd(sndRadioConfirm, 1100);
-  }, [delaySnd, emit, initAudio, isIndustrialRoom, say, sndRadioConfirm, sndRadioRing, t]);
+  }, [delaySnd, emit, initAudio, isArchiveRoom, isIndustrialRoom, say, sndRadioConfirm, sndRadioRing, t]);
 
   const reportMissing = useCallback(() => {
     initAudio();
@@ -6415,11 +7598,435 @@ export function Simulator3D({
   }, [criticalFinish, emit, initAudio, isIndustrialRoom]);
 
 
+  // ── Archive room people actions ──
+  // «إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا»: alarm alone
+  // moves ordinary visitors; special people need direct direction
+  // (click/tap the person, direct-nearest button) or physical
+  // assist (wheelchair). Shout directs ordinary visitors + the
+  // filming visitor in earshot; after the main exit is cut, shout
+  // and the reroute action send everyone to the side emergency exit.
+  const directArchivePerson = useCallback((person: ArchivePerson): boolean => {
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !refs?.people) return false;
+    if (person.out) {
+      say(t(
+        `${person.en} is safely out — stay at the assembly point, nobody goes back in.`,
+        `${person.ar} خارج بأمان — ابق في نقطة التجمع، لا يعود أحد للداخل.`,
+      ));
+      return false;
+    }
+    const validDest: "main" | "side" = game.mainExitCut ? "side" : "main";
+    if (person.role === "wheelchair") {
+      if (game.wheelchairAssisted) {
+        say(t(
+          "She is wheeling to the step-free side emergency exit — keep her route clear.",
+          "هي تتجه بكرسيها لمخرج الطوارئ الجانبي بلا درج — أبقِ طريقها خاليًا.",
+        ));
+        return false;
+      }
+      const dist = Math.hypot(game.pos.x - person.group.position.x, game.pos.z - person.group.position.z);
+      if (dist > 3.4) {
+        say(t(
+          "Go to the wheelchair visitor by the reading tables and assist her in person to the step-free side exit — shouting from here is not enough.",
+          "توجّه للزائرة على الكرسي المتحرك قرب طاولات القراءة وساعدها بنفسك للمخرج الجانبي بلا درج — الصراخ من هنا لا يكفي.",
+        ));
+        sndMotherCall(0.06);
+        return false;
+      }
+      game.wheelchairAssisted = true;
+      person.directed = true;
+      person.state = "evacuating";
+      archiveRoute(person, "side");
+      emit("wheelchair_assisted");
+      emit("people_directed", { detail: person.id });
+      say(t(
+        "\"I will help you — this way to the step-free side emergency exit, no stairs.\" She is wheeling out.",
+        "\"سأساعدك — من هنا لمخرج الطوارئ الجانبي بلا درج.\" هي تخرج بكرسيها الآن.",
+      ));
+      sndOk();
+      setHud((h) => ({ ...h }));
+      return true;
+    }
+    if (person.role === "child" || person.role === "mother") {
+      if (game.childReunited) {
+        say(t(
+          "Mother and child are together and evacuating — keep them moving out, nobody goes back.",
+          "الأم والطفل معًا ويخلون — أبقهما يتحركان للخارج، لا يعود أحد.",
+        ));
+        return false;
+      }
+      const motherP = refs.people.find((p) => p.role === "mother");
+      const childP = refs.people.find((p) => p.role === "child");
+      if (!motherP || !childP) return false;
+      game.childReunited = true;
+      for (const p of [motherP, childP]) {
+        p.directed = true;
+        p.state = "evacuating";
+        archiveRoute(p, validDest);
+        // Converge in the aisle first so they leave together.
+        p.route = [
+          new THREE.Vector3(-1.6, 0, 2.2),
+          ...p.route.filter((pt) => pt.z >= 3.5 || pt.x > 3),
+        ];
+        p.routeIdx = 0;
+      }
+      childP.group.rotation.x = 0;
+      emit("child_reunited");
+      emit("people_directed", { detail: person.id });
+      say(t(
+        "\"Your child is under the reading table — stay with me, we go together.\" The child comes out and they evacuate together.",
+        "\"طفلك تحت طاولة القراءة — ابقي معي، نخرج معًا.\" خرج الطفل وهما يخلون معًا.",
+      ));
+      sndOk();
+      return true;
+    }
+    if (person.state === "evacuating" && person.dest === validDest) {
+      say(t(
+        `${person.en} is already evacuating to the ${validDest === "main" ? "main" : "side emergency"} exit.`,
+        `${person.ar} يخلي بالفعل نحو ${validDest === "main" ? "المخرج الرئيسي" : "مخرج الطوارئ الجانبي"}.`,
+      ));
+      return false;
+    }
+    person.directed = true;
+    person.state = "evacuating";
+    archiveRoute(person, validDest);
+    if (person.role === "clerk" && !game.clerkStopped) {
+      game.clerkStopped = true;
+      emit("clerk_stopped");
+    }
+    emit("people_directed", { detail: person.id });
+    say(
+      person.role === "clerk"
+        ? t(
+            "\"Leave the documents — lives first, out now!\" The clerk turns away from the shelves and evacuates.",
+            "\"اترك الوثائق — الأرواح أولًا، اخرج الآن!\" ابتعد الموظف عن الأرفف ويخلي.",
+          )
+        : person.role === "lift"
+          ? t(
+              "\"No lift in a fire — use the exit stairs!\" The visitor turns away from the lift and evacuates.",
+              "\"لا مصعد عند الحريق — استخدم مخرج الدرج!\" ابتعد الزائر عن المصعد ويخلي.",
+            )
+          : person.role === "filming"
+            ? t(
+                "\"Stop filming, you are blocking the aisle — out, now!\" The visitor lowers the phone and evacuates.",
+                "\"توقف عن التصوير، أنت تسد الممر — اخرج الآن!\" أنزل الزائر جواله ويخلي.",
+              )
+            : t(
+                `"${person.en} — out to the ${validDest === "main" ? "main exit" : "side emergency exit"}, now!"`,
+                `"${person.ar} — اخرج نحو ${validDest === "main" ? "المخرج الرئيسي" : "مخرج الطوارئ الجانبي"} الآن!"`,
+              ),
+    );
+    sndOk();
+    return true;
+  }, [archiveRoute, emit, say, sndMotherCall, sndOk, t]);
+
+  const rerouteArchiveSide = useCallback((): boolean => {
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !refs?.people) return false;
+    let count = 0;
+    for (const person of refs.people) {
+      if (person.out || person.role === "wheelchair") continue;
+      if (person.role === "child" && !game.childReunited) continue;
+      if (person.role === "mother" && !game.childReunited) continue;
+      if (person.role === "clerk" && !game.clerkStopped) continue;
+      if (person.role === "lift" && !person.directed) continue;
+      if (person.state === "blocked" || person.state === "evacuating" || person.role === "ordinary" || person.role === "filming") {
+        if (person.state === "evacuating" && person.dest === "side") continue;
+        person.directed = true;
+        person.state = "evacuating";
+        archiveRoute(person, "side");
+        count += 1;
+      }
+    }
+    if (count > 0) {
+      emit("people_directed", { detail: "REROUTE_SIDE" });
+      say(t(
+        `"Everyone — this way to the side emergency exit!" ${count} rerouted away from the smoke.`,
+        `"الجميع — من هنا لمخرج الطوارئ الجانبي!" حُوّل ${count} بعيدًا عن الدخان.`,
+      ));
+      sndShout();
+      return true;
+    }
+    say(t(
+      "Nobody to reroute yet — direct people first, and assist the wheelchair visitor and reunite mother and child in person.",
+      "لا أحد لتحويله بعد — وجّه الأشخاص أولًا، وساعد زائرة الكرسي المتحرك ولمّ الأم والطفل بنفسك.",
+    ));
+    return false;
+  }, [archiveRoute, emit, say, sndShout, t]);
+
+  const shoutArchive = useCallback((specificId?: string) => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isArchiveRoom || !refs?.people) return;
+    sndShout();
+    if (specificId) {
+      const person = refs.people.find((p) => p.id === specificId);
+      if (!person) return;
+      const dist = Math.hypot(game.pos.x - person.group.position.x, game.pos.z - person.group.position.z);
+      if (dist > 9.5 && person.role !== "child") {
+        say(t(
+          `Move closer to direct ${person.en}.`,
+          `اقترب لتوجيه ${person.ar}.`,
+        ));
+        return;
+      }
+      directArchivePerson(person);
+      return;
+    }
+    if (game.mainExitCut) {
+      // After the cut a general shout is a reroute order, never
+      // toward the smoke-blocked main exit.
+      rerouteArchiveSide();
+      return;
+    }
+    let count = 0;
+    for (const person of refs.people) {
+      if (person.out || person.directed) continue;
+      if (person.role !== "ordinary" && person.role !== "filming") continue;
+      const dist = Math.hypot(game.pos.x - person.group.position.x, game.pos.z - person.group.position.z);
+      if (dist <= 8.5) {
+        person.directed = true;
+        person.state = "evacuating";
+        archiveRoute(person, "main");
+        count += 1;
+      }
+    }
+    if (count > 0) {
+      emit("people_directed", { detail: "SHOUT" });
+      say(t(
+        `"Fire! Everyone out through the main exit — leave belongings, do not use the lift!" ${count} moving. The wheelchair visitor, mother/child, clerk and lift visitor still need you in person.`,
+        `"حريق! الجميع للخارج من المخرج الرئيسي — اتركوا الأغراض، لا تستخدموا المصعد!" يتحرك ${count}. زائرة الكرسي المتحرك والأم والطفل والموظف وزائر المصعد ما زالوا يحتاجونك بنفسك.`,
+      ));
+    } else {
+      say(t(
+        "No ordinary visitor heard that — move closer and shout, or click a person at the crosshair to direct them.",
+        "لم يسمعك أي زائر عادي — اقترب واصرخ، أو انقر شخصًا عند علامة التصويب لتوجيهه.",
+      ));
+    }
+  }, [archiveRoute, directArchivePerson, emit, initAudio, isArchiveRoom, rerouteArchiveSide, say, sndShout, t]);
+
+  const directMainExit = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isArchiveRoom || !refs?.people) return;
+    if (game.mainExitCut) {
+      // Sending people into the smoke-cut main exit: critical.
+      sndShout();
+      criticalFinish("SENT_TO_CUT_EXIT");
+      return;
+    }
+    sndShout();
+    let count = 0;
+    for (const person of refs.people) {
+      if (person.out || person.directed) continue;
+      if (person.role !== "ordinary" && person.role !== "filming") continue;
+      person.directed = true;
+      person.state = "evacuating";
+      archiveRoute(person, "main");
+      count += 1;
+    }
+    if (count > 0) emit("people_directed", { detail: "SHOUT" });
+    say(t(
+      count > 0
+        ? `"Everyone — main exit, quickly and calmly!" ${count} directed.`
+        : "Ordinary visitors are already heading for the main exit — now assist the special cases in person.",
+      count > 0
+        ? `"الجميع — المخرج الرئيسي، بسرعة وهدوء!" وُجّه ${count}.`
+        : "الزوار العاديون متجهون للمخرج الرئيسي بالفعل — الآن ساعد الحالات الخاصة بنفسك.",
+    ));
+  }, [archiveRoute, criticalFinish, emit, initAudio, isArchiveRoom, say, sndShout, t]);
+
+  const directNearestArchive = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isArchiveRoom || !refs?.people) return;
+    sndShout();
+    let best: ArchivePerson | null = null;
+    let bestDist = Infinity;
+    for (const person of refs.people) {
+      if (person.out) continue;
+      if (person.state === "evacuating" && person.directed) continue;
+      const d = Math.hypot(game.pos.x - person.group.position.x, game.pos.z - person.group.position.z);
+      if (d < bestDist) { bestDist = d; best = person; }
+    }
+    if (!best || bestDist > 9.5) {
+      say(t(
+        "Move closer to a person to direct them — or click them at the crosshair.",
+        "اقترب من شخص لتوجيهه — أو انقره عند علامة التصويب.",
+      ));
+      return;
+    }
+    directArchivePerson(best);
+  }, [directArchivePerson, initAudio, isArchiveRoom, say, sndShout, t]);
+
+  const toggleArchiveDoor = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isArchiveRoom) return;
+    const door = refs?.valvePos ?? new THREE.Vector3(3.2, 1.3, 5.6);
+    if (Math.hypot(game.pos.x - door.x, game.pos.z - door.z) > 2.7) {
+      say(t(
+        "Move to the archive fire door (south wall, east side) to open or close it.",
+        "توجّه لباب الأرشيف — باب الحريق (الجدار الجنوبي، الجهة الشرقية) لفتحه أو إغلاقه.",
+      ));
+      return;
+    }
+    if (game.doorOpen) {
+      if (game.pos.z < 5.55) {
+        // Closing the fire door on yourself inside with the fire.
+        sndDoor(true);
+        criticalFinish("CLOSED_SELF_IN");
+        return;
+      }
+      game.doorOpen = false;
+      sndDoor(true);
+      const allOut = refs?.people ? refs.people.every((p) => p.out) : false;
+      if (allOut && !game.doorContained) {
+        game.doorContained = true;
+        emit("door_contained");
+        say(t(
+          "Archive fire door closed from the corridor — smoke and fire contained in the hall. Now call the fire service and report.",
+          "أُغلق باب الأرشيف من الممر — حُصر الدخان والحريق في القاعة. الآن اتصل بالإطفاء وأبلغ.",
+        ));
+        sndOk();
+      } else if (!allOut) {
+        say(t(
+          "Door closed, but people are still inside the hall — reopen it and get everyone out first, then close it from the corridor.",
+          "أُغلق الباب لكن ما زال أشخاص داخل القاعة — افتحه وأخرج الجميع أولًا، ثم أغلقه من الممر.",
+        ));
+        sndError();
+      } else {
+        say(t("Archive fire door closed — smoke contained.", "باب الأرشيف مغلق — الدخان محصور."));
+      }
+      setHud((h) => ({ ...h, doorContained: game.doorContained }));
+      return;
+    }
+    game.doorOpen = true;
+    sndDoor(false);
+    say(t(
+      "Archive fire door opened — smoke will spread into the corridor while it stands open. Close it from the corridor once everyone is out.",
+      "فُتح باب الأرشيف — سينتشر الدخان للممر ما دام مفتوحًا. أغلقه من الممر بعد خروج الجميع.",
+    ));
+  }, [criticalFinish, emit, initAudio, isArchiveRoom, say, sndDoor, sndError, sndOk, t]);
+
+  const sweepArchiveRooms = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isArchiveRoom) return;
+    if (game.roomsSwept) {
+      say(t(
+        "Rooms already swept — side reading room and under the tables checked.",
+        "تم مسح الغرف بالفعل — فُحصت غرفة القراءة الجانبية وتحت الطاولات.",
+      ));
+      return;
+    }
+    const sweep = refs?.sweepPos ?? new THREE.Vector3(-5.0, 1.1, -4.35);
+    const nearSideRoom = Math.hypot(game.pos.x - sweep.x, game.pos.z - sweep.z) < 3.0;
+    const nearTables = Math.hypot(game.pos.x - -0.6, game.pos.z - -0.6) < 3.2;
+    if (!nearSideRoom && !nearTables) {
+      say(t(
+        "Sweep the side reading room and check under the reading tables before leaving, if it is safe.",
+        "امسح غرفة القراءة الجانبية وافحص تحت طاولات القراءة قبل المغادرة إن كان آمنًا.",
+      ));
+      return;
+    }
+    game.roomsSwept = true;
+    emit("rooms_swept");
+    setHud((h) => ({ ...h, roomsSwept: true }));
+    say(
+      !game.childReunited
+        ? t(
+            "Sweeping… a child is crying under a reading table! Reunite the child with the mother — direct either of them.",
+            "جارٍ المسح… طفل يبكي تحت طاولة قراءة! لمّ الطفل مع أمه — وجّه أحدهما.",
+          )
+        : t(
+            "Side reading room and under the tables checked — nobody left hiding. Close doors of empty rooms without locking them.",
+            "فُحصت غرفة القراءة الجانبية وتحت الطاولات — لا أحد مختبئ. أغلق أبواب الغرف الخالية دون قفلها.",
+          ),
+    );
+    if (!game.childReunited) sndChildCry(0.09);
+    else sndOk();
+  }, [emit, initAudio, isArchiveRoom, say, sndChildCry, sndOk, t]);
+
+  const useLift = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isArchiveRoom) return;
+    const lift = refs?.liftPos ?? new THREE.Vector3(-6.15, 1.4, -2.2);
+    if (Math.hypot(game.pos.x - lift.x, game.pos.z - lift.z) > 2.6) {
+      say(t("Move closer to the lift on the west wall.", "اقترب من المصعد على الجدار الغربي."));
+      return;
+    }
+    beep(880, 0.3, "sine", 0.1);
+    criticalFinish("LIFT_USED");
+  }, [beep, criticalFinish, initAudio, isArchiveRoom, say, t]);
+
+  const breakWindow = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    if (!game.started || game.finished || !isArchiveRoom) return;
+    const windows: Array<[number, number]> = [[-4.6, -5.85], [-1.6, -5.85], [1.2, -5.85], [-6.25, 0.6], [-6.25, 3.4]];
+    const near = windows.some(([wx, wz]) => Math.hypot(game.pos.x - wx, game.pos.z - wz) < 3.2);
+    if (!near) {
+      say(t("Move closer to a window.", "اقترب من نافذة."));
+      return;
+    }
+    sndGlass();
+    criticalFinish("WINDOW_BROKEN");
+  }, [criticalFinish, initAudio, isArchiveRoom, say, sndGlass, t]);
+
+  const toggleCrouch = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    if (!game.started || game.finished || !isArchiveRoom) return;
+    game.crouching = !game.crouching;
+    setHud((h) => ({ ...h, crouching: game.crouching }));
+    say(game.crouching
+      ? t("Crouching low under the smoke — cleaner air, slower movement.", "منخفض تحت الدخان — هواء أنظف وحركة أبطأ.")
+      : t("Standing up.", "وقفت."));
+    sndClick();
+  }, [initAudio, isArchiveRoom, say, sndClick, t]);
+
+
   const withdraw = useCallback(() => {
     initAudio();
     const game = gameRef.current;
     const refs = sceneRef.current;
     if (!game.started || game.finished) return;
+    if (isArchiveRoom) {
+      const main = refs?.mainExitPos ?? new THREE.Vector3(-4.6, 1.3, 5.6);
+      const side = refs?.sideExitPos ?? new THREE.Vector3(6.45, 1.3, 1.6);
+      const inLobby = game.pos.z > 5.7 && game.pos.x < -2.55;
+      const inCorridor = game.pos.z > 5.7 && game.pos.x > 1.45;
+      const nearMain = inLobby || Math.hypot(game.pos.x - main.x, game.pos.z - main.z) <= 2.2;
+      const nearSide = game.pos.x > 6.45 || Math.hypot(game.pos.x - side.x, game.pos.z - side.z) <= 2.4;
+      if (nearMain && game.mainExitCut) {
+        criticalFinish("SENT_TO_CUT_EXIT");
+        return;
+      }
+      if (nearMain || nearSide || inCorridor) {
+        finish("withdrawn");
+        return;
+      }
+      say(game.mainExitCut
+        ? t(
+            "The main exit is cut off by smoke — withdraw through the side emergency exit (east, step-free) or the corridor exit. Never send anyone into the cut exit.",
+            "المخرج الرئيسي مقطوع بالدخان — انسحب من مخرج الطوارئ الجانبي (شرقًا، بلا درج) أو مخرج الممر. لا ترسل أحدًا للمخرج المقطوع أبدًا.",
+          )
+        : t(
+            "To withdraw, go to the main exit (south-west), the side emergency exit (east, step-free), or out through the corridor.",
+            "للانـسحاب، توجّه للمخرج الرئيسي (جنوب غرب)، أو مخرج الطوارئ الجانبي (شرقًا، بلا درج)، أو اخرج عبر الممر.",
+          ));
+      return;
+    }
     const exit = refs?.exitPos ?? new THREE.Vector3(-4.0, 1.05, 2.3);
     if (Math.hypot(game.pos.x - exit.x, game.pos.z - exit.z) > 1.9) {
       say(isIndustrialRoom
@@ -6440,7 +8047,7 @@ export function Simulator3D({
       return;
     }
     finish("withdrawn");
-  }, [finish, initAudio, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, t]);
+  }, [criticalFinish, finish, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, t]);
 
   const squeezeStart = useCallback(() => {
     initAudio();
@@ -6488,6 +8095,10 @@ export function Simulator3D({
       shoutWorkers(game.hoverAction.slice("worker:".length));
       return;
     }
+    if (game.hoverAction?.startsWith("person:")) {
+      shoutArchive(game.hoverAction.slice("person:".length));
+      return;
+    }
     switch (game.hoverAction) {
       case "ext:CO2": liftExtinguisher("CO2"); return;
       case "ext:DRY_POWDER_ABC": liftExtinguisher("DRY_POWDER_ABC"); return;
@@ -6510,11 +8121,17 @@ export function Simulator3D({
       case "control": requestControl(); return;
       case "valve": isolateHeat(); return;
       case "panel": openPanel(); return;
+      case "door": toggleArchiveDoor(); return;
+      case "lift": useLift(); return;
+      case "window": breakWindow(); return;
+      case "phone": callFireService(); return;
+      case "sweep": sweepArchiveRooms(); return;
+      case "side-exit": withdraw(); return;
       case "exit": withdraw(); return;
       default: break;
     }
     squeezeStart();
-  }, [callFireService, driveForklift, evacuateCustomers, handleFlammables, headcount, isolateEnergy, isolateHeat, isolatePower, liftExtinguisher, moveVehicle, openPanel, raiseAlarm, raiseShutter, reportMissing, requestControl, shoutWorkers, squeezeStart, withdraw]);
+  }, [breakWindow, callFireService, driveForklift, evacuateCustomers, handleFlammables, headcount, isolateEnergy, isolateHeat, isolatePower, liftExtinguisher, moveVehicle, openPanel, raiseAlarm, raiseShutter, reportMissing, requestControl, shoutArchive, shoutWorkers, squeezeStart, sweepArchiveRooms, toggleArchiveDoor, useLift, withdraw]);
 
   const startRun = useCallback(() => {
     initAudio();
@@ -6526,7 +8143,12 @@ export function Simulator3D({
     setHud((h) => ({
       ...h,
       started: true,
-      message: isIndustrialRoom
+      message: isArchiveRoom
+        ? t(
+            "A waste-bin fire has spread to a wooden shelf in the public archive hall — grey smoke is banking at the ceiling and the corridor is filling with smoke. About nine visitors are inside, including a wheelchair visitor and a child hiding under a table. People first: alarm, direct everyone out, assist in person.",
+            "امتد حريق سلة مهملات لرف خشبي في قاعة الأرشيف العامة — دخان رمادي يتجمع عند السقف والممر يمتلئ دخانًا. نحو تسعة زوار بالداخل، بينهم زائرة على كرسي متحرك وطفل مختبئ تحت طاولة. الأشخاص أولًا: الإنذار، توجيه الجميع للخارج، والمساعدة بنفسك.",
+          )
+        : isIndustrialRoom
         ? t(
             "The hydraulic unit at the end of line 3 is spraying oil mist and flames are around the pump housing. The line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist. People first.",
             "الوحدة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت واللهب حول غلاف المضخة. الخط ما زال يعمل، وزر الإيقاف الطارئ على بعد 8 أمتار، ومشغّلان يحاولان الوصول للوحة التحكم عبر الرذاذ. الأشخاص أولًا.",
@@ -6556,7 +8178,7 @@ export function Simulator3D({
               "تم إطلاق الإنذار. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
             ),
     }));
-  }, [initAudio, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, sndClick, t]);
+  }, [initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, sndClick, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
@@ -6601,7 +8223,9 @@ export function Simulator3D({
     const mount = mountRef.current;
     if (!mount) return;
     const game = gameRef.current;
-    const refs = isIndustrialRoom
+    const refs = isArchiveRoom
+      ? buildArchive()
+      : isIndustrialRoom
       ? buildIndustrial()
       : isGasStationRoom
       ? buildGasStation()
@@ -6823,7 +8447,8 @@ export function Simulator3D({
     // with an Arabic keyboard layout active, where e.key is not "w/a/s/d".
     const KEY_BY_CODE: Record<string, string> = {
       KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyE: "e", KeyC: "c", KeyF: "f",
-      KeyG: "g", KeyH: "h", KeyR: "r", KeyB: "b", KeyV: "v",
+      KeyG: "g", KeyH: "h", KeyR: "r", KeyB: "b", KeyV: "v", KeyX: "x",
+      ShiftLeft: "shift", ShiftRight: "shift",
       ArrowUp: "arrowup", ArrowDown: "arrowdown",
       ArrowLeft: "arrowleft", ArrowRight: "arrowright",
       Space: " ", Digit1: "1", Digit2: "2", Digit3: "3", Digit4: "4",
@@ -6856,22 +8481,34 @@ export function Simulator3D({
         e.preventDefault();
       }
       game.keys.add(key);
+      if (key === "shift" && isArchiveRoom && game.started && !game.finished) {
+        game.crouching = true;
+        setHud((h) => ({ ...h, crouching: true }));
+      }
       if (e.repeat || !game.started || game.finished) return;
       if (key === "e") liftExtinguisher();
       else if (key === "1") pullPin();
       else if (key === "2") grabHose();
       else if (key === "3" || key === " ") squeezeStart();
-      else if (key === "4") { if (isChoiceRoom) isolatePower(); else isolateHeat(); }
+      else if (key === "4") { if (isArchiveRoom) toggleArchiveDoor(); else if (isChoiceRoom) isolatePower(); else isolateHeat(); }
       else if (key === "c" && isTransformerRoom) requestControl();
       else if (key === "c" && isWarehouseRoom) raiseShutter();
       else if (key === "c" && isGasStationRoom) evacuateCustomers();
       else if ((key === "c" || key === "v") && isIndustrialRoom) shoutWorkers();
+      else if (key === "c" && isArchiveRoom) shoutArchive();
+      else if (key === "v" && isArchiveRoom) rerouteArchiveSide();
+      else if (key === "g" && isArchiveRoom) directNearestArchive();
+      else if (key === "h" && isArchiveRoom) sweepArchiveRooms();
+      else if (key === "r" && isArchiveRoom) callFireService();
+      else if (key === "b" && isArchiveRoom) toggleArchiveDoor();
+      else if (key === "x" && isArchiveRoom) toggleCrouch();
       else if (key === "g" && isIndustrialRoom) isolateEnergy();
       else if (key === "h" && isIndustrialRoom) headcount();
       else if (key === "r" && isIndustrialRoom) callFireService();
       else if (key === "b" && isIndustrialRoom) reportMissing();
       else if ((key === "f" && isGasStationRoom) || (key === "f" && isIndustrialRoom)) liftExtinguisher("FOAM_AFFF");
       else if (key === "5" && isChoiceRoom) raiseAlarm();
+      else if (key === "6" && isArchiveRoom) directMainExit();
       else if (key === "6" && isWarehouseRoom) driveForklift();
       else if (key === "6" && isChoiceRoom) openPanel();
       else if (key === "7" && isChoiceRoom) withdraw();
@@ -6882,6 +8519,10 @@ export function Simulator3D({
     const onKeyUp = (e: KeyboardEvent) => {
       const key = keyOf(e);
       game.keys.delete(key);
+      if (key === "shift" && isArchiveRoom) {
+        game.crouching = false;
+        setHud((h) => ({ ...h, crouching: false }));
+      }
       if (key === "3" || key === " ") squeezeEnd();
     };
     const onBlur = () => {
@@ -6940,7 +8581,7 @@ export function Simulator3D({
         const sin = Math.sin(game.yaw);
         const cos = Math.cos(game.yaw);
         const inputScale = len > 1 ? 1 / len : 1;
-        const walkSpeed = 2.6;
+        const walkSpeed = 2.6 * (1 - game.crouchAmt * 0.38);
         const targetVx = (mx * cos + mz * sin) * inputScale * walkSpeed;
         const targetVz = (mz * cos - mx * sin) * inputScale * walkSpeed;
         const blend = 1 - Math.exp(-10 * dt);
@@ -6974,6 +8615,15 @@ export function Simulator3D({
               else game.pos.z = c[3] + r;
             }
           }
+          // Archive fire door, when closed, blocks its doorway.
+          if (refs.kind === "archive" && !game.doorOpen) {
+            const inDoorway = game.pos.x > 2.62 && game.pos.x < 3.78 && game.pos.z > 5.38 && game.pos.z < 6.06;
+            const wasInDoorway = prevX > 2.62 && prevX < 3.78 && prevZ > 5.38 && prevZ < 6.06;
+            if (inDoorway && !wasInDoorway) {
+              game.pos.x = prevX;
+              game.pos.z = prevZ;
+            }
+          }
           void prevX;
           void prevZ;
         }
@@ -6983,7 +8633,8 @@ export function Simulator3D({
         // so the aim ray is the camera's forward direction. Sync the
         // camera transform first so the ray matches what is on screen
         // this frame (not last frame's).
-        camera.position.set(game.pos.x, game.pos.y, game.pos.z);
+        game.crouchAmt += ((game.crouching ? 1 : 0) - game.crouchAmt) * Math.min(1, dt * 7);
+        camera.position.set(game.pos.x, game.pos.y - game.crouchAmt * 0.57, game.pos.z);
         camera.rotation.set(game.pitch, game.yaw, 0);
         camera.updateMatrixWorld();
         camera.getWorldDirection(aimDir);
@@ -7014,7 +8665,22 @@ export function Simulator3D({
                       range: 2.4,
                     }]
                   : []),
-                refs.kind === "industrial"
+                refs.kind === "archive"
+                  ? {
+                      action: "door", pos: refs.valvePos,
+                      ar: game.doorOpen
+                        ? game.pos.z < 5.55
+                          ? "إغلاق باب الأرشيف (أنت بالداخل!)"
+                          : "إغلاق باب الأرشيف لحصر الدخان"
+                        : "فتح باب الأرشيف",
+                      en: game.doorOpen
+                        ? game.pos.z < 5.55
+                          ? "Close archive door (you are inside!)"
+                          : "Close archive door to contain smoke"
+                        : "Open archive door",
+                      range: 2.9,
+                    }
+                  : refs.kind === "industrial"
                   ? { action: "breaker", pos: refs.valvePos, ar: "زر الإيقاف الطارئ — إيقاف الخط 3", en: "Emergency stop — stop line 3", range: 2.7 }
                   : refs.kind === "gas-station"
                   ? { action: "breaker", pos: refs.valvePos, ar: "إيقاف الوقود الطارئ عن بُعد", en: "Remote emergency fuel stop", range: 2.7 }
@@ -7067,7 +8733,61 @@ export function Simulator3D({
                       range: 2.9,
                     }]
                   : []),
-                refs.kind === "industrial"
+                ...(refs.kind === "archive" && refs.people
+                  ? refs.people
+                      .filter((person) => !person.out)
+                      .map((person) => ({
+                        action: `person:${person.id}`,
+                        pos: person.group.position.clone().add(new THREE.Vector3(0, person.role === "child" ? 0.55 : 1.2, 0)),
+                        ar:
+                          person.role === "wheelchair"
+                            ? "مساعدة زائرة الكرسي المتحرك للمخرج الجانبي"
+                            : person.role === "child"
+                              ? "لمّ الطفل مع أمه"
+                              : person.role === "mother"
+                                ? "توجيه الأم ولمّها مع طفلها"
+                                : person.role === "clerk"
+                                  ? "إيقاف الموظف عن العودة للوثائق"
+                                  : person.role === "lift"
+                                    ? "إيقاف الزائر عن المصعد"
+                                    : person.role === "filming"
+                                      ? "إيقاف التصوير وإخلاء الممر"
+                                      : `توجيه ${person.ar} للخارج`,
+                        en:
+                          person.role === "wheelchair"
+                            ? "Assist wheelchair visitor to side exit"
+                            : person.role === "child"
+                              ? "Reunite child with mother"
+                              : person.role === "mother"
+                                ? "Direct mother, reunite with child"
+                                : person.role === "clerk"
+                                  ? "Stop clerk returning for documents"
+                                  : person.role === "lift"
+                                    ? "Stop visitor using the lift"
+                                    : person.role === "filming"
+                                      ? "Stop filming, clear the aisle"
+                                      : `Direct ${person.en} out`,
+                        range: person.role === "wheelchair" ? 4.2 : 9.5,
+                      }))
+                  : []),
+                ...(refs.kind === "archive" && refs.sideExitPos
+                  ? [{ action: "side-exit", pos: refs.sideExitPos, ar: "الانسحاب من مخرج الطوارئ الجانبي (بلا درج)", en: "Withdraw via side emergency exit (step-free)", range: 2.7 }]
+                  : []),
+                ...(refs.kind === "archive" && refs.phonePos
+                  ? [{ action: "phone", pos: refs.phonePos, ar: "الاتصال بالإطفاء (هاتف الممر)", en: "Call fire service (corridor phone)", range: 2.9 }]
+                  : []),
+                ...(refs.kind === "archive" && refs.phone2Pos
+                  ? [{ action: "phone", pos: refs.phone2Pos, ar: "الاتصال بالإطفاء (هاتف المخرج الجانبي)", en: "Call fire service (side-exit phone)", range: 2.9 }]
+                  : []),
+                ...(refs.kind === "archive" && refs.sweepPos
+                  ? [{ action: "sweep", pos: refs.sweepPos, ar: "مسح غرفة القراءة الجانبية وتحت الطاولات", en: "Sweep side reading room + under tables", range: 3.4 }]
+                  : []),
+                ...(refs.kind === "archive" && refs.windowPos
+                  ? [{ action: "window", pos: refs.windowPos, ar: "كسر النافذة", en: "Break the window", range: 3.4 }]
+                  : []),
+                refs.kind === "archive"
+                  ? { action: "lift", pos: refs.panelPos, ar: "استخدام المصعد", en: "Use the lift", range: 2.7 }
+                  : refs.kind === "industrial"
                   ? { action: "panel", pos: refs.panelPos, ar: "إغلاق الصمام اليدوي داخل الرذاذ", en: "Close the hand valve in the mist", range: 2.6 }
                   : refs.kind === "gas-station"
                   ? { action: "vehicle", pos: refs.panelPos, ar: "تشغيل/تحريك المركبة", en: "Start/move the vehicle", range: 2.6 }
@@ -7076,7 +8796,14 @@ export function Simulator3D({
                   : refs.kind === "transformer"
                     ? { action: "panel", pos: refs.panelPos, ar: "لمس المحول", en: "Touch transformer", range: 2.2 }
                     : { action: "panel", pos: refs.panelPos, ar: "فتح اللوحة", en: "Open panel", range: 2.0 },
-                refs.kind === "industrial"
+                refs.kind === "archive"
+                  ? {
+                      action: "exit", pos: refs.exitPos,
+                      ar: game.mainExitCut ? "المخرج الرئيسي مقطوع بالدخان" : "الانسحاب من المخرج الرئيسي",
+                      en: game.mainExitCut ? "Main exit cut off by smoke" : "Withdraw via main exit",
+                      range: 2.5,
+                    }
+                  : refs.kind === "industrial"
                   ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من مخرج نقطة التجمع", en: "Withdraw via muster exit", range: 2.4 }
                   : refs.kind === "gas-station"
                   ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من المخرج الآمن", en: "Withdraw via safe exit", range: 2.4 }
@@ -7122,12 +8849,13 @@ export function Simulator3D({
         const isWarehouse = refs.kind === "warehouse";
         const isGasStation = refs.kind === "gas-station";
         const isIndustrial = refs.kind === "industrial";
-        const baseCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 0.15 : isWarehouse ? 0.25 : isGasStation ? 0.18 : isIndustrial ? 0.5 : refs.isChoice ? 0.2 : 0.08, 0));
-        const topCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 1.15 : isWarehouse ? 1.3 : isGasStation ? 1.0 : isIndustrial ? 1.45 : refs.isChoice ? 0.9 : 0.62, 0));
+        const isArchive = refs.kind === "archive";
+        const baseCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 0.15 : isWarehouse || isArchive ? 0.25 : isGasStation ? 0.18 : isIndustrial ? 0.5 : refs.isChoice ? 0.2 : 0.08, 0));
+        const topCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 1.15 : isWarehouse || isArchive ? 1.3 : isGasStation ? 1.0 : isIndustrial ? 1.45 : refs.isChoice ? 0.9 : 0.62, 0));
         const baseRayDist = rayDistTo(baseCenter);
         const baseRadius = Math.max(
-          isYard ? 0.62 : isWarehouse ? 0.55 : isGasStation ? 0.6 : isIndustrial ? 0.58 : refs.isChoice ? 0.44 : 0.36,
-          distToFire * (isYard ? 0.21 : isWarehouse ? 0.2 : isGasStation ? 0.21 : isIndustrial ? 0.21 : refs.isChoice ? 0.19 : 0.17),
+          isYard ? 0.62 : isWarehouse || isArchive ? 0.55 : isGasStation ? 0.6 : isIndustrial ? 0.58 : refs.isChoice ? 0.44 : 0.36,
+          distToFire * (isYard ? 0.21 : isWarehouse || isArchive ? 0.2 : isGasStation ? 0.21 : isIndustrial ? 0.21 : refs.isChoice ? 0.19 : 0.17),
         );
         const aimingBase = baseRayDist < baseRadius;
         const aimingTop = !aimingBase && rayDistTo(topCenter) < baseRadius;
@@ -7140,7 +8868,7 @@ export function Simulator3D({
         // CO2 reaches 3.6 m and powder/water 4.4 m there.
         const maxRange = isYard
           ? game.extType === "CO2" ? 3.6 : 4.4
-          : isWarehouse
+          : isWarehouse || isArchive
             ? game.extType === "CO2" ? 2.8 : 3.9
             : isGasStation || isIndustrial
               ? game.extType === "CO2" ? 3.0 : 4.3
@@ -7162,7 +8890,7 @@ export function Simulator3D({
           if (refs.isChoice && (aimingBase || aimingTop) && inRange && !game.agentOnFireEmitted && game.extType) {
             game.agentOnFireEmitted = true;
             emitRef.current("agent_on_fire", { detail: game.extType });
-            if (game.extType === "WATER" && (isGasStation || isIndustrial || !game.powerIsolated)) {
+            if (game.extType === "WATER" && !isArchive && (isGasStation || isIndustrial || !game.powerIsolated)) {
               const code = isIndustrial
                 ? "WATER_ON_HYDRAULIC_OIL"
                 : isGasStation
@@ -7174,6 +8902,26 @@ export function Simulator3D({
                   : "WATER_ON_LIVE_PANEL";
               emitRef.current("critical_error", { detail: code });
               finishRef.current("critical", code);
+            } else if (isArchive && !game.peopleOutEmitted) {
+              say(t(
+                "People first — visitors are not all out yet. The extinguisher is optional last, exit behind you.",
+                "الأشخاص أولًا — الزوار لم يخرجوا جميعًا بعد. الطفاية اختيارية أخيرة، والمخرج خلفك.",
+              ));
+            } else if (isArchive && game.extType === "CO2") {
+              say(t(
+                "CO₂ does not cool deep-seated archive embers — the paper and wood will re-ignite. Water or ABC is correct.",
+                "CO₂ لا يبرّد جمر الأرشيف العميق — الورق والخشب سيعيدان الاشتعال. الصحيح الماء أو ABC.",
+              ));
+            } else if (isArchive && game.extType === "WET_CHEMICAL") {
+              say(t(
+                "Wet chemical is for cooking-oil fires (Class K) — wrong extinguisher for paper and wood.",
+                "الكيميائية الرطبة لحرائق زيوت الطهي (فئة K) — طفاية خاطئة للورق والخشب.",
+              ));
+            } else if (isArchive && game.extType === "WATER") {
+              say(t(
+                "Water cooling the paper, wood and embers — keep sweeping the base, exit behind you.",
+                "الماء يبرّد الورق والخشب والجمر — واصل المسح على القاعدة والمخرج خلفك.",
+              ));
             } else if (isIndustrial && !game.peopleOutEmitted) {
               say(t(
                 "People first — workers are not all out at the muster point yet. Extinguishing is secondary.",
@@ -7301,7 +9049,7 @@ export function Simulator3D({
                   : game.extType === "WATER"
                     ? 0.1
                     : 0.95
-              : isWarehouse
+              : isWarehouse || isArchive
               ? game.extType === "CO2"
                 ? 0.34
                 : game.extType === "WET_CHEMICAL"
@@ -7310,7 +9058,7 @@ export function Simulator3D({
                     ? 0.95
                     : 1.0
               : game.extType === "CO2" ? 1.18 : game.extType === "WATER" ? 0.22 : 0.95;
-          const liveFactor = !refs.isChoice || isWarehouse || (isIndustrial ? game.powerIsolated && game.estopPressed : game.powerIsolated) ? 1 : isYard || isGasStation || isIndustrial ? 0.35 : 0.55;
+          const liveFactor = !refs.isChoice || isWarehouse || isArchive || (isIndustrial ? game.powerIsolated && game.estopPressed : game.powerIsolated) ? 1 : isYard || isGasStation || isIndustrial ? 0.35 : 0.55;
           const flamFactor = (isWarehouse || isGasStation || isIndustrial) && game.flammablesInvolved ? 0.35 : 1;
           game.intensity -= dt * 0.17 * aimQuality * sweepFactor * agentFactor * liveFactor * flamFactor;
           // Yard: while the transformer is live the pool fire cannot
@@ -7354,7 +9102,7 @@ export function Simulator3D({
               : game.extType === "CO2"
                 ? 0.024
                 : game.powerIsolated ? 0.008 : 0.03
-            : isWarehouse
+            : isWarehouse || isArchive
             ? // CO2 / wet chemical leave hot embers: strong re-ignition.
               // Water cools paper/wood: slowest flare-back.
               game.extType === "CO2" || game.extType === "WET_CHEMICAL"
@@ -7653,7 +9401,386 @@ export function Simulator3D({
             ));
           }
         }
-        const tooCloseM = isYard ? 2.2 : isWarehouse ? 1.8 : isGasStation || isIndustrial ? 2.2 : refs.isChoice ? 1.2 : room.safeDistanceM;
+
+        // Archive room: public behaviour state machines, descending
+        // smoke, main-exit cut, exposure, door containment.
+        // «إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا»
+        if (isArchive && refs.people) {
+          const walkPerson = (person: ArchivePerson, target: THREE.Vector3, speed: number) => {
+            const to = target.clone().sub(person.group.position);
+            to.y = 0;
+            const dist = to.length();
+            if (dist < 0.09) return true;
+            const dir = to.normalize();
+            person.group.position.addScaledVector(dir, Math.min(dist, dt * speed));
+            person.group.rotation.y = Math.atan2(dir.x, dir.z);
+            person.walkPhase += dt * speed * 6.4;
+            const swing = Math.sin(person.walkPhase) * 0.78;
+            if (person.role === "wheelchair") {
+              // Arms push the rims; big wheels rotate with travel.
+              person.armL.rotation.x = -0.7 + Math.sin(person.walkPhase) * 0.55;
+              person.armR.rotation.x = -0.7 - Math.sin(person.walkPhase) * 0.55;
+              person.armL.rotation.z = 0.35;
+              person.armR.rotation.z = -0.35;
+              for (const wheel of person.wheels) {
+                const r = wheel.position.y;
+                wheel.rotation.x += (dt * speed) / Math.max(0.08, r);
+              }
+              person.group.position.y = Math.abs(Math.sin(person.walkPhase)) * 0.012;
+              person.group.rotation.x = 0.06;
+              if (game.elapsed - game.lastSqueakAt > 1.6) {
+                game.lastSqueakAt = game.elapsed;
+                sndSqueak();
+              }
+            } else if (person.role === "clerk") {
+              // Carrying the document box with both arms.
+              person.legL.rotation.x = swing;
+              person.legR.rotation.x = -swing;
+              person.armL.rotation.x = -1.15;
+              person.armR.rotation.x = -1.15;
+              person.group.position.y = Math.abs(Math.sin(person.walkPhase)) * 0.05;
+              person.group.rotation.x = 0.14;
+            } else if (person.role === "child") {
+              person.legL.rotation.x = swing * 1.15;
+              person.legR.rotation.x = -swing * 1.15;
+              person.armL.rotation.x = -swing;
+              person.armR.rotation.x = swing;
+              person.armL.rotation.z = 0.5;
+              person.armR.rotation.z = -0.5;
+              person.group.position.y = Math.abs(Math.sin(person.walkPhase)) * 0.07;
+              person.group.rotation.x = 0.1;
+            } else {
+              person.legL.rotation.x = swing;
+              person.legR.rotation.x = -swing;
+              person.armL.rotation.x = -swing * 1.05;
+              person.armR.rotation.x = swing * 1.05;
+              person.armL.rotation.z = 0.18;
+              person.armR.rotation.z = -0.18;
+              person.group.position.y = Math.abs(Math.sin(person.walkPhase)) * 0.065;
+              person.group.rotation.x = speed > 1.4 ? 0.18 : 0.1;
+            }
+            return dist < 0.22;
+          };
+          const idlePerson = (person: ArchivePerson, armsUp = false) => {
+            person.legL.rotation.x *= 0.8;
+            person.legR.rotation.x *= 0.8;
+            person.group.position.y = 0;
+            person.group.rotation.x *= 0.8;
+            if (armsUp) {
+              person.armL.rotation.z = 2.6 + Math.sin(game.elapsed * 6 + person.walkPhase) * 0.14;
+              person.armR.rotation.z = -2.6 - Math.sin(game.elapsed * 6 + 1 + person.walkPhase) * 0.14;
+              person.armL.rotation.x = 0;
+              person.armR.rotation.x = 0;
+            } else if (person.role === "clerk") {
+              person.armL.rotation.x = -1.15;
+              person.armR.rotation.x = -1.15;
+            } else if (person.role === "filming" && person.state === "idle") {
+              person.armR.rotation.x = -2.5 + Math.sin(game.elapsed * 1.3) * 0.08;
+              person.armL.rotation.x = -0.5;
+            } else if (person.role === "wheelchair") {
+              person.armL.rotation.x = Math.sin(game.elapsed * 2.1) * 0.25 - 0.4;
+              person.armR.rotation.z = -2.5 + Math.sin(game.elapsed * 5) * 0.25; // waving for help
+              person.armR.rotation.x = 0;
+            } else {
+              person.armL.rotation.x *= 0.8;
+              person.armR.rotation.x *= 0.8;
+              person.armL.rotation.z = 0.12;
+              person.armR.rotation.z = -0.12;
+            }
+          };
+          const followRoute = (person: ArchivePerson, speed: number) => {
+            while (person.routeIdx < person.route.length) {
+              const target = person.route[person.routeIdx];
+              if (walkPerson(person, target, speed)) {
+                person.routeIdx += 1;
+              } else {
+                return false;
+              }
+            }
+            return true;
+          };
+          const alarmAt = game.alarmRaised ? 0 : Infinity;
+          void alarmAt;
+          for (const person of refs.people) {
+            if (person.out) {
+              idlePerson(person);
+              person.group.rotation.y = Math.PI; // face the hall from assembly
+              continue;
+            }
+            if (person.state === "evacuating") {
+              // Smoke cuts the main exit under them: stop at the
+              // smoke edge, coughing, until rerouted to the side.
+              if (game.mainExitCut && person.dest === "main" && person.group.position.z > 3.4 && person.role !== "wheelchair") {
+                person.state = "blocked";
+                continue;
+              }
+              if (followRoute(person, person.speed)) {
+                person.out = true;
+                person.state = "out";
+                idlePerson(person);
+              }
+              continue;
+            }
+            if (person.state === "blocked") {
+              idlePerson(person, true);
+              person.group.rotation.y = Math.PI + Math.sin(game.elapsed * 2.2 + person.walkPhase) * 0.3;
+              person.group.position.y = Math.abs(Math.sin(game.elapsed * 7 + person.walkPhase)) * 0.02;
+              continue;
+            }
+            // Undirected special behaviours, staged so the trainee
+            // can intervene: alarm starts them sooner, timers start
+            // them anyway (the fire is visible).
+            if (person.role === "ordinary") {
+              idlePerson(person);
+              person.group.rotation.y += Math.sin(game.elapsed * 0.8 + person.walkPhase) * dt * 0.6;
+              person.group.position.y = Math.abs(Math.sin(game.elapsed * 2 + person.walkPhase)) * 0.014;
+            } else if (person.role === "wheelchair") {
+              idlePerson(person);
+              person.group.rotation.y = -2.6 + Math.sin(game.elapsed * 0.9) * 0.35;
+            } else if (person.role === "child") {
+              // Hidden under the table: trembling, peeking, crying.
+              person.group.rotation.x = 0.35 + Math.sin(game.elapsed * 9) * 0.03;
+              person.armL.rotation.z = 2.4 + Math.sin(game.elapsed * 7) * 0.15;
+              person.armR.rotation.z = -2.4 - Math.cos(game.elapsed * 7) * 0.15;
+              person.group.position.x = person.baseX + Math.sin(game.elapsed * 13) * 0.012;
+            } else if (person.role === "mother") {
+              const startAt = game.alarmRaised ? 4 : 11;
+              if (person.phase === 0 && game.elapsed > startAt) {
+                person.phase = 1;
+                if (!person.hazardEmitted) {
+                  person.hazardEmitted = true;
+                  emitRef.current("person_hazard", { detail: "MOTHER_RETURNING" });
+                  say(t(
+                    "The mother is shouting for her child and heading back into the hall — stop her and reunite them together, do not let her return alone.",
+                    "الأم تصرخ منادية طفلها ومتجهة عائدة داخل القاعة — أوقفها ولمّهما معًا، لا تتركها ترجع وحدها.",
+                  ));
+                }
+              }
+              if (person.phase === 1) {
+                // Slow, pausing to shout: generous intervention window.
+                if (game.elapsed < person.pauseUntil) {
+                  idlePerson(person, true);
+                } else if (walkPerson(person, new THREE.Vector3(-1.15, 0, 0.75), 0.45)) {
+                  person.phase = 2;
+                  person.pauseUntil = game.elapsed + 9;
+                } else if (Math.random() < dt * 0.16) {
+                  person.pauseUntil = game.elapsed + 2.2;
+                }
+                person.armL.rotation.z = 2.5;
+                person.armR.rotation.z = -2.5;
+              } else if (person.phase === 2) {
+                if (game.elapsed < person.pauseUntil) {
+                  idlePerson(person, true);
+                } else if (walkPerson(person, new THREE.Vector3(-0.75, 0, -0.15), 0.5)) {
+                  // She reached the child alone, deep in the hall.
+                  if (!game.finished) {
+                    emitRef.current("critical_error", { detail: "MOTHER_REENTERED" });
+                    finishRef.current("critical", "MOTHER_REENTERED");
+                  }
+                }
+              } else {
+                idlePerson(person, true);
+                person.group.rotation.y = Math.PI + Math.sin(game.elapsed * 1.8) * 0.4;
+              }
+            } else if (person.role === "clerk") {
+              const startAt = game.alarmRaised ? 10 : 17;
+              if (person.phase === 0 && game.elapsed > startAt) {
+                person.phase = 1;
+                if (!person.hazardEmitted) {
+                  person.hazardEmitted = true;
+                  emitRef.current("person_hazard", { detail: "CLERK_RETURNING" });
+                  say(t(
+                    "The archive clerk is going back toward the shelves for the document box — stop him: documents are never worth a life.",
+                    "موظف الأرشيف يعود باتجاه الأرفف لأخذ صندوق الوثائق — أوقفه: الوثائق لا تساوي حياة أبدًا.",
+                  ));
+                }
+              }
+              if (person.phase === 1) {
+                if (game.elapsed < person.pauseUntil) {
+                  idlePerson(person);
+                } else if (walkPerson(person, new THREE.Vector3(4.85, 0, -3.15), 0.5)) {
+                  person.phase = 2;
+                  person.pauseUntil = game.elapsed + 10;
+                } else if (Math.random() < dt * 0.12) {
+                  person.pauseUntil = game.elapsed + 2.4;
+                }
+              } else if (person.phase === 2) {
+                if (game.elapsed < person.pauseUntil) {
+                  idlePerson(person);
+                  person.group.rotation.y = Math.PI + Math.sin(game.elapsed * 1.4) * 0.25;
+                } else if (walkPerson(person, new THREE.Vector3(5.35, 0, -4.55), 0.6)) {
+                  if (!game.finished) {
+                    emitRef.current("critical_error", { detail: "CLERK_REACHED_DOCUMENTS" });
+                    finishRef.current("critical", "CLERK_REACHED_DOCUMENTS");
+                  }
+                }
+              } else {
+                idlePerson(person);
+                person.group.rotation.y = Math.PI + Math.sin(game.elapsed * 0.9) * 0.2;
+              }
+            } else if (person.role === "filming") {
+              if (!person.hazardEmitted && (game.alarmRaised || game.elapsed > 5)) {
+                person.hazardEmitted = true;
+                emitRef.current("person_hazard", { detail: "FILMING_BLOCKING" });
+                say(t(
+                  "A visitor is filming with his phone and blocking the central aisle — direct him out and clear the route.",
+                  "زائر يصوّر بجواله ويسد الممر المركزي — وجّهه للخارج وأخلِ الطريق.",
+                ));
+              }
+              idlePerson(person);
+              // Sidesteps slowly, still filming, still blocking.
+              person.group.position.x = person.baseX + Math.sin(game.elapsed * 0.45) * 0.4;
+              person.group.rotation.y = Math.PI + 0.25 + Math.sin(game.elapsed * 0.7) * 0.22;
+            } else if (person.role === "lift") {
+              const startAt = game.alarmRaised ? 14 : 24;
+              if (person.phase === 0 && game.elapsed > startAt) {
+                person.phase = 1;
+                if (!person.hazardEmitted) {
+                  person.hazardEmitted = true;
+                  emitRef.current("person_hazard", { detail: "LIFT_HEADING" });
+                  say(t(
+                    "A visitor is heading for the lift — stop him: no lift in a fire, use the exit.",
+                    "زائر متجه للمصعد — أوقفه: لا مصعد عند الحريق، استخدم المخرج.",
+                  ));
+                }
+              }
+              if (person.phase === 1) {
+                if (game.elapsed < person.pauseUntil) {
+                  idlePerson(person);
+                } else if (walkPerson(person, new THREE.Vector3(-5.15, 0, -0.6), 0.48)) {
+                  person.phase = 2;
+                  person.pauseUntil = game.elapsed + 9;
+                } else if (Math.random() < dt * 0.1) {
+                  person.pauseUntil = game.elapsed + 2.2;
+                }
+              } else if (person.phase === 2) {
+                if (game.elapsed < person.pauseUntil) {
+                  idlePerson(person);
+                } else if (walkPerson(person, new THREE.Vector3(-5.72, 0, -2.2), 0.55)) {
+                  if (!game.finished) {
+                    emitRef.current("critical_error", { detail: "LIFT_USED" });
+                    finishRef.current("critical", "LIFT_USED");
+                  }
+                }
+              } else {
+                idlePerson(person);
+                person.group.rotation.y = -Math.PI / 2 + Math.sin(game.elapsed * 0.8) * 0.25;
+              }
+            }
+          }
+          const outCount = refs.people.filter((person) => person.out).length;
+          if (
+            outCount === refs.people.length &&
+            !game.doorOpen &&
+            !game.doorContained &&
+            game.pos.z > 5.55
+          ) {
+            game.doorContained = true;
+            emitRef.current("door_contained");
+            setHud((h) => ({ ...h, doorContained: true }));
+          }
+          if (outCount === refs.people.length && !game.peopleOutEmitted) {
+            game.peopleOutEmitted = true;
+            emitRef.current("people_evacuated", { detail: "ALL_OUT" });
+            say(t(
+              "Everyone is out — including the wheelchair visitor and the child. Close the archive door from the corridor, call the fire service, and withdraw. The extinguisher is optional last.",
+              "الجميع خارجون — بمن فيهم زائرة الكرسي المتحرك والطفل. أغلق باب الأرشيف من الممر، اتصل بالإطفاء، وانسحب. الطفاية اختيارية أخيرة.",
+            ));
+            sndOk();
+          }
+          // Fire growth while not effectively fought (smoke pressure)
+          if (game.intensity > 0.03 && !effective && game.intensity < 1.3) {
+            game.intensity = Math.min(1.3, game.intensity + dt * 0.0028);
+          }
+          // Main exit cut by smoke if the trainee delays
+          if (!game.mainExitCut && game.elapsed >= 82 && game.intensity > 0.25) {
+            game.mainExitCut = true;
+            emitRef.current("main_exit_cut");
+            if (refs.mainCutSign) refs.mainCutSign.visible = true;
+            say(t(
+              "Smoke has cut off the main exit! Reroute everyone to the side emergency exit (east, step-free) — never send anyone into the cut exit.",
+              "قطع الدخان المخرج الرئيسي! حوّل الجميع لمخرج الطوارئ الجانبي (شرقًا، بلا درج) — لا ترسل أحدًا للمخرج المقطوع أبدًا.",
+            ));
+            sndError();
+            setHud((h) => ({ ...h, mainExitCut: true }));
+          }
+          // Corridor smoke: grows while the archive door is open,
+          // stops growing once contained.
+          if (game.intensity > 0.03) {
+            if (game.doorOpen) {
+              game.corridorSmokeAmt = Math.min(1, game.corridorSmokeAmt + dt * 0.011);
+            } else {
+              game.corridorSmokeAmt = Math.max(0.12, game.corridorSmokeAmt - dt * 0.004);
+            }
+          }
+          // Smoke exposure: descending layer + local density.
+          const layer = Math.min(1, game.elapsed / 105) * Math.min(1, game.intensity);
+          const nearFire = Math.max(0, 1 - distToFire / 5.5);
+          const inMainSmoke = game.mainExitCut && game.pos.x < -3.2 && game.pos.z > 3.6 ? 0.95 : 0;
+          const inCorridor = game.pos.z > 5.7 && game.pos.x > 1.45 ? game.corridorSmokeAmt * 0.85 : 0;
+          const inLobby = game.pos.z > 5.7 && game.pos.x < -2.55 ? (game.mainExitCut ? 0.9 : 0.25) : 0;
+          const outsideSide = game.pos.x > 6.45 ? 0.05 : 0;
+          let density = Math.max(layer * 0.75, nearFire * 0.9, inMainSmoke, inCorridor, inLobby);
+          if (outsideSide) density = Math.min(density, 0.08);
+          if (game.intensity <= 0.03) density *= 0.35;
+          const crouchFactor = 1 - game.crouchAmt * 0.55;
+          const effectiveDensity = density * crouchFactor;
+          if (effectiveDensity > 0.42) {
+            game.smokeExposure = Math.min(100, game.smokeExposure + dt * effectiveDensity * 7.5);
+            if (game.elapsed - game.lastExposureAt > 8) {
+              game.lastExposureAt = game.elapsed;
+              emitRef.current("smoke_exposure", { detail: effectiveDensity > 0.7 ? "DENSE" : "MODERATE" });
+            }
+          } else {
+            game.smokeExposure = Math.max(0, game.smokeExposure - dt * 4.5);
+          }
+          if (effectiveDensity > 0.68 && game.intensity > 0.03) {
+            game.denseSmokeTime += dt;
+            if (game.denseSmokeTime > 3.5 && !game.smokeWarned) {
+              game.smokeWarned = true;
+              say(t(
+                "DENSE SMOKE — get low (hold Shift / crouch) and get out to a valid exit now!",
+                "دخان كثيف — انخفض (امسك Shift / انحنِ) واخرج لمخرج صالح فورًا!",
+              ));
+              sndCough();
+            }
+            if (game.elapsed - game.lastCoughAt > 2.6) {
+              game.lastCoughAt = game.elapsed;
+              sndCough();
+            }
+            if (game.denseSmokeTime > 11 && !game.finished) {
+              emitRef.current("critical_error", { detail: "STAYED_IN_DENSE_SMOKE" });
+              finishRef.current("critical", "STAYED_IN_DENSE_SMOKE");
+            }
+          } else {
+            game.denseSmokeTime = Math.max(0, game.denseSmokeTime - dt * 2.2);
+            if (game.denseSmokeTime === 0) game.smokeWarned = false;
+          }
+          // Audible callouts, volume by distance
+          const volFor = (x: number, z: number, base: number) =>
+            base * THREE.MathUtils.clamp(1.25 - Math.hypot(game.pos.x - x, game.pos.z - z) / 11, 0.25, 1);
+          const childP = refs.people.find((person) => person.role === "child");
+          const motherP = refs.people.find((person) => person.role === "mother");
+          const clerkP = refs.people.find((person) => person.role === "clerk");
+          if (childP && !game.childReunited && game.elapsed - game.lastCryAt > 4.2) {
+            game.lastCryAt = game.elapsed;
+            sndChildCry(volFor(childP.group.position.x, childP.group.position.z, 0.075));
+          }
+          if (motherP && !game.childReunited && !motherP.out && game.elapsed - game.lastMotherCallAt > 6) {
+            game.lastMotherCallAt = game.elapsed;
+            sndMotherCall(volFor(motherP.group.position.x, motherP.group.position.z, 0.1));
+          }
+          if (clerkP && clerkP.phase > 0 && !game.clerkStopped && game.elapsed - game.lastClerkCallAt > 7) {
+            game.lastClerkCallAt = game.elapsed;
+            sndClerkCall(volFor(clerkP.group.position.x, clerkP.group.position.z, 0.09));
+          }
+          if (refs.childCallout) {
+            refs.childCallout.visible = !game.childReunited;
+            const pulse = 1 + Math.sin(game.elapsed * 5) * 0.09;
+            refs.childCallout.scale.set(0.85 * pulse, 0.425 * pulse, 1);
+          }
+        }
+        const tooCloseM = isYard ? 2.2 : isWarehouse || isArchive ? 1.8 : isGasStation || isIndustrial ? 2.2 : refs.isChoice ? 1.2 : room.safeDistanceM;
         if (distToFire < tooCloseM && game.intensity > 0.05 && game.elapsed - game.lastTooCloseAt > 5) {
           game.lastTooCloseAt = game.elapsed;
           emitRef.current("too_close");
@@ -7838,11 +9965,20 @@ export function Simulator3D({
               Math.hypot(game.pos.x - refs.exitPos.x, game.pos.z - refs.exitPos.z) < 1.9,
             nearPanel:
               Math.hypot(game.pos.x - refs.panelPos.x, game.pos.z - refs.panelPos.z) < 1.7,
-            workersOut: refs.workers ? refs.workers.filter((w) => w.arrived).length : h.workersOut,
+            workersOut: refs.people
+              ? refs.people.filter((person) => person.out).length
+              : refs.workers ? refs.workers.filter((w) => w.arrived).length : h.workersOut,
+            peopleTotal: refs.people ? refs.people.length : h.peopleTotal,
+            mainExitCut: game.mainExitCut,
+            smokeExposure: Math.round(game.smokeExposure),
+            smokeWarning: game.denseSmokeTime > 1.2,
+            doorContained: game.doorContained,
+            roomsSwept: game.roomsSwept,
+            crouching: game.crouching,
             arcWarning: Boolean(
               refs.isChoice &&
               refs.arcZone &&
-              (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || !game.powerIsolated) &&
+              (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" || !game.powerIsolated) &&
               game.intensity > 0.05 &&
               game.pos.x > refs.arcZone.minX &&
               game.pos.x < refs.arcZone.maxX &&
@@ -7903,7 +10039,7 @@ export function Simulator3D({
       const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const moving = game.started && !game.finished && (game.keys.size > 0 || Math.hypot(game.joy.x, game.joy.y) > 0.04);
       const bobY = reducedMotion ? 0 : Math.sin(game.bob) * 0.016 * (moving ? 1 : 0);
-      camera.position.set(game.pos.x, game.pos.y + bobY, game.pos.z);
+      camera.position.set(game.pos.x, game.pos.y - game.crouchAmt * 0.57 + bobY, game.pos.z);
       camera.rotation.set(game.pitch, game.yaw, 0);
       const fovTarget = fovRef.current - (game.squeezing && game.hoseGrabbed && game.pinRemoved ? 8 : game.hoseGrabbed && game.started && !game.finished ? 4 : 0);
       if (Math.abs(camera.fov - fovTarget) > 0.05) {
@@ -7957,7 +10093,7 @@ export function Simulator3D({
       });
       const gf = 0.8 + 0.25 * Math.sin(tNow * 9) + 0.12 * Math.sin(tNow * 23.7);
       (refs.glow.material as THREE.SpriteMaterial).opacity = 0.22 * f * gf;
-      const glowScale = refs.kind === "transformer" ? 1.9 : refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 1.5 : 1;
+      const glowScale = refs.kind === "transformer" ? 1.9 : refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 1.5 : 1;
       refs.glow.scale.set(1.5 * glowScale * (0.4 + 0.6 * f), 1.3 * glowScale * (0.4 + 0.6 * f), 1);
       refs.glow2.scale.set(0.9 * glowScale * (0.4 + 0.6 * f), 0.75 * glowScale * (0.4 + 0.6 * f), 1);
       (refs.glow2.material as THREE.SpriteMaterial).opacity = 0.16 * f * gf;
@@ -7977,11 +10113,11 @@ export function Simulator3D({
           }
           const sd = refs.fpSeed[j];
           const hh = (sd.h + tNow * sd.sp * (0.5 + f)) % 1;
-          const rad = (refs.kind === "transformer" ? 0.55 : refs.kind === "warehouse" ? 0.42 : refs.kind === "industrial" ? 0.72 : refs.kind === "gas-station" ? 0.55 : 0.17) * sd.r * (1 - hh * 0.55) * (0.4 + 0.6 * f);
+          const rad = (refs.kind === "transformer" ? 0.55 : refs.kind === "warehouse" || refs.kind === "archive" ? 0.42 : refs.kind === "industrial" ? 0.72 : refs.kind === "gas-station" ? 0.55 : 0.17) * sd.r * (1 - hh * 0.55) * (0.4 + 0.6 * f);
           pos.setXYZ(
             j,
             refs.fireBase.x + Math.cos(sd.a + tNow * 1.5) * rad + sd.drift * hh,
-            refs.fireBase.y + hh * ((refs.kind === "transformer" ? 1.7 : refs.kind === "warehouse" ? 1.9 : refs.kind === "gas-station" ? 1.35 : refs.kind === "industrial" ? 1.95 : 1.2) * f + 0.12),
+            refs.fireBase.y + hh * ((refs.kind === "transformer" ? 1.7 : refs.kind === "warehouse" || refs.kind === "archive" ? 1.9 : refs.kind === "gas-station" ? 1.35 : refs.kind === "industrial" ? 1.95 : 1.2) * f + 0.12),
             refs.fireBase.z + Math.sin(sd.a + tNow * 1.5) * rad * 0.8,
           );
         }
@@ -8020,16 +10156,16 @@ export function Simulator3D({
             refs.fireBase.y + 0.54 + hh * 1.5,
             refs.fireBase.z + u.z * 0.6 + hh * 0.3,
           );
-          const sc = (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 1.1 : 0.7) + hh * (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 2.6 : 1.9);
+          const sc = (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 1.1 : 0.7) + hh * (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 2.6 : 1.9);
           sp.scale.set(sc, sc * 0.8, 1);
           (sp.material as THREE.SpriteMaterial).opacity =
-            (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 0.5 : 0.42) * smokeAmt * Math.sin(Math.PI * Math.min(1, hh * 1.15));
+            (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 0.5 : 0.42) * smokeAmt * Math.sin(Math.PI * Math.min(1, hh * 1.15));
           (sp.material as THREE.SpriteMaterial).rotation += u.rot * dt;
         });
       }
       // Blanket sprites (prototype opacity/scale)
       (refs.blanket.material as THREE.SpriteMaterial).opacity = 0.42 * game.blanketAmt;
-      if (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial") {
+      if (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive") {
         refs.blanket.scale.set(0.45 + 1.3 * game.blanketAmt, 0.2 + 0.5 * game.blanketAmt, 1);
         refs.blanket2.scale.set(0.32 + 0.9 * game.blanketAmt, 0.14 + 0.36 * game.blanketAmt, 1);
       } else if (refs.kind === "transformer") {
@@ -8046,19 +10182,43 @@ export function Simulator3D({
       // Warehouse smoke layer: builds at the ceiling and drops as the
       // fire grows / time passes; thins when the fire is knocked down.
       if (refs.smokeLayer) {
-        const drop = Math.min(1, game.elapsed / 90) * Math.min(1, f);
+        const isArchiveScene = refs.kind === "archive";
+        const drop = Math.min(1, game.elapsed / (isArchiveScene ? 105 : 90)) * Math.min(1, f);
         refs.smokeLayer.forEach((sp, idx) => {
-          sp.position.y = 3.95 - drop * 1.55 - (idx % 3) * 0.16;
+          sp.position.y = (isArchiveScene ? 3.35 : 3.95) - drop * (isArchiveScene ? 1.75 : 1.55) - (idx % 3) * 0.16;
           (sp.material as THREE.SpriteMaterial).opacity =
-            (0.1 + drop * 0.3) * Math.min(1, f * 1.6);
+            ((isArchiveScene ? 0.12 : 0.1) + drop * (isArchiveScene ? 0.42 : 0.3)) * Math.min(1, f * 1.6);
           sp.visible = f > 0.02;
         });
+        if (isArchiveScene) {
+          const fog = refs.scene.fog as THREE.Fog;
+          fog.near = 14 - drop * 9;
+          fog.far = 30 - drop * 17;
+          if (refs.archiveDoor) {
+            const target = game.doorOpen ? -1.15 : 0;
+            refs.archiveDoor.rotation.y += (target - refs.archiveDoor.rotation.y) * Math.min(1, dt * 5);
+          }
+          if (refs.mainSmoke) {
+            for (const sp of refs.mainSmoke) {
+              sp.visible = game.mainExitCut;
+              (sp.material as THREE.SpriteMaterial).opacity = game.mainExitCut ? 0.62 : 0;
+              (sp.material as THREE.SpriteMaterial).rotation += dt * 0.05;
+            }
+          }
+          if (refs.corridorSmoke) {
+            for (const sp of refs.corridorSmoke) {
+              (sp.material as THREE.SpriteMaterial).opacity = game.corridorSmokeAmt * 0.5;
+              (sp.material as THREE.SpriteMaterial).rotation += dt * 0.04;
+              sp.visible = game.corridorSmokeAmt > 0.02;
+            }
+          }
+        }
       }
 
       // Arc flashes / sparks / indicator lights (panel room only).
       // Bursts are irregular; everything electrical stops on isolation.
       if (refs.isChoice) {
-        const live = refs.kind !== "warehouse" && refs.kind !== "gas-station" && refs.kind !== "industrial" && !game.powerIsolated && f > 0.01;
+        const live = refs.kind !== "warehouse" && refs.kind !== "gas-station" && refs.kind !== "industrial" && refs.kind !== "archive" && !game.powerIsolated && f > 0.01;
         const burst = live
           ? Math.max(0, Math.sin(tNow * 31) * Math.sin(tNow * 7.3 + 1.7)) *
               (0.45 + 0.55 * Math.abs(Math.sin(tNow * 53.7)))
@@ -8146,7 +10306,7 @@ export function Simulator3D({
           // Panel: electrical crackle while live. Kitchen: fire
           // crackle layer so the oil fire is heard, not just felt
           // as low rumble small speakers cannot reproduce.
-          refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial"
+          refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive"
             ? // Cardboard/packaging / petrol-pool / hydraulic-oil crackle.
               game.intensity * 0.6
             : refs.isChoice
@@ -8283,9 +10443,9 @@ export function Simulator3D({
           className="pointer-events-none absolute inset-0 z-[4] transition-opacity duration-200"
           style={{
             opacity: (() => {
-              const fx = isIndustrialRoom ? 3.2 : isGasStationRoom ? 2.45 : isWarehouseRoom ? 3.0 : isTransformerRoom ? 1.3 : isPanelRoom ? 0.9 : -0.82;
-              const fz = isIndustrialRoom ? -4.55 : isGasStationRoom ? -3.05 : isWarehouseRoom ? -5.0 : isTransformerRoom ? -3.0 : isPanelRoom ? -2.6 : -2.72;
-              const heatR = isIndustrialRoom ? 2.7 : isGasStationRoom ? 2.7 : isWarehouseRoom ? 2.6 : isTransformerRoom ? 2.7 : 1.75;
+              const fx = isArchiveRoom ? 3.5 : isIndustrialRoom ? 3.2 : isGasStationRoom ? 2.45 : isWarehouseRoom ? 3.0 : isTransformerRoom ? 1.3 : isPanelRoom ? 0.9 : -0.82;
+              const fz = isArchiveRoom ? -4.92 : isIndustrialRoom ? -4.55 : isGasStationRoom ? -3.05 : isWarehouseRoom ? -5.0 : isTransformerRoom ? -3.0 : isPanelRoom ? -2.6 : -2.72;
+              const heatR = isArchiveRoom ? 2.6 : isIndustrialRoom ? 2.7 : isGasStationRoom ? 2.7 : isWarehouseRoom ? 2.6 : isTransformerRoom ? 2.7 : 1.75;
               const d = Math.hypot(gameRef.current.pos.x - fx, gameRef.current.pos.z - fz);
               return hud.fireIntensity > 0.05 && d < heatR ? Math.min(1, (heatR - d) / 0.75) : 0;
             })(),
@@ -8321,6 +10481,17 @@ export function Simulator3D({
         </p>
       )}
 
+      {isArchiveRoom && hud.started && !hud.finished && hud.smokeWarning && (
+        <p className="pointer-events-none absolute left-1/2 top-[22%] z-[22] -translate-x-1/2 whitespace-nowrap border-2 border-[#d6d3cd] bg-[rgba(40,38,36,.94)] px-5 py-2.5 text-center text-lg font-black text-white shadow-[0_0_34px_rgba(180,175,165,.55)]">
+          {t("DENSE SMOKE — GET LOW AND GET OUT!", "دخان كثيف — انخفض واخرج فورًا!")}
+        </p>
+      )}
+      {isArchiveRoom && hud.started && !hud.finished && hud.mainExitCut && (
+        <p className="pointer-events-none absolute left-1/2 top-[30%] z-[21] -translate-x-1/2 whitespace-nowrap border-2 border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-2 text-center text-[15px] font-black text-white">
+          {t("MAIN EXIT CUT OFF BY SMOKE — USE SIDE EMERGENCY EXIT", "المخرج الرئيسي مقطوع بالدخان — استخدم مخرج الطوارئ الجانبي")}
+        </p>
+      )}
+
       {/* Desktop: click to capture the mouse (pointer lock). Esc releases
           it, then HUD buttons (incl. the end button) are clickable again. */}
       {hud.started && !hud.finished && isDesktop && !pointerLocked && (
@@ -8343,7 +10514,12 @@ export function Simulator3D({
       )}
       {hud.started && !hud.finished && isDesktop && pointerLocked && (
         <p className="pointer-events-none absolute bottom-[104px] left-1/2 z-[6] max-w-[96%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-black/50 px-4 py-[5px] text-[12.5px] font-bold text-white/[.88] [text-shadow:0_1px_5px_#000]">
-          {isIndustrialRoom
+          {isArchiveRoom
+            ? t(
+                "WASD walk • 5 alarm • C shout • V reroute to side exit • 6 direct to main exit • G direct nearest person (or click them) • R call fire service • H sweep rooms • 4/B archive door • 0 water / 9 ABC / 8 CO₂ (E nearest) • 1 pin • 2 hose • hold Space to spray • Shift/X crouch under smoke • 7 withdraw",
+                "WASD للمشي • 5 للإنذار • C للصراخ • V للتحويل للمخرج الجانبي • 6 للتوجيه للمخرج الرئيسي • G لتوجيه أقرب شخص (أو انقره) • R للاتصال بالإطفاء • H لمسح الغرف • 4/B لباب الأرشيف • 0 ماء / 9 ABC / 8 CO₂ (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • Shift/X للانخفاض تحت الدخان • 7 للانسحاب",
+              )
+            : isIndustrialRoom
             ? t(
                 "WASD walk • 4 emergency stop • C shout/direct workers • 5 alarm • G isolate energy • H headcount • R call fire service • B report missing • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at muster exit",
                 "WASD للمشي • 4 للإيقاف الطارئ • C للصراخ/توجيه العمال • 5 للإنذار • G لعزل الطاقة • H لعدّ الحضور • R للاتصال بالإطفاء • B للإبلاغ عن المفقود • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند مخرج التجمع",
@@ -8435,10 +10611,12 @@ export function Simulator3D({
             </div>
             <div className="flex justify-between gap-2">
               <dt className="whitespace-nowrap text-[12.5px] font-bold text-[#e8e8e8] sm:text-[13.5px]">
-                {isIndustrialRoom ? t("Energy isolated", "عزل الطاقة") : isGasStationRoom ? t("Fuel isolated", "عزل الوقود") : isWarehouseRoom ? t("Exit confirmed", "تأكيد المخرج") : isTransformerRoom ? t("Transformer isolated", "عزل المحول") : isPanelRoom ? t("Power isolated", "عزل التيار") : t("Heat/gas isolated", "عزل الحرارة/الغاز")}
+                {isArchiveRoom ? t("People out", "الأشخاص الخارجون") : isIndustrialRoom ? t("Energy isolated", "عزل الطاقة") : isGasStationRoom ? t("Fuel isolated", "عزل الوقود") : isWarehouseRoom ? t("Exit confirmed", "تأكيد المخرج") : isTransformerRoom ? t("Transformer isolated", "عزل المحول") : isPanelRoom ? t("Power isolated", "عزل التيار") : t("Heat/gas isolated", "عزل الحرارة/الغاز")}
               </dt>
               <dd className="min-w-[96px] flex-[0_1_118px] bg-[#f7f7f7] px-2 py-[3px] text-center text-[13px] font-extrabold text-[#111] sm:min-w-[112px] sm:text-sm">
-                {(isChoiceRoom ? hud.powerIsolated : hud.heatIsolated) ? t("Yes", "تم") : t("No", "لا")}
+                {isArchiveRoom
+                  ? `${hud.workersOut}/${hud.peopleTotal || 9}`
+                  : (isChoiceRoom ? hud.powerIsolated : hud.heatIsolated) ? t("Yes", "تم") : t("No", "لا")}
               </dd>
             </div>
             {isChoiceRoom && (
@@ -8540,6 +10718,20 @@ export function Simulator3D({
           )}
         </p>
       )}
+      {isArchiveRoom && hud.started && !hud.finished && (
+        <p className="pointer-events-none absolute start-2 top-[122px] z-[6] max-w-[min(72vw,430px)] sm:top-14 border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white">
+          {t(
+            `People out: ${hud.workersOut}/${hud.peopleTotal || 9} • Main exit: ${hud.mainExitCut ? "CUT OFF BY SMOKE ⚠" : "open"} • Side exit: open (step-free) • Smoke exposure: ${hud.smokeExposure}%${hud.doorContained ? " • door contained ✓" : ""}${hud.fireServiceCalled ? " • fire service called ✓" : ""}${hud.crouching ? " • crouching" : ""}`,
+            `الأشخاص الخارجون: ${hud.workersOut}/${hud.peopleTotal || 9} • المخرج الرئيسي: ${hud.mainExitCut ? "مقطوع بالدخان ⚠" : "مفتوح"} • المخرج الجانبي: مفتوح (بلا درج) • التعرض للدخان: ${hud.smokeExposure}%${hud.doorContained ? " • الباب محصور ✓" : ""}${hud.fireServiceCalled ? " • تم الاتصال بالإطفاء ✓" : ""}${hud.crouching ? " • منخفض" : ""}`,
+          )}
+          <span className="mt-1 block h-1.5 w-full bg-white/20">
+            <span
+              className="block h-full bg-[#d6d3cd] transition-[width] duration-300"
+              style={{ width: `${hud.smokeExposure}%` }}
+            />
+          </span>
+        </p>
+      )}
       {hud.lastDeduction && hud.started && !hud.finished && (
         <p className="pointer-events-none absolute left-1/2 top-[14px] z-[21] max-w-[min(92vw,520px)] -translate-x-1/2 border border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-[9px] text-center text-[15px] font-extrabold text-white">
           {hud.lastDeduction}
@@ -8579,7 +10771,7 @@ export function Simulator3D({
       {/* Extinguisher choice — compact top bar, never covers centre
           view or the move/look zones; hides after a pick. */}
       {isChoiceRoom && hud.started && !hud.finished && hud.nearBracket && !choiceBarHidden && (
-        <div className={`pointer-events-none absolute left-1/2 top-[54px] z-[16] ${isWarehouseRoom || isGasStationRoom || isIndustrialRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
+        <div className={`pointer-events-none absolute left-1/2 top-[54px] z-[16] ${isWarehouseRoom || isGasStationRoom || isIndustrialRoom || isArchiveRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
           <div className="mb-1 text-[13px] font-black leading-tight">
             {t("Choose extinguisher:", "اختر الطفاية:")}
           </div>
@@ -8598,7 +10790,7 @@ export function Simulator3D({
                 F · {t("Foam AFFF", "رغوة AFFF")}
               </button>
             )}
-            {(isWarehouseRoom || isIndustrialRoom) && (
+            {(isWarehouseRoom || isIndustrialRoom || isArchiveRoom) && (
               <button type="button" onClick={() => { liftExtinguisher("WET_CHEMICAL"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#7a4a12] px-1 text-[13px] font-black text-white" style={{ borderTop: "5px solid #f5c542" }}>
                 {t("Wet chemical", "كيميائية رطبة")}
               </button>
@@ -8612,7 +10804,11 @@ export function Simulator3D({
         <div
           className={cn(
             "absolute bottom-[14px] z-[15] grid touch-none gap-2.5",
-            isIndustrialRoom
+            isArchiveRoom
+              ? isDesktop
+                ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(8,118px)] gap-1.5 max-[1050px]:grid-cols-[repeat(8,96px)] [&>button]:min-h-14 [&>button]:text-[13px]"
+                : "right-[6px] grid-cols-[repeat(4,72px)] gap-1 [&>button]:min-h-11 [&>button]:px-0.5 [&>button]:text-[10px] [&_small]:hidden"
+              : isIndustrialRoom
               ? isDesktop
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(7,128px)] gap-2 max-[1000px]:grid-cols-[repeat(7,104px)]"
                 : "right-[6px] grid-cols-[repeat(4,72px)] gap-1 [&>button]:min-h-11 [&>button]:px-0.5 [&>button]:text-[10px] [&_small]:hidden"
@@ -8643,7 +10839,7 @@ export function Simulator3D({
             <button type="button" className={cn(actionButton, hud.alarmRaised && doneButton)} onClick={raiseAlarm}>
               <span>{t("Raise alarm", "إطلاق الإنذار")}<kbd className={kbdChip}>5</kbd></span>
               <small className="text-[11px] font-bold opacity-75">
-                {hud.alarmRaised ? t("alarm raised ✓", "تم إطلاق الإنذار ✓") : isIndustrialRoom ? t("call point, south wall", "نقطة الإنذار، الجدار الجنوبي") : isGasStationRoom ? t("call point by safe exit", "نقطة الإنذار قرب المخرج الآمن") : isWarehouseRoom ? t("call point along wall", "نقطة الإنذار على الحائط") : isTransformerRoom ? t("call point by gate", "نقطة الإنذار قرب البوابة") : t("call point by exit", "نقطة الإنذار قرب المخرج")}
+                {hud.alarmRaised ? t("alarm raised ✓", "تم إطلاق الإنذار ✓") : isArchiveRoom ? t("call point by main exit", "نقطة الإنذار قرب المخرج الرئيسي") : isIndustrialRoom ? t("call point, south wall", "نقطة الإنذار، الجدار الجنوبي") : isGasStationRoom ? t("call point by safe exit", "نقطة الإنذار قرب المخرج الآمن") : isWarehouseRoom ? t("call point along wall", "نقطة الإنذار على الحائط") : isTransformerRoom ? t("call point by gate", "نقطة الإنذار قرب البوابة") : t("call point by exit", "نقطة الإنذار قرب المخرج")}
               </small>
             </button>
           )}
@@ -8663,7 +10859,7 @@ export function Simulator3D({
                       `holding: ${hud.extinguisherType === "CO2" ? "CO₂" : hud.extinguisherType === "WATER" ? "WATER" : hud.extinguisherType === "WET_CHEMICAL" ? "WET CHEMICAL" : hud.extinguisherType === "FOAM_AFFF" ? "FOAM AFFF" : "ABC"}`,
                       `تحمل: ${hud.extinguisherType === "CO2" ? "CO₂" : hud.extinguisherType === "WATER" ? "ماء" : hud.extinguisherType === "WET_CHEMICAL" ? "كيميائية رطبة" : hud.extinguisherType === "FOAM_AFFF" ? "رغوة AFFF" : "ABC"}`,
                     )
-                  : isIndustrialRoom ? t("ABC / foam / CO₂ / wet / water, south wall", "ABC / رغوة / CO₂ / رطبة / ماء، الجدار الجنوبي") : isGasStationRoom ? t("foam / ABC / CO₂ / water by shop exit", "رغوة / ABC / CO₂ / ماء قرب مخرج المتجر") : isWarehouseRoom ? t("water / ABC / CO₂ / wet chem. by exit", "ماء / ABC / CO₂ / كيميائية رطبة قرب المخرج") : isTransformerRoom ? t("CO₂ / ABC / water by gate", "CO₂ / ABC / ماء قرب البوابة") : t("CO₂ / ABC / water by exit", "CO₂ / ABC / ماء قرب المخرج")
+                  : isArchiveRoom ? t("water / ABC / CO₂ / wet, by main exit", "ماء / ABC / CO₂ / رطبة، قرب المخرج الرئيسي") : isIndustrialRoom ? t("ABC / foam / CO₂ / wet / water, south wall", "ABC / رغوة / CO₂ / رطبة / ماء، الجدار الجنوبي") : isGasStationRoom ? t("foam / ABC / CO₂ / water by shop exit", "رغوة / ABC / CO₂ / ماء قرب مخرج المتجر") : isWarehouseRoom ? t("water / ABC / CO₂ / wet chem. by exit", "ماء / ABC / CO₂ / كيميائية رطبة قرب المخرج") : isTransformerRoom ? t("CO₂ / ABC / water by gate", "CO₂ / ABC / ماء قرب البوابة") : t("CO₂ / ABC / water by exit", "CO₂ / ABC / ماء قرب المخرج")
                 : t("off the bracket by the exit", "عن الحامل قرب المخرج")}
             </small>
           </button>
@@ -8676,10 +10872,12 @@ export function Simulator3D({
             <small className="text-[11px] font-bold opacity-75">{t("aim the nozzle", "وجّه الفوهة")}</small>
           </button>
           {isChoiceRoom ? (
-            <button type="button" className={cn(actionButton, (isIndustrialRoom ? hud.estopPressed : hud.powerIsolated) && doneButton)} onClick={isolatePower}>
-              <span>{isIndustrialRoom ? t("Emergency stop", "الإيقاف الطارئ") : isGasStationRoom ? t("Emergency fuel stop", "إيقاف الوقود الطارئ") : isWarehouseRoom ? t("Confirm exit clear", "تأكيد خلو المخرج") : isTransformerRoom ? t("Technician isolation", "عزل الفني") : t("Main breaker", "القاطع الرئيسي")}<kbd className={kbdChip}>4</kbd></span>
+            <button type="button" className={cn(actionButton, (isArchiveRoom ? hud.doorContained : isIndustrialRoom ? hud.estopPressed : hud.powerIsolated) && doneButton)} onClick={isArchiveRoom ? toggleArchiveDoor : isolatePower}>
+              <span>{isArchiveRoom ? t("Archive door", "باب الأرشيف") : isIndustrialRoom ? t("Emergency stop", "الإيقاف الطارئ") : isGasStationRoom ? t("Emergency fuel stop", "إيقاف الوقود الطارئ") : isWarehouseRoom ? t("Confirm exit clear", "تأكيد خلو المخرج") : isTransformerRoom ? t("Technician isolation", "عزل الفني") : t("Main breaker", "القاطع الرئيسي")}<kbd className={kbdChip}>4</kbd></span>
               <small className="text-[11px] font-bold opacity-75">
-                {isIndustrialRoom
+                {isArchiveRoom
+                  ? hud.doorContained ? t("door closed, smoke contained ✓", "الباب مغلق والدخان محصور ✓") : t("open/close — close from corridor", "فتح/إغلاق — أغلقه من الممر")
+                  : isIndustrialRoom
                   ? hud.estopPressed ? t("line 3 stopped ✓", "الخط 3 متوقف ✓") : t("pedestal, 8 m from unit", "قاعدة، 8 أمتار من الوحدة")
                   : hud.powerIsolated
                   ? isGasStationRoom ? t("fuel isolated ✓", "تم عزل الوقود ✓") : isWarehouseRoom ? t("exit confirmed clear ✓", "المخرج مؤكد خالٍ ✓") : isTransformerRoom ? t("transformer isolated ✓", "تم عزل المحول ✓") : t("power isolated ✓", "تم عزل التيار ✓")
@@ -8755,6 +10953,48 @@ export function Simulator3D({
               <small className="text-[11px] font-bold opacity-75">{t("back into the smoke", "عودة داخل الدخان")}</small>
             </button>
           )}
+          {isArchiveRoom && (
+            <button type="button" className={cn(actionButton, hud.workersOut >= (hud.peopleTotal || 9) && doneButton)} onClick={() => shoutArchive()}>
+              <span>{t("Shout — direct people", "اصرخ — وجّه الأشخاص")}<kbd className={kbdChip}>C</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{t(`out • ${hud.workersOut}/${hud.peopleTotal || 9} out`, `للخارج • ${hud.workersOut}/${hud.peopleTotal || 9} خارجون`)}</small>
+            </button>
+          )}
+          {isArchiveRoom && (
+            <button type="button" className={cn(actionButton, hud.mainExitCut && "border-[#ff7a5c] shadow-[0_0_18px_rgba(255,122,92,.55)]")} onClick={() => rerouteArchiveSide()}>
+              <span>{t("Reroute to side exit", "التحويل للمخرج الجانبي")}<kbd className={kbdChip}>V</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{t("step-free emergency exit", "مخرج طوارئ بلا درج")}</small>
+            </button>
+          )}
+          {isArchiveRoom && (
+            <button type="button" className={actionButton} onClick={directMainExit}>
+              <span>{t("Direct to main exit", "التوجيه للمخرج الرئيسي")}<kbd className={kbdChip}>6</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.mainExitCut ? t("cut off by smoke ⚠", "مقطوع بالدخان ⚠") : t("south-west exit", "المخرج الجنوبي الغربي")}</small>
+            </button>
+          )}
+          {isArchiveRoom && (
+            <button type="button" className={actionButton} onClick={directNearestArchive}>
+              <span>{t("Direct nearest person", "توجيه أقرب شخص")}<kbd className={kbdChip}>G</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{t("assist / stop / reunite", "مساعدة / إيقاف / لمّ شمل")}</small>
+            </button>
+          )}
+          {isArchiveRoom && (
+            <button type="button" className={cn(actionButton, hud.fireServiceCalled && doneButton)} onClick={callFireService}>
+              <span>{t("Call fire service", "اتصل بالإطفاء")}<kbd className={kbdChip}>R</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.fireServiceCalled ? t("fire service called ✓", "تم الاتصال بالإطفاء ✓") : t("phone: corridor / side exit", "هاتف: الممر / المخرج الجانبي")}</small>
+            </button>
+          )}
+          {isArchiveRoom && (
+            <button type="button" className={cn(actionButton, hud.roomsSwept && doneButton)} onClick={sweepArchiveRooms}>
+              <span>{t("Sweep rooms", "مسح الغرف")}<kbd className={kbdChip}>H</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.roomsSwept ? t("rooms swept ✓", "تم مسح الغرف ✓") : t("side room + under tables", "الغرفة الجانبية + تحت الطاولات")}</small>
+            </button>
+          )}
+          {isArchiveRoom && (
+            <button type="button" className={cn(actionButton, hud.crouching && doneButton)} onClick={toggleCrouch}>
+              <span>{t("Crouch under smoke", "الانخفاض تحت الدخان")}<kbd className={kbdChip}>X</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.crouching ? t("crouching ✓", "منخفض ✓") : t("cleaner air low down", "هواء أنظف في الأسفل")}</small>
+            </button>
+          )}
           {isWarehouseRoom && (
             <button type="button" className={actionButton} onClick={driveForklift}>
               <span>{t("Drive forklift", "قيادة الرافعة")}<kbd className={kbdChip}>6</kbd></span>
@@ -8774,15 +11014,15 @@ export function Simulator3D({
             </button>
           )}
           {isChoiceRoom && (
-            <button type="button" className={actionButton} onClick={openPanel}>
-              <span>{isIndustrialRoom ? t("Close valve by hand", "إغلاق الصمام يدويًا") : isGasStationRoom ? t("Start/move vehicle", "تشغيل/تحريك المركبة") : isWarehouseRoom ? t("Move burning cardboard", "تحريك الكرتون المشتعل") : isTransformerRoom ? t("Touch transformer", "لمس المحول") : t("Open panel", "فتح اللوحة")}{!isWarehouseRoom && <kbd className={kbdChip}>6</kbd>}</span>
-              <small className="text-[11px] font-bold opacity-75">{isIndustrialRoom ? t("hand into the oil mist", "يد داخل رذاذ الزيت") : isGasStationRoom ? t("customer car at pump 3", "مركبة العميل عند المضخة 3") : isWarehouseRoom ? t("by hand", "باليد") : isTransformerRoom ? t("tank / cables", "الجسم / الكابلات") : t("panel door", "باب اللوحة")}</small>
+            <button type="button" className={actionButton} onClick={isArchiveRoom ? useLift : openPanel}>
+              <span>{isArchiveRoom ? t("Use the lift", "استخدام المصعد") : isIndustrialRoom ? t("Close valve by hand", "إغلاق الصمام يدويًا") : isGasStationRoom ? t("Start/move vehicle", "تشغيل/تحريك المركبة") : isWarehouseRoom ? t("Move burning cardboard", "تحريك الكرتون المشتعل") : isTransformerRoom ? t("Touch transformer", "لمس المحول") : t("Open panel", "فتح اللوحة")}{!isWarehouseRoom && !isArchiveRoom && <kbd className={kbdChip}>6</kbd>}</span>
+              <small className="text-[11px] font-bold opacity-75">{isArchiveRoom ? t("west wall — no lift in fire", "الجدار الغربي — لا مصعد عند الحريق") : isIndustrialRoom ? t("hand into the oil mist", "يد داخل رذاذ الزيت") : isGasStationRoom ? t("customer car at pump 3", "مركبة العميل عند المضخة 3") : isWarehouseRoom ? t("by hand", "باليد") : isTransformerRoom ? t("tank / cables", "الجسم / الكابلات") : t("panel door", "باب اللوحة")}</small>
             </button>
           )}
           {isChoiceRoom && (
             <button type="button" className={cn(actionButton, "border-[#4ade80]")} onClick={withdraw}>
               <span>{t("Withdraw", "الانسحاب")}<kbd className={kbdChip}>7</kbd></span>
-              <small className="text-[11px] font-bold opacity-75">{isIndustrialRoom ? t("via muster exit", "من مخرج التجمع") : isGasStationRoom ? t("upwind via safe exit", "عكس الريح من المخرج الآمن") : isWarehouseRoom ? t("evacuate via fire door, close it", "الإخلاء من باب الحريق وإغلاقه") : isTransformerRoom ? t("evacuate via gate", "الإخلاء من البوابة") : t("evacuate via exit door", "الإخلاء من باب المخرج")}</small>
+              <small className="text-[11px] font-bold opacity-75">{isArchiveRoom ? (hud.mainExitCut ? t("via side emergency exit", "من مخرج الطوارئ الجانبي") : t("via main / side exit", "من المخرج الرئيسي / الجانبي")) : isIndustrialRoom ? t("via muster exit", "من مخرج التجمع") : isGasStationRoom ? t("upwind via safe exit", "عكس الريح من المخرج الآمن") : isWarehouseRoom ? t("evacuate via fire door, close it", "الإخلاء من باب الحريق وإغلاقه") : isTransformerRoom ? t("evacuate via gate", "الإخلاء من البوابة") : t("evacuate via exit door", "الإخلاء من باب المخرج")}</small>
             </button>
           )}
           <button
@@ -8842,7 +11082,12 @@ export function Simulator3D({
             <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">{t(room.learningObjective.en, room.learningObjective.ar)}</p>
             <div className="mb-[18px] border border-white/[.14] bg-white/[.06] p-3 text-start text-sm leading-[1.8]">
               <p className="font-extrabold">
-                {isIndustrialRoom
+                {isArchiveRoom
+                  ? t(
+                      "Public archive hall evacuation — the corridor fills with smoke. A waste-bin fire has spread to a wooden shelf among file boxes; grey smoke banks at the ceiling and descends. About nine visitors are inside: a wheelchair visitor by the reading tables, a child hiding under a table with the mother shouting to go back, an archive clerk returning for documents, a visitor filming and blocking the aisle, and another heading for the lift. Main exit south-west, step-free side emergency exit east, archive fire door to the corridor, emergency phones in the corridor and outside the side exit. Extinguisher point by the main exit: water, ABC powder, CO₂ and wet chemical — optional last, people first.",
+                      "إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا. امتد حريق سلة مهملات لرف خشبي بين صناديق الملفات؛ دخان رمادي يتجمع عند السقف ويهبط. نحو تسعة زوار بالداخل: زائرة على كرسي متحرك قرب طاولات القراءة، وطفل مختبئ تحت طاولة وأمه تصرخ وتريد الرجوع، وموظف أرشيف يعود للوثائق، وزائر يصوّر ويسد الممر، وآخر متجه للمصعد. المخرج الرئيسي جنوب غرب، ومخرج طوارئ جانبي بلا درج شرقًا، وباب أرشيف — باب حريق للممر، وهواتف طوارئ في الممر وخارج المخرج الجانبي. نقطة الطفايات قرب المخرج الرئيسي: ماء، بودرة ABC، CO₂ وكيميائية رطبة — اختيارية أخيرة، والأشخاص أولًا.",
+                    )
+                  : isIndustrialRoom
                   ? t(
                       "Hydraulic unit at the end of line 3 spraying oil mist, flames at the pump housing, line running, emergency stop 8 metres away, two operators pushing through the mist to the control panel. Direct every worker to the muster point (shout or click them), headcount, report the missing worker — never send anyone back. Extinguisher point on the south wall: ABC powder, foam AFFF, CO₂, wet chemical and water.",
                       "وحدة هيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت، واللهب عند غلاف المضخة، والخط يعمل، وزر الإيقاف الطارئ على بعد 8 أمتار، ومشغّلان يتقدمان عبر الرذاذ للوحة التحكم. وجّه كل عامل لنقطة التجمع (اصرخ أو انقره)، عدّ الحضور، وأبلغ عن العامل المفقود — لا ترسل أحدًا للعودة أبدًا. نقطة الطفايات على الجدار الجنوبي: بودرة ABC، رغوة AFFF، CO₂، كيميائية رطبة وماء.",
@@ -8895,7 +11140,12 @@ export function Simulator3D({
             )}
             <p className="mt-3 flex items-start gap-2 text-start text-sm leading-[1.8] text-[#d8d3cc]">
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
-              {isIndustrialRoom
+              {isArchiveRoom
+                ? t(
+                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm (by main exit), C shout to direct visitors, V reroute to the side emergency exit, 6 direct to main exit, G direct nearest person (or click a person at the crosshair — assist the wheelchair visitor in person, reunite mother and child, stop the clerk/filming/lift visitors), R call fire service (phone in corridor or outside side exit), H sweep side room + under tables, 4/B archive fire door (close it from the corridor after everyone is out), 0 water / 9 ABC / 8 CO₂ at the extinguisher point (E nearest; wet chemical by button/click), 1 pin, 2 hose, hold Space to spray at the shelf/bin base, hold Shift or X to crouch under smoke, 7 withdraw at a valid exit. Phone: drag left half to walk, drag right half to look, tap a person to direct them, on-screen buttons.",
+                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار (قرب المخرج الرئيسي)، C للصراخ وتوجيه الزوار، V للتحويل لمخرج الطوارئ الجانبي، 6 للتوجيه للمخرج الرئيسي، G لتوجيه أقرب شخص (أو انقر شخصًا عند علامة التصويب — ساعد زائرة الكرسي المتحرك بنفسك، ولمّ الأم والطفل، وأوقف الموظف والمصوّر وزائر المصعد)، R للاتصال بالإطفاء (هاتف في الممر أو خارج المخرج الجانبي)، H لمسح الغرفة الجانبية وتحت الطاولات، 4/B لباب الأرشيف (أغلقه من الممر بعد خروج الجميع)، 0 ماء / 9 ABC / 8 CO₂ من نقطة الطفايات (E للأقرب؛ الكيميائية الرطبة بالزر/النقر)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة الرف/السلة، امسك Shift أو X للانخفاض تحت الدخان، 7 للانسحاب عند مخرج صالح. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وانقر شخصًا لتوجيهه، والأزرار على الشاشة.",
+                  )
+                : isIndustrialRoom
                 ? t(
                     "Computer: click the scene to capture the mouse, WASD to walk, 4 emergency stop (pedestal), C shout/direct workers to muster (or click a worker), 5 alarm, G isolate energy, H headcount at muster, R call fire service, B report missing, F foam / 9 ABC / 8 CO₂ / 0 water at the extinguisher point (E nearest; wet chemical by button/click), 1 pin, 2 hose, hold Space to spray at the pump-housing base, 6 close valve by hand, 7 withdraw at the muster exit. Phone: drag left half to walk, drag right half to look, tap a worker to direct them, hold spray and slide to aim, on-screen buttons.",
                     "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 4 للإيقاف الطارئ (القاعدة)، C للصراخ/توجيه العمال للتجمع (أو انقر عاملًا)، 5 للإنذار، G لعزل الطاقة، H لعدّ الحضور في التجمع، R للاتصال بالإطفاء، B للإبلاغ عن المفقود، F للرغوة / 9 ABC / 8 CO₂ / 0 ماء من نقطة الطفايات (E للأقرب؛ الكيميائية الرطبة بالزر/النقر)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة غلاف المضخة، 6 لإغلاق الصمام يدويًا، 7 للانسحاب عند مخرج التجمع. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وانقر عاملًا لتوجيهه، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
@@ -8970,7 +11220,9 @@ export function Simulator3D({
                 : outcome.correctWithdrawal
                   ? t("Safe withdrawal — correct decision", "انسحاب آمن — قرار صحيح")
                   : outcome.withdrawn
-                    ? isIndustrialRoom
+                    ? isArchiveRoom
+                      ? t("Withdrew from the public archive hall", "انسحبت من قاعة الأرشيف العامة")
+                      : isIndustrialRoom
                       ? t("Withdrew via the muster exit", "انسحبت من مخرج نقطة التجمع")
                       : isGasStationRoom
                       ? t("Withdrew upwind via the safe exit", "انسحبت عكس الريح من المخرج الآمن")
@@ -9068,7 +11320,12 @@ export function Simulator3D({
               </button>
             </div>
             <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">
-              {isIndustrialRoom
+              {isArchiveRoom
+                ? t(
+                    "Start at 100. Public archive hall evacuation — the corridor fills with smoke. People first: pass requires everyone out (including the wheelchair visitor and the child), the alarm raised and the fire service called — then either the fire fully out or a correct withdrawal through a valid exit, within the scenario time and at least 70. Using the lift, breaking windows, closing the archive door on yourself inside, sending people into the smoke-cut main exit, letting the clerk reach the documents, letting the mother re-enter alone, or staying in dense smoke is an immediate fail. If smoke cuts the main exit, reroute everyone to the step-free side emergency exit; the extinguisher (water/ABC) is optional last.",
+                    "تبدأ من 100. إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا. الأشخاص أولًا: النجاح يشترط خروج الجميع (بمن فيهم زائرة الكرسي المتحرك والطفل)، وإطلاق الإنذار والاتصال بالإطفاء — ثم إما إطفاء الحريق كاملًا أو انسحاب صحيح من مخرج صالح، خلال وقت السيناريو وبدرجة لا تقل عن 70. استخدام المصعد، أو كسر النوافذ، أو إغلاق باب الأرشيف على نفسك داخلًا، أو إرسال الأشخاص للمخرج الرئيسي المقطوع بالدخان، أو ترك الموظف يصل للوثائق، أو ترك الأم ترجع وحدها، أو البقاء في دخان كثيف = رسوب فوري. إن قطع الدخان المخرج الرئيسي فحوّل الجميع لمخرج الطوارئ الجانبي بلا درج؛ والطفاية (ماء/ABC) اختيارية أخيرة.",
+                  )
+                : isIndustrialRoom
                 ? t(
                     "Start at 100. People first: pass requires everyone out and accounted (headcount), the missing worker reported, line stopped and isolated and the alarm raised — then either the fire fully out or a correct withdrawal to the muster point for fire crews, within 03:00 and at least 70. Water jet on hydraulic oil, a hand into the mist to close the valve, re-entering or sending a worker back to search, staying in the mist zone, or staying fighting after escalation is an immediate fail.",
                     "تبدأ من 100. الأشخاص أولًا: النجاح يشترط خروج الجميع وحصرهم (عدّ الحضور)، والإبلاغ عن العامل المفقود، وإيقاف الخط وعزله وإطلاق الإنذار — ثم إما إطفاء الحريق كاملًا أو انسحاب صحيح لنقطة التجمع لفرق الإطفاء، خلال 03:00 وبدرجة لا تقل عن 70. الماء بدفق مباشر على الزيت الهيدروليكي، أو مدّ اليد داخل الرذاذ لإغلاق الصمام، أو العودة/إرسال عامل للبحث، أو البقاء في منطقة الرذاذ، أو البقاء في المكافحة بعد التصاعد = رسوب فوري.",
@@ -9099,7 +11356,7 @@ export function Simulator3D({
                     )}
             </p>
             <ul className="mt-3 space-y-1.5 text-start text-sm font-bold leading-[1.65]">
-              {(isIndustrialRoom ? SIM3D_INDUSTRIAL_RUBRIC : isGasStationRoom ? SIM3D_GAS_STATION_RUBRIC : isWarehouseRoom ? SIM3D_WAREHOUSE_RUBRIC : isTransformerRoom ? SIM3D_TRANSFORMER_RUBRIC : isPanelRoom ? SIM3D_PANEL_RUBRIC : SIM3D_RUBRIC).map((row) => (
+              {(isArchiveRoom ? SIM3D_ARCHIVE_RUBRIC : isIndustrialRoom ? SIM3D_INDUSTRIAL_RUBRIC : isGasStationRoom ? SIM3D_GAS_STATION_RUBRIC : isWarehouseRoom ? SIM3D_WAREHOUSE_RUBRIC : isTransformerRoom ? SIM3D_TRANSFORMER_RUBRIC : isPanelRoom ? SIM3D_PANEL_RUBRIC : SIM3D_RUBRIC).map((row) => (
                 <li key={row.code} className="flex items-center justify-between gap-3 border border-white/[.14] bg-white/[.055] px-3 py-2">
                   <span>
                     {t(row.reasonEn, row.reasonAr)}
