@@ -4,6 +4,7 @@ import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
 import { passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultStatusFor } from "@/lib/simulations/grading";
 import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simulations/trainer-attribution";
 import { isAdmin } from "@/lib/simulations/ownership";
+import { buildCompanyWorkbook, companyQuestionsFromAnswers } from "@/lib/simulations/company-export";
 
 function csvCell(value: unknown): string {
   const text = value == null ? "" : String(value);
@@ -58,16 +59,18 @@ export async function GET(request: Request) {
       // Explicit select: answers/snapshot never leave in list payloads.
       select: {
         id: true, refNumber: true, traineeName: true, employeeId: true,
-        nationalId: true, companyName: true, courseName: true, isPublic: true,
+        nationalId: true, companyName: true, city: true, email: true, courseName: true, isPublic: true,
         mode: true, status: true, scorePercent: true, passed: true, answers: true,
         criticalFail: true, timedOut: true, startedAt: true, submittedAt: true,
         durationSec: true, createdBy: true, assignmentId: true,
         scenario: { select: { id: true, code: true, refNumber: true, title: true, titleAr: true, category: true, passScore: true } },
         result: { select: { grade: true, scorePercent: true, passed: true, criticalFail: true } },
-        testLink: { select: { refNumber: true, createdBy: true } },
+        testLink: { select: { refNumber: true, createdBy: true, city: true, email: true } },
+        publicSession: { select: { city: true, email: true } },
+        trainee: { select: { email: true, company: { select: { name: true, nameAr: true } } } },
       },
       orderBy: { submittedAt: "desc" },
-      ...(format === "csv" || trainerId ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
+      ...(format === "csv" || format === "xlsx" || trainerId ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
 
     // Resolve which trainer each result belongs to (link creator first).
@@ -105,6 +108,28 @@ export async function GET(request: Request) {
     });
     const byOutcome = outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn) : outcome === "FAIL" ? mapped.filter((row) => !row.withdrawn) : mapped;
     const rows = trainerId ? byOutcome.filter((row) => trainerFilterKey(row.trainer) === trainerId) : byOutcome;
+
+    if (format === "xlsx") {
+      // Company form order is chronological with sequential IDs.
+      const chronological = [...rows].reverse();
+      const workbook = buildCompanyWorkbook(chronological.map((row) => ({
+        startedAt: row.startedAt,
+        submittedAt: row.submittedAt,
+        email: row.email ?? row.publicSession?.email ?? row.testLink?.email ?? row.trainee?.email ?? null,
+        totalPoints: row.scorePercent,
+        traineeName: row.traineeName,
+        nationalId: row.nationalId ?? row.employeeId,
+        companyName: row.companyName ?? row.trainee?.company?.nameAr ?? row.trainee?.company?.name ?? null,
+        city: row.city ?? row.publicSession?.city ?? row.testLink?.city ?? null,
+        questions: companyQuestionsFromAnswers(rawRows.find((raw) => raw.id === row.id)?.answers),
+      })));
+      return new Response(new Uint8Array(workbook), {
+        headers: {
+          "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "content-disposition": `attachment; filename="gcc-lab-company-results-${new Date().toISOString().slice(0, 10)}.xlsx"`,
+        },
+      }) as never;
+    }
 
     if (format === "csv") {
       const header = [

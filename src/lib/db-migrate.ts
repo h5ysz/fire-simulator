@@ -34,6 +34,12 @@ const ADDITIVE_COLUMNS: Array<{ table: string; column: string; ddl: string }> = 
     column: "course",
     ddl: `ALTER TABLE "PublicTraineeSession" ADD COLUMN "course" TEXT`,
   },
+  { table: "PublicTraineeSession", column: "city", ddl: `ALTER TABLE "PublicTraineeSession" ADD COLUMN "city" TEXT` },
+  { table: "PublicTraineeSession", column: "email", ddl: `ALTER TABLE "PublicTraineeSession" ADD COLUMN "email" TEXT` },
+  { table: "SimulationAttempt", column: "city", ddl: `ALTER TABLE "SimulationAttempt" ADD COLUMN "city" TEXT` },
+  { table: "SimulationAttempt", column: "email", ddl: `ALTER TABLE "SimulationAttempt" ADD COLUMN "email" TEXT` },
+  { table: "SimulationTestLink", column: "city", ddl: `ALTER TABLE "SimulationTestLink" ADD COLUMN "city" TEXT` },
+  { table: "SimulationTestLink", column: "email", ddl: `ALTER TABLE "SimulationTestLink" ADD COLUMN "email" TEXT` },
 ];
 
 export async function ensureAdditiveSchema(): Promise<{

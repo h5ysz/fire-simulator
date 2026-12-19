@@ -484,6 +484,8 @@ export async function startLinkedAttempt(link: {
   traineeName: string;
   nationalId: string;
   companyName: string | null;
+  city?: string | null;
+  email?: string | null;
   courseName: string | null;
   mode: "TRAINING" | "ASSESSMENT";
   createdBy: string | null;
@@ -531,6 +533,8 @@ export async function startLinkedAttempt(link: {
       traineeName: link.traineeName,
       nationalId: link.nationalId,
       companyName: link.companyName,
+      city: link.city ?? null,
+      email: link.email ?? null,
       courseName: link.courseName ?? "Fire safety practical",
       mode: grading.training ? "TRAINING" : link.mode,
       status: "IN_PROGRESS",
@@ -633,6 +637,8 @@ export async function startPublicRoomAttempt(params: {
     traineeName: string;
     nationalId: string;
     companyName: string | null;
+    city?: string | null;
+    email?: string | null;
     courseName: string | null;
     examNo: string | null;
     trainerId?: string | null;
@@ -734,6 +740,8 @@ export async function startPublicRoomAttempt(params: {
       traineeName: params.session.traineeName,
       nationalId: params.session.nationalId,
       companyName: params.session.companyName,
+      city: params.session.city ?? null,
+      email: params.session.email ?? null,
       courseName: params.session.courseName ?? (scenario.code === "DEFENSIVE_DRIVING" ? "Defensive Driving" : "Fire safety practical"),
       examNo: params.session.examNo,
       mode: grading.training ? "TRAINING" : "ASSESSMENT",

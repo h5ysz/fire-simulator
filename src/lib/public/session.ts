@@ -20,6 +20,8 @@ export type PublicSession = {
   traineeName: string;
   nationalId: string;
   companyName: string | null;
+  city: string | null;
+  email: string | null;
   courseName: string | null;
   examNo: string | null;
   trainerId: string | null;

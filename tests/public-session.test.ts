@@ -6,6 +6,8 @@ const valid = {
   traineeName: "  Ahmed Mohammed  ",
   nationalId: " 1098765432 ",
   companyName: "  GCC LAB ",
+  city: "  Dammam الدمام ",
+  email: "  Dummy@Example.com ",
   courseName: "  ",
   examNo: " EX-101 ",
 };
@@ -16,6 +18,8 @@ describe("public trainee registration (no account)", () => {
       traineeName: "Ahmed Mohammed",
       nationalId: "1098765432",
       companyName: "GCC LAB",
+      city: "Dammam الدمام",
+      email: "dummy@example.com",
       courseName: null,
       examNo: "EX-101",
     });
@@ -36,5 +40,13 @@ describe("public trainee registration (no account)", () => {
 
   it("keeps the exam number short enough for a report", () => {
     expect(() => cleanPublicSession({ ...valid, examNo: "x".repeat(61) })).toThrow(/Exam number/);
+  });
+});
+
+describe("company-form identity fields", () => {
+  it("requires city and validates optional email", () => {
+    expect(() => cleanPublicSession({ ...valid, city: "" })).toThrow(/city/);
+    expect(() => cleanPublicSession({ ...valid, email: "not-an-email" })).toThrow(/email/);
+    expect(cleanPublicSession({ ...valid, email: "" }).email).toBeNull();
   });
 });

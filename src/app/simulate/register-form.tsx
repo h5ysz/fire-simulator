@@ -11,6 +11,8 @@ interface SessionView {
   traineeName: string;
   nationalId: string;
   companyName: string | null;
+  city: string | null;
+  email: string | null;
   courseName: string | null;
   examNo: string | null;
   trainerId?: string | null;
@@ -22,6 +24,8 @@ const EMPTY = {
   traineeName: "",
   nationalId: "",
   companyName: "",
+  city: "",
+  email: "",
   courseName: "",
   examNo: "",
 };
@@ -57,6 +61,8 @@ export function RegisterForm({
             traineeName: session.traineeName,
             nationalId: session.nationalId,
             companyName: session.companyName ?? "",
+            city: session.city ?? "",
+            email: session.email ?? "",
             courseName: session.courseName ?? "",
             examNo: session.examNo ?? "",
           });
@@ -213,6 +219,14 @@ export function RegisterForm({
                 onChange={(event) => setForm({ ...form, companyName: event.target.value })}
                 placeholder={isAr ? "اسم الشركة" : "Company name"}
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("City", "المدينة")}</Label>
+              <Input required value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} placeholder={isAr ? "مثال: الدمام" : "e.g. Dammam"} autoComplete="address-level2" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("Email (optional)", "البريد الإلكتروني (اختياري)")}</Label>
+              <Input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" autoComplete="email" dir="ltr" />
             </div>
             <div className="space-y-1.5">
               <Label>{t("Course name (optional)", "اسم الدورة (اختياري)")}</Label>
