@@ -61,6 +61,12 @@ export async function PUT(request: Request) {
       ) {
         return fail("Grading mode must be graded or training / وضع التصحيح يجب أن يكون اختبارًا بدرجة أو تدريبًا", 400, "INVALID_GRADING_MODE");
       }
+      if ("questionsPerAttempt" in record) {
+        const count = record.questionsPerAttempt;
+        if (typeof count !== "number" || !Number.isFinite(count) || count < 0 || count > 200) {
+          return fail("Questions per attempt must be between 0 (all) and 200 / عدد الأسئلة لكل محاولة يجب أن يكون بين 0 (الكل) و200", 400, "INVALID_QUESTIONS_PER_ATTEMPT");
+        }
+      }
       if ("simulatorWeightPercent" in record) {
         const weight = record.simulatorWeightPercent;
         if (typeof weight !== "number" || !Number.isFinite(weight) || weight < 0 || weight > 100) {
@@ -79,7 +85,7 @@ export async function PUT(request: Request) {
         entity: "SETTINGS",
         entityId: "simulator.defaults",
         entityRef: "simulator.defaults",
-        description: `Updated simulator defaults: pass ${defaults.passScore}%, ${defaults.maxAttempts} attempts, ${defaults.retakeCooldownHours}h cooldown, grading ${defaults.gradingMode}, simulator weight ${defaults.simulatorWeightPercent}%, questions ${defaults.questionsEnabled ? "on" : "off"} (${defaults.sim3dQuestions.length})`,
+        description: `Updated simulator defaults: pass ${defaults.passScore}%, ${defaults.maxAttempts} attempts, ${defaults.retakeCooldownHours}h cooldown, grading ${defaults.gradingMode}, simulator weight ${defaults.simulatorWeightPercent}%, questions ${defaults.questionsEnabled ? "on" : "off"} (${defaults.sim3dQuestions.length}, ${defaults.questionsPerAttempt === 0 ? "all" : defaults.questionsPerAttempt}/attempt)`,
       },
     });
 

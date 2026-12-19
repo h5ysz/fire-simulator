@@ -38,6 +38,9 @@ export interface Sim3dQuestion {
    *  image uploaded from the admin's device (downscaled/compressed
    *  in the admin browser, stored inside the settings JSON). */
   imageUrl?: string | null;
+  /** Internal balancing group (topic/room) for random selection;
+   *  never sent to the trainee. */
+  group?: string;
 }
 
 /** Global grading switch: a graded test, or training with no grade. */
@@ -61,6 +64,94 @@ export function normalizeSimulatorWeightPercent(value: unknown): number {
     return DEFAULT_SIMULATOR_WEIGHT_PERCENT;
   }
   return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+export const DEFAULT_QUESTIONS_PER_ATTEMPT = 20;
+export const QUESTIONS_PER_ATTEMPT_MAX = 200;
+
+/** Admin setting: questions drawn per attempt. 0 = whole bank. */
+export function normalizeQuestionsPerAttempt(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_QUESTIONS_PER_ATTEMPT;
+  return Math.min(QUESTIONS_PER_ATTEMPT_MAX, Math.max(0, Math.round(value)));
+}
+
+function seededRandom(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+  let state = h >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function questionGroup(question: Sim3dQuestion): string {
+  if (question.group) return question.group;
+  // Banks stored before groups existed: infer from stable ids.
+  if (question.id.startsWith("fire-book-")) return "fire-book";
+  if (question.id.startsWith("driving-saf18-")) return "driving-saf18";
+  return "room";
+}
+
+/**
+ * Server-side random draw for one attempt, balanced round-robin
+ * across topic/room groups so no topic dominates. Seeded by the
+ * attempt, so the same attempt always draws the same set (refresh
+ * safe even before the frozen pending copy is read), while
+ * different trainees get different sets. Count 0 (or >= bank size)
+ * returns the whole bank in shuffled order.
+ */
+export function selectRandomSim3dQuestions(
+  bank: Sim3dQuestion[],
+  count: unknown,
+  seed: string,
+): Sim3dQuestion[] {
+  const wanted = normalizeQuestionsPerAttempt(count);
+  const random = seededRandom(seed);
+  const shuffle = <T,>(items: T[]): T[] => {
+    const copy = [...items];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+  const groups = new Map<string, Sim3dQuestion[]>();
+  for (const question of bank) {
+    const key = questionGroup(question);
+    groups.set(key, [...(groups.get(key) ?? []), question]);
+  }
+  const queues = shuffle([...groups.values()].map((items) => shuffle(items)));
+  const limit = wanted === 0 ? bank.length : Math.min(wanted, bank.length);
+  const selected: Sim3dQuestion[] = [];
+  while (selected.length < limit) {
+    let progressed = false;
+    for (const queue of queues) {
+      if (selected.length >= limit) break;
+      const next = queue.shift();
+      if (next) { selected.push(next); progressed = true; }
+    }
+    if (!progressed) break;
+  }
+  // Shuffle answer-option order too, re-lettering options so the
+  // correct position varies per trainee and cannot be inferred
+  // from the option id. Frozen with the attempt, refresh-safe.
+  const letters = ["a", "b", "c", "d", "e", "f"];
+  return selected.map((question) => {
+    const options = shuffle(question.options).map((option, index) => ({
+      ...option,
+      id: letters[index],
+      wasCorrect: option.id === question.correctId,
+    }));
+    return {
+      ...question,
+      options: options.map(({ wasCorrect: _w, ...option }) => option),
+      correctId: options.find((option) => option.wasCorrect)?.id ?? question.correctId,
+    };
+  });
 }
 
 export function normalizeGradingMode(value: unknown): Sim3dGradingMode {
@@ -916,6 +1007,9 @@ export function validateSim3dQuestionBank(input: unknown): Sim3dBankValidation {
       correctId: OPTION_IDS[correctIndex] ?? "a",
       points,
       imageUrl: image.ok ? image.imageUrl : null,
+      ...(typeof q.group === "string" && q.group.trim()
+        ? { group: q.group.trim().slice(0, 80) }
+        : {}),
     });
   });
   return errors.length ? { ok: false, errors } : { ok: true, questions };

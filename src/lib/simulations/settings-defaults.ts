@@ -7,6 +7,8 @@ import {
   cloneSim3dQuestions,
   DEFAULT_SIMULATOR_WEIGHT_PERCENT,
   normalizeGradingMode,
+  normalizeQuestionsPerAttempt,
+  DEFAULT_QUESTIONS_PER_ATTEMPT,
   normalizeSimulatorWeightPercent,
   getSim3dQuestions,
   resolveSim3dQuestionBank,
@@ -31,6 +33,8 @@ export interface SimulatorDefaults {
   simulatorWeightPercent: number;
   /** Optional knowledge questions after the 3D simulator. */
   questionsEnabled: boolean;
+  /** Random questions drawn per attempt (default 20; 0 = all). */
+  questionsPerAttempt: number;
   /** Admin-edited post-simulator question bank (unlimited count,
    *  bilingual, per-question points and optional image). */
   sim3dQuestions: Sim3dQuestion[];
@@ -48,6 +52,7 @@ export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
   gradingMode: "graded",
   simulatorWeightPercent: DEFAULT_SIMULATOR_WEIGHT_PERCENT,
   questionsEnabled: false,
+  questionsPerAttempt: DEFAULT_QUESTIONS_PER_ATTEMPT,
   sim3dQuestions: cloneSim3dQuestions(getSim3dQuestions("KITCHEN_OIL_FIRE")),
 };
 
@@ -86,6 +91,7 @@ export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
         : DEFAULT_SIMULATOR_SETTINGS.questionsEnabled,
     // Stored junk falls back to the factory bank on load; the save
     // endpoint validates first and rejects malformed banks outright.
+    questionsPerAttempt: normalizeQuestionsPerAttempt(raw.questionsPerAttempt),
     sim3dQuestions: resolveSim3dQuestionBank(raw.sim3dQuestions),
     fireBookQuestionsImported: raw.fireBookQuestionsImported === true,
   };
