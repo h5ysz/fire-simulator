@@ -17,6 +17,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { getServerLang, pick } from "@/lib/i18n/server";
 import { SectionTitle, Stat, Badge, EmptyState } from "@/components/ui";
 import { ProgressBar } from "@/components/bits";
+import { TrainerEntryQr } from "@/components/trainer-entry-qr";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
 import { passedForFinalScore, readWithdrawnStatus } from "@/lib/simulations/grading";
 
@@ -81,6 +82,16 @@ export default async function DashboardPage() {
           "تدريبات عملية تفاعلية للسلامة من الحرائق، تُقيَّم وتُوثَّق من البداية إلى النهاية.",
         )}
         action={
+          <div className="flex flex-wrap gap-2">
+          {(user.role === "ADMIN" || user.role === "TRAINER") && (
+            <Link
+              href="/simulations/3d-preview"
+              className="inline-flex items-center gap-2 rounded-xl border border-amber/50 bg-amber/10 px-4 py-2.5 text-sm font-semibold text-amber hover:bg-amber/20"
+            >
+              <Flame className="h-4 w-4" />
+              {t("Trainer preview — unlimited, nothing recorded", "معاينة كمدرب — بلا حد ولا تسجيل نتيجة")}
+            </Link>
+          )}
           <Link
             href="/simulations"
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-ember to-burgundy-deep px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(117,25,40,0.55)] hover:brightness-110"
@@ -88,6 +99,7 @@ export default async function DashboardPage() {
             <Flame className="h-4 w-4" />
             {t("Open simulations", "افتح المحاكاة")}
           </Link>
+          </div>
         }
       />
 
@@ -117,6 +129,8 @@ export default async function DashboardPage() {
           </>
         )}
       </div>
+
+      {(user.role === "TRAINER" || user.role === "ADMIN") && <TrainerEntryQr />}
 
       {openAttempt && (
         <Link

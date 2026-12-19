@@ -1,0 +1,2748 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>محاكي القيادة الوقائية — Defensive Driving Simulator</title>
+<style>
+:root{color-scheme:dark;--ink:#fff;--dim:#c9d4e3;--panel:rgba(10,18,32,.88);--panel2:rgba(16,28,48,.94);--line:rgba(255,255,255,.18);--amber:#ffb703;--red:#ef476f;--green:#2ec4b6;--blue:#4cc9f0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0a1220;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink)}
+#app{position:fixed;inset:0;overflow:hidden}
+#scene{position:absolute;inset:0}
+#scene canvas{display:block;touch-action:none}
+button{font-family:inherit;cursor:pointer;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+#hud{position:absolute;top:0;left:0;right:0;display:none;flex-direction:column;gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 0;pointer-events:none;z-index:5}
+#hud.on{display:flex}
+.hudrow{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-weight:700;font-size:15px;white-space:nowrap}
+.chip small{display:block;font-size:10px;color:var(--dim);font-weight:600}
+#speedChip{font-size:26px;line-height:1;text-align:center;min-width:96px}
+#timerChip.warn{color:#ffd166;border-color:#ffd166}
+#timerChip.danger{color:#ff8fa3;border-color:var(--red)}
+#progressWrap{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px 9px;min-width:0}
+#progressLabel{font-size:11px;color:var(--dim);font-weight:700;display:flex;justify-content:space-between;gap:8px}
+#progressTrack{position:relative;height:8px;background:rgba(255,255,255,.16);border-radius:99px;margin-top:5px}
+#progressFill{position:absolute;top:0;inset-inline-start:0;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--amber));border-radius:99px}
+.pmark{position:absolute;top:-3px;width:3px;height:14px;background:#fff;border-radius:2px;opacity:.75}
+#objective{align-self:center;background:var(--panel2);border:1px solid var(--amber);color:#fff;border-radius:12px;padding:8px 16px;font-size:16px;font-weight:800;text-align:center;max-width:min(92vw,720px);box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#objective small{display:block;font-size:12px;color:var(--dim);font-weight:600;margin-top:2px}
+#toasts{position:absolute;top:150px;inset-inline-start:10px;display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none;max-width:min(78vw,380px)}
+.toast{background:var(--panel2);border:1px solid var(--line);border-inline-start:5px solid var(--green);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:700;animation:tin .25s ease}
+.toast.bad{border-inline-start-color:var(--red)}
+.toast.warn{border-inline-start-color:var(--amber)}
+@keyframes tin{from{opacity:0;transform:translateY(-6px)}to{opacity:1}}
+#controls{position:absolute;left:0;right:0;bottom:0;display:none;z-index:7;padding:0 10px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));pointer-events:none}
+#controls.on{display:block}
+#actionBar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:10px;pointer-events:auto}
+.act{background:var(--panel2);border:2px solid var(--line);border-radius:14px;padding:10px 14px;font-size:15px;font-weight:800;min-height:52px;display:flex;align-items:center;gap:8px}
+.act .ic{font-size:20px;line-height:1}
+.act.done{border-color:var(--green);color:#b8f3ec}
+.act.done .st{color:var(--green)}
+.act:active{transform:scale(.97)}
+.act.primary{border-color:var(--amber);background:rgba(90,60,0,.92)}
+#finishBtn{display:none;border-color:var(--green);background:#065f56;font-size:18px;padding:14px 22px}
+#finishBtn.on{display:flex}
+#finishBtn:disabled{opacity:.55}
+#driveRow{direction:ltr;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;pointer-events:none}
+.cluster{display:flex;gap:10px;pointer-events:auto}
+.pedal{width:92px;height:92px;border-radius:50%;border:3px solid var(--line);background:var(--panel2);font-size:15px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;user-select:none;-webkit-user-select:none;touch-action:none}
+.pedal .ic{font-size:28px;line-height:1}
+.pedal.held{border-color:var(--amber);background:rgba(120,80,0,.92)}
+#brakeBtn{border-color:rgba(239,71,111,.7)}
+#brakeBtn.held{background:rgba(140,20,50,.95);border-color:var(--red)}
+#gasBtn{border-color:rgba(46,196,182,.7)}
+#exitBtn{position:absolute;top:calc(64px + env(safe-area-inset-top,0px));inset-inline-end:10px;z-index:8;display:none;background:rgba(60,10,25,.88);border:1px solid var(--red);border-radius:10px;padding:9px 14px;font-weight:800;font-size:14px;min-height:44px}
+#exitBtn.on{display:block}
+#previewBar{position:absolute;top:calc(324px + env(safe-area-inset-top,0px));inset-inline-end:10px;z-index:8;display:none;grid-template-columns:1fr 1fr;width:min(330px,92vw);gap:6px;background:rgba(40,30,0,.92);border:1px dashed var(--amber);border-radius:12px;padding:8px}
+#previewBar.on{display:grid}
+#previewBar.staged-hide{display:none!important}
+#previewBar .pv-title{grid-column:1/-1}
+#previewBar .pv-title{font-size:11px;font-weight:900;color:var(--amber);text-align:center}
+#previewBar button{background:#22314d;border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-weight:800;font-size:12.5px;min-height:40px}
+#previewBar button.on{border-color:var(--amber);color:var(--amber)}
+#phoneUI{position:absolute;bottom:215px;inset-inline-end:14px;z-index:9;display:none;background:#101828;border:2px solid var(--blue);border-radius:18px;padding:14px;text-align:center;width:192px;box-shadow:0 10px 30px rgba(0,0,0,.6);animation:ring .5s ease infinite alternate}
+#phoneUI.on{display:block}
+@keyframes ring{from{transform:rotate(-1.2deg)}to{transform:rotate(1.2deg)}}
+#phoneUI .ph-ic{font-size:34px}
+#phoneUI p{margin:4px 0 10px;font-weight:800;font-size:14px}
+#answerBtn{background:#b91c3f;border:none;border-radius:12px;padding:12px 16px;font-weight:900;font-size:15px;width:100%;min-height:50px}
+.overlay{position:absolute;inset:0;z-index:20;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;background:linear-gradient(rgba(6,12,24,.5),rgba(6,12,24,.76));padding:14px 10px calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.overlay.hidden{display:none}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:20px;max-width:760px;width:100%;padding:18px 20px 22px;box-shadow:0 18px 50px rgba(0,0,0,.55);margin:auto 0}
+.langSwitch{display:flex;justify-content:center;margin-bottom:14px}
+.langSwitch .seg{display:flex;background:#0b1526;border:2px solid var(--amber);border-radius:99px;overflow:hidden}
+.langSwitch button{background:transparent;border:none;padding:11px 26px;font-size:17px;font-weight:900;min-height:50px;color:var(--dim)}
+.langSwitch button.sel{background:var(--amber);color:#1a1200}
+h1{margin:0 0 4px;font-size:clamp(24px,5vw,36px);text-align:center;line-height:1.25}
+.sub{text-align:center;color:var(--dim);margin:0 0 14px;font-size:15px;line-height:1.7}
+.metaGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+.meta{background:#0d1930;border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:center}
+.meta b{display:block;font-size:19px;color:var(--amber)}
+.meta span{font-size:12px;color:var(--dim);font-weight:700}
+h2{font-size:18px;margin:16px 0 8px;color:var(--amber)}
+.journey{margin:0;padding-inline-start:22px;line-height:1.9;font-size:15px}
+.rubric{width:100%;border-collapse:collapse;font-size:14px}
+.rubric td{border-bottom:1px solid rgba(255,255,255,.1);padding:7px 6px;vertical-align:top}
+.rubric td.pts{text-align:end;font-weight:900;color:#ff8fa3;white-space:nowrap;width:64px}
+.rubric td.pts.pos{color:var(--green)}
+.notice{background:rgba(255,183,3,.12);border:1px solid var(--amber);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:700;line-height:1.7;margin-top:14px}
+.optRow{display:flex;flex-wrap:wrap;gap:14px;margin-top:6px}
+.optGroup{flex:1;min-width:210px}
+.optGroup .lbl{font-size:13px;font-weight:800;color:var(--dim);margin-bottom:6px}
+.segRow{display:flex;gap:6px}
+.segRow button{flex:1;background:#0b1526;border:2px solid var(--line);border-radius:11px;padding:11px 6px;font-weight:800;font-size:14px;min-height:50px}
+.segRow button.sel{border-color:var(--amber);color:var(--amber)}
+#startBtn{display:block;width:100%;margin-top:18px;background:linear-gradient(180deg,#ffc93c,#f59e0b);color:#1a1200;border:none;border-radius:16px;padding:18px;font-size:22px;font-weight:900;min-height:64px;box-shadow:0 8px 24px rgba(245,158,11,.35)}
+#startBtn:active{transform:scale(.985)}
+.previewToggle{display:block;width:100%;margin-top:10px;background:transparent;border:1px dashed var(--amber);color:var(--amber);border-radius:12px;padding:11px;font-weight:800;font-size:14px;min-height:48px}
+.previewToggle.on{background:rgba(255,183,3,.15)}
+.keys{font-size:13px;color:var(--dim);line-height:1.9}
+.keys b{color:#fff;background:#22314d;border:1px solid var(--line);border-radius:6px;padding:1px 8px;font-family:monospace}
+#resultStatus{text-align:center;font-size:clamp(30px,7vw,46px);font-weight:900;margin:6px 0 2px}
+#resultStatus.pass{color:var(--green)}#resultStatus.fail{color:var(--red)}#resultStatus.withdrawn{color:var(--amber)}
+#resultScore{text-align:center;font-size:64px;font-weight:900;line-height:1.1}
+#resultScore small{font-size:22px;color:var(--dim)}
+#resultMsg{text-align:center;color:var(--dim);line-height:1.8;margin:4px 0 10px;font-size:15px}
+.combined{background:#0d1930;border:1px solid var(--blue);border-radius:12px;padding:12px 14px;text-align:center;font-size:15px;line-height:1.8;margin:12px 0}
+.breakdown{list-style:none;margin:0;padding:0}
+.breakdown li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid rgba(255,255,255,.1);padding:8px 4px;font-size:14.5px;line-height:1.6}
+.breakdown li b{color:#ff8fa3;white-space:nowrap}
+.breakdown li.good b{color:var(--green)}
+.breakdown li.none{justify-content:center;color:var(--green);font-weight:800}
+.resultBtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.resultBtns button{flex:1;min-width:200px;border-radius:14px;padding:16px;font-size:17px;font-weight:900;min-height:60px}
+#restartBtn{background:transparent;border:2px dashed var(--amber);color:var(--amber)}
+#exitResultBtn{background:#22314d;border:2px solid var(--line)}
+#confirmOverlay{z-index:30;align-items:center}
+#confirmOverlay .card{max-width:440px;text-align:center}
+.confirmBtns{display:flex;gap:10px;margin-top:16px}
+.confirmBtns button{flex:1;border-radius:12px;padding:15px;font-weight:900;font-size:16px;min-height:56px;border:none}
+#confirmYes{background:#b91c3f;color:#fff}
+#confirmNo{background:#22314d;border:2px solid var(--line)}
+#errorBox{position:absolute;inset:auto 10px 10px 10px;z-index:99;display:none;background:#7f1d2d;border:2px solid #fff;border-radius:12px;padding:12px;font-size:14px;font-weight:700;white-space:pre-wrap}
+.mirror{position:absolute;top:calc(128px + env(safe-area-inset-top,0px));width:min(272px,30vw);aspect-ratio:2.15;z-index:6;display:none;border:5px solid #141a22;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.55),inset 0 0 0 2px rgba(255,255,255,.4);cursor:pointer;transition:width .25s ease,border-color .2s;background:transparent}
+.mirror.on{display:block}
+#mirrorL{left:10px}
+#mirrorR{right:10px}
+.mirror.focus{border-color:var(--amber)}
+body.mirrors-big .mirror{width:min(396px,39vw)}
+.mirrorLabel{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);background:rgba(8,14,24,.88);border:1.5px solid var(--amber);color:#fff;font-weight:900;font-size:15px;padding:3px 18px;border-radius:99px;white-space:nowrap;pointer-events:none}
+.mirrorWarn{position:absolute;top:6px;inset-inline-end:8px;background:var(--amber);color:#1a1200;font-weight:900;font-size:15px;border-radius:8px;padding:2px 9px;display:none;pointer-events:none}
+.mirrorWarn.on{display:block}
+#hazardBanner{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:9;display:none;background:rgba(70,8,18,.94);border:2.5px solid var(--amber);border-radius:16px;padding:14px 22px;text-align:center;font-weight:900;font-size:clamp(16px,3.4vw,23px);line-height:1.55;max-width:min(94vw,640px);box-shadow:0 12px 36px rgba(0,0,0,.6)}
+#hazardBanner.on{display:block}
+#hazardBanner .hz{display:block;font-size:clamp(13px,2.6vw,17px);color:var(--amber)}
+#hazardBanner.blink{border-color:#fff;background:rgba(120,20,20,.96)}
+#crackOverlay{position:absolute;inset:0;z-index:4;display:none;pointer-events:none}
+#crackOverlay.on{display:block}
+#crackOverlay svg{width:100%;height:100%}
+@media (max-aspect-ratio: 3/4){
+  .pedal{width:78px;height:78px;font-size:13px}
+  .pedal .ic{font-size:24px}
+  #objective{font-size:14px;padding:7px 12px}
+  #speedChip{font-size:21px;min-width:78px}
+  .chip{font-size:13px;padding:5px 9px}
+  #toasts{top:292px}
+  .mirror{width:44vw;top:calc(200px + env(safe-area-inset-top,0px))}
+  body.mirrors-big .mirror{width:47.5vw}
+  .mirrorLabel{font-size:13px;padding:2px 12px}
+  #phoneUI{bottom:255px}
+  .act{font-size:13.5px;padding:9px 11px;min-height:50px}
+  #exitBtn{top:calc(158px + env(safe-area-inset-top,0px))}
+  #previewBar{top:calc(294px + env(safe-area-inset-top,0px));grid-template-columns:repeat(3,1fr);width:min(372px,96vw)}
+  #previewBar button{font-size:11px;padding:6px 4px;min-height:38px}
+  #progressLabel span:first-child{display:none}
+  #progressLabel{justify-content:center;font-size:12px}
+  .act{flex:1 1 42%;justify-content:center}
+  #actionBar.prep .act{flex:1 1 30%;font-size:12px;padding:7px 6px;min-height:46px}
+}
+@media (max-height:520px) and (min-aspect-ratio:4/3){
+  .pedal{width:72px;height:72px;font-size:12px}
+  #actionBar{margin-bottom:6px}
+  .act{min-height:46px;padding:7px 11px;font-size:13.5px}
+  #objective{font-size:14px;padding:6px 14px}
+  #objective small{display:none}
+  #toasts{top:118px}
+  .mirror{width:min(216px,27vw);top:calc(106px + env(safe-area-inset-top,0px))}
+  body.mirrors-big .mirror{width:min(308px,35vw)}
+  #previewBar{top:auto;bottom:calc(158px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));left:50%;right:auto;inset-inline-end:auto;transform:translateX(-50%);grid-template-columns:repeat(4,1fr);width:min(680px,97vw)}
+  #previewBar .pv-title{grid-column:1/-1}
+  #phoneUI{bottom:150px}
+  .card{padding:14px 18px}
+}
+.overlay{overflow:hidden;padding:10px}
+.card{max-height:calc(100dvh - 20px);overflow-y:auto;padding:14px 18px 16px;margin:auto}
+#startBtn{position:sticky;bottom:0;z-index:2;box-shadow:0 -12px 24px rgba(0,0,0,.5)}
+.resultBtns{position:sticky;bottom:0;background:var(--panel2);padding:10px 0 2px;z-index:2}
+@media (max-height:760px){.card .sub{font-size:13.5px;line-height:1.55}.metaGrid{margin:8px 0}.journey li{margin:4px 0}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene"></div>
+  <div id="hud">
+    <div class="hudrow">
+      <div class="chip" id="timerChip"><small data-ar="الوقت المتبقي" data-en="Time left">الوقت المتبقي</small><span id="timerVal">7:00</span></div>
+      <div id="progressWrap">
+        <div id="progressLabel"><span data-ar="رحلة واحدة: من الركوب إلى الوصول" data-en="One journey: get in to arrive">رحلة واحدة: من الركوب إلى الوصول</span><span id="distVal">0 م</span></div>
+        <div id="progressTrack"><div id="progressFill"></div></div>
+      </div>
+      <div class="chip" id="speedChip"><span id="speedVal">0</span><small data-ar="كم/ساعة" data-en="km/h">كم/ساعة</small></div>
+    </div>
+    <div id="objective"><span id="objectiveText"></span><small id="objectiveSub"></small></div>
+  </div>
+  <div id="toasts"></div>
+  <div class="mirror" id="mirrorL" role="button" aria-label="Left mirror"><span class="mirrorWarn" id="mirrorWarnL">⚠</span><span class="mirrorLabel" data-ar="يسار" data-en="Left">يسار</span></div>
+  <div class="mirror" id="mirrorR" role="button" aria-label="Right mirror"><span class="mirrorWarn" id="mirrorWarnR">⚠</span><span class="mirrorLabel" data-ar="يمين" data-en="Right">يمين</span></div>
+  <div id="crackOverlay"><svg viewBox="0 0 1000 600" preserveAspectRatio="none">
+    <g stroke="rgba(255,255,255,.55)" stroke-width="2" fill="none">
+      <path d="M620 225 L1000 60 M620 225 L1000 300 M620 225 L880 600 M620 225 L560 600 M620 225 L180 520 M620 225 L60 180 M620 225 L300 0 M620 225 L760 0"/>
+      <polygon points="560,180 660,150 720,220 680,300 570,310 520,240"/>
+      <polygon points="470,130 700,90 800,230 720,380 500,390 420,250"/>
+      <polygon points="360,80 760,40 890,240 790,470 430,480 320,260"/>
+    </g>
+    <circle cx="620" cy="225" r="16" fill="rgba(255,255,255,.35)"/>
+  </svg></div>
+  <div id="hazardBanner"></div>
+  <button id="exitBtn" type="button"></button>
+  <div id="previewBar">
+    <div class="pv-title" data-ar="أدوات معاينة المدرب" data-en="Trainer preview tools">أدوات معاينة المدرب</div>
+    <button id="pvAuto" type="button"></button>
+    <button id="pvFast" type="button"></button>
+    <button id="pvSkip" type="button"></button>
+    <button id="pvRestart" type="button"></button>
+    <button id="pvPed" type="button"></button>
+    <button id="pvCar" type="button"></button>
+    <button id="pvMirror" type="button"></button>
+    <button id="pvTurnR" type="button"></button>
+    <button id="pvTurnL" type="button"></button>
+    <button id="pvLight" type="button"></button>
+    <button id="pvBump" type="button"></button>
+    <button id="pvStop" type="button"></button>
+    <button id="pvRound" type="button"></button>
+    <button id="pvCamel" type="button"></button>
+    <button id="pvEmerg" type="button"></button>
+    <button id="pvBus" type="button"></button>
+    <button id="pvWorks" type="button"></button>
+  </div>
+  <div id="phoneUI">
+    <div class="ph-ic">📱</div>
+    <p data-ar="الجوال يرن أثناء القيادة!" data-en="Your phone is ringing while driving!">الجوال يرن أثناء القيادة!</p>
+    <button id="answerBtn" type="button" data-ar="الرد على المكالمة" data-en="Answer the call">الرد على المكالمة</button>
+  </div>
+  <div id="controls">
+    <div id="actionBar"></div>
+    <div id="driveRow">
+      <div class="cluster">
+        <button class="pedal" id="leftBtn" type="button"><span class="ic">◀</span><span data-ar="يسار" data-en="Left">يسار</span></button>
+        <button class="pedal" id="rightBtn" type="button"><span class="ic">▶</span><span data-ar="يمين" data-en="Right">يمين</span></button>
+      </div>
+      <div class="cluster">
+        <button class="pedal" id="brakeBtn" type="button"><span class="ic">🛑</span><span data-ar="فرامل" data-en="Brake">فرامل</span></button>
+        <button class="pedal" id="gasBtn" type="button"><span class="ic">▲</span><span data-ar="بنزين" data-en="Gas">بنزين</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="overlay" id="entryOverlay">
+    <div class="card">
+      <div class="langSwitch"><div class="seg">
+        <button id="langAr" type="button" class="sel">العربية</button>
+        <button id="langEn" type="button">English</button>
+      </div></div>
+      <h1 data-ar="محاكي القيادة الوقائية" data-en="Defensive Driving Simulator">محاكي القيادة الوقائية</h1>
+      <p class="sub" data-ar="رحلة واحدة طويلة: تركب السيارة، تجهّز نفسك، ثم تقود وتواجه مواقف الطريق متتابعة حتى تصل بسلام. السائق الوقائي يتوقّع الخطر ويعرف ما يفعل ويتخذ الإجراء الصحيح. معادلة القيادة الآمنة = الانتباه + الحذر + الالتزام بالقواعد." data-en="One long journey: get in the car, prepare yourself, then drive through a sequence of road situations until you arrive safely. The defensive driver anticipates risk, knows what to do, and takes the correct action. Safe Driving Equation = Attention + Caution + Rules.">رحلة واحدة طويلة: تركب السيارة، تجهّز نفسك، ثم تقود وتواجه مواقف الطريق متتابعة حتى تصل بسلام. الدرجة على التوقّع قبل الخطر، لا على رد الفعل فقط.</p>
+      <div class="metaGrid">
+        <div class="meta"><b>7:00</b><span data-ar="مدة المهمة القصوى (دقائق)" data-en="Maximum mission time (minutes)">مدة المهمة القصوى (دقائق)</span></div>
+        <div class="meta"><b data-ar="رحلة واحدة" data-en="One journey">رحلة واحدة</b><span data-ar="من الركوب إلى الوصول" data-en="Get in to arrive">من الركوب إلى الوصول</span></div>
+        <div class="meta"><b>70+</b><span data-ar="درجة النجاح من 100" data-en="Pass mark out of 100">درجة النجاح من 100</span></div>
+      </div>
+      <h2 data-ar="ماذا سيحدث في الرحلة؟" data-en="What happens on the journey?">ماذا سيحدث في الرحلة؟</h2>
+      <ol class="journey">
+        <li data-ar="فحص قبل القيادة: ضغط الإطارات وحالتها، الأنوار، المرايا نظيفة ومضبوطة، المقعد، حزام الأمان، الوقود وخطة الطريق والطقس، العدادات، تشغيل المحرك، فرامل اليد، النقطة العمياء، ثم التحرك بهدوء." data-en="Pre-driving check: tire pressure and condition, lights, mirrors clean and adjusted, seat, seatbelt, fuel, route plan and weather, dashboard, start the engine, handbrake, blind spot, then move off gently.">فحص قبل القيادة: ضغط الإطارات وحالتها، الأنوار، المرايا نظيفة ومضبوطة، المقعد، حزام الأمان، الوقود وخطة الطريق والطقس، العدادات، تشغيل المحرك، فرامل اليد، النقطة العمياء، ثم التحرك بهدوء.</li>
+        <li data-ar="أحداث الطريق متتابعة: مسافة أمان وفرملة مفاجئة، علامة قف، انعطاف يمينًا بإشارة ومرآة، إشارة مرور عند تقاطع، منطقة مدرسة ومشاة، مطب، جوال يرن، إفساح طريق وانعطاف يسارًا، مطر وانزلاق، وتجاوز مع نقطة عمياء. انتبه للعلامات المرورية." data-en="Road events in sequence: following distance and a sudden brake, a stop sign, a right turn with indicator and mirror check, a traffic light at an intersection, a school zone and pedestrian, a speed bump, a ringing phone, giving way and a left turn, rain and slippery road, and overtaking with a blind spot. Obey the traffic signs.">أحداث الطريق متتابعة: مسافة أمان وفرملة مفاجئة، علامة قف، انعطاف يمينًا بإشارة ومرآة، إشارة مرور عند تقاطع، منطقة مدرسة ومشاة، مطب، جوال يرن، إفساح طريق وانعطاف يسارًا، مطر وانزلاق، وتجاوز مع نقطة عمياء. انتبه للعلامات المرورية.</li>
+        <li data-ar="عند الوصول والتوقف يظهر زر «وصلت بسلام — إنهاء». الخروج قبل الوصول نتيجته «منسحب» وليست نجاحًا." data-en="On arrival and stopping, the Arrived safely — Finish button appears. Leaving before arrival is recorded as Withdrawn, never a pass.">عند الوصول والتوقف يظهر زر «وصلت بسلام — إنهاء». الخروج قبل الوصول نتيجته «منسحب» وليست نجاحًا.</li>
+      </ol>
+      <h2 data-ar="كيف تُحسب الدرجة؟ (تبدأ من 100)" data-en="How is it graded? (You start at 100)">كيف تُحسب الدرجة؟ (تبدأ من 100)</h2>
+      <table class="rubric"><tbody id="rubricBody"></tbody></table>
+      <div class="notice" data-ar="⚠ محاولة واحدة في وضع الاختبار. واجه المهمة حتى الوصول: من لا يتحرك أو لا يكمل الرحلة درجته تحت النجاح، والانسحاب قبل الوصول = «منسحب»." data-en="⚠ One attempt in test mode. Face the mission through to arrival: doing nothing or not completing the journey scores below the pass mark, and leaving early = Withdrawn.">⚠ محاولة واحدة في وضع الاختبار. واجه المهمة حتى الوصول: من لا يتحرك أو لا يكمل الرحلة درجته تحت النجاح، والانسحاب قبل الوصول = «منسحب».</div>
+      <div class="optRow">
+        <div class="optGroup">
+          <div class="lbl" data-ar="جودة الرسوم" data-en="Graphics quality">جودة الرسوم</div>
+          <div class="segRow" id="qualityRow">
+            <button type="button" data-q="high" data-ar="عالية" data-en="High">عالية</button>
+            <button type="button" data-q="med" class="sel" data-ar="متوسطة" data-en="Medium">متوسطة</button>
+            <button type="button" data-q="low" data-ar="خفيفة" data-en="Low">خفيفة</button>
+          </div>
+        </div>
+        <div class="optGroup">
+          <div class="lbl" data-ar="زاوية الرؤية" data-en="Field of view">زاوية الرؤية</div>
+          <div class="segRow" id="fovRow">
+            <button type="button" data-f="68" data-ar="عادية" data-en="Normal">عادية</button>
+            <button type="button" data-f="78" class="sel" data-ar="واسعة" data-en="Wide">واسعة</button>
+            <button type="button" data-f="88" data-ar="أوسع" data-en="Widest">أوسع</button>
+          </div>
+        </div>
+      </div>
+      <p class="keys" data-ar="التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> محرك، <b>H</b> فرامل يد، <b>Q</b> مرآة يسار، <b>R</b> مرآة يمين، <b>Z</b> إشارة يسار، <b>X</b> إشارة يمين. بالجوال: أزرار على الشاشة تتعدل تلقائيًا بالطول والعرض." data-en="Computer controls: <b>W</b> gas, <b>S</b> or <b>Space</b> brake, <b>A</b>/<b>D</b> steer (works with an Arabic keyboard layout), <b>B</b> seatbelt, <b>E</b> engine, <b>H</b> handbrake, <b>Q</b> left mirror, <b>R</b> right mirror, <b>Z</b> left indicator, <b>X</b> right indicator. On mobile: on-screen buttons that adapt automatically to portrait and landscape.">التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> محرك، <b>H</b> فرامل يد. بالجوال: أزرار على الشاشة تتعدل تلقائيًا بالطول والعرض.</p>
+      <button id="startBtn" type="button" data-ar="بدء الاختبار" data-en="Start test">بدء الاختبار</button>
+      <button id="previewToggle" class="previewToggle" type="button"></button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="resultOverlay">
+    <div class="card">
+      <div class="langSwitch"><div class="seg">
+        <button id="langAr2" type="button" class="sel">العربية</button>
+        <button id="langEn2" type="button">English</button>
+      </div></div>
+      <div id="resultStatus"></div>
+      <div id="resultScore"></div>
+      <p id="resultMsg"></p>
+      <div class="combined" id="combinedBox"></div>
+      <h2 data-ar="تفاصيل الدرجة" data-en="Score breakdown">تفاصيل الدرجة</h2>
+      <ul class="breakdown" id="breakdownList"></ul>
+      <div class="resultBtns">
+        <button id="restartBtn" type="button" data-ar="إعادة المعاينة (للمدرب فقط)" data-en="Restart preview (trainer only)">إعادة المعاينة (للمدرب فقط)</button>
+        <button id="exitResultBtn" type="button" data-ar="خروج" data-en="Exit">خروج</button>
+      </div>
+    </div>
+  </div>
+  <div class="overlay hidden" id="confirmOverlay">
+    <div class="card">
+      <h1 style="font-size:24px" data-ar="الخروج قبل الوصول؟" data-en="Leave before arriving?">الخروج قبل الوصول؟</h1>
+      <p class="sub" data-ar="الانسحاب ليس حلًا: نتيجتك ستكون «منسحب» وليست نجاحًا. واجه المهمة وأكمل الرحلة حتى الوصول." data-en="Withdrawing is not a solution: your result will be Withdrawn, not a pass. Face the mission and complete the journey.">الانسحاب ليس حلًا: نتيجتك ستكون «منسحب» وليست نجاحًا. واجه المهمة وأكمل الرحلة حتى الوصول.</p>
+      <div class="confirmBtns">
+        <button id="confirmNo" type="button" data-ar="أكمل الرحلة" data-en="Keep driving">أكمل الرحلة</button>
+        <button id="confirmYes" type="button" data-ar="انسحاب" data-en="Withdraw">انسحاب</button>
+      </div>
+    </div>
+  </div>
+  <div id="errorBox"></div>
+</div>
+<script src="/driving/three.min.js"></script>
+<script>
+"use strict";
+window.addEventListener("error",function(e){var b=document.getElementById("errorBox");b.style.display="block";b.textContent="خطأ / Error: "+(e.message||e.type);});
+var LANG="ar";
+function T(ar,en){return LANG==="ar"?ar:en;}
+function applyLang(){
+  document.documentElement.lang=LANG;
+  document.documentElement.dir=LANG==="ar"?"rtl":"ltr";
+  var els=document.querySelectorAll("[data-ar]");
+  for(var i=0;i<els.length;i++){var v=els[i].getAttribute(LANG==="ar"?"data-ar":"data-en");if(v!==null)els[i].innerHTML=v;}
+  ["langAr","langAr2"].forEach(function(id){document.getElementById(id).classList.toggle("sel",LANG==="ar");});
+  ["langEn","langEn2"].forEach(function(id){document.getElementById(id).classList.toggle("sel",LANG==="en");});
+  renderRubric();renderActions();updatePreviewLabels();updateObjective();updateExitBtn();
+}
+function setLang(l){LANG=l;applyLang();}
+document.getElementById("langAr").onclick=function(){setLang("ar");};
+document.getElementById("langEn").onclick=function(){setLang("en");};
+document.getElementById("langAr2").onclick=function(){setLang("ar");if(state.phase==="result")renderResult();};
+document.getElementById("langEn2").onclick=function(){setLang("en");if(state.phase==="result")renderResult();};
+var RUBRIC=[
+ ["التحرك بدون حزام الأمان (خطأ حرج)","Moving off without the seatbelt (critical error)","−20"],
+ ["عدم فحص النقطة العمياء قبل التحرك","No blind-spot check before moving off","−10"],
+ ["عدم فحص قبل القيادة: مقعد / مرايا / عدادات / إطارات / أنوار / وقود وخطة طريق (لكل خطوة)","Pre-driving check skipped: seat / mirrors / dashboard / tires / lights / fuel & route (each)","−5"],
+ ["تشغيل المحرك قبل فحص العدادات، أو تحرير فرامل اليد قبل التشغيل","Engine before dashboard check, or handbrake released before starting","−5"],
+ ["كسر قاعدة الثانيتين (4 ثوانٍ في المطر وخلف الشاحنات)","Breaking the 2-second rule (4 seconds in rain / behind trucks)","−10"],
+ ["توقّع متأخر: مسافة قصيرة لحظة الفرملة المفاجئة","Late anticipation: short gap when the car ahead brakes suddenly","−5"],
+ ["الاقتراب من التقاطع بسرعة عالية دون تخفيف","Approaching the intersection fast without easing off","−5"],
+ ["السرعة عالية قرب السيارات الواقفة والمشاة","Speeding past parked cars where pedestrians may emerge","−5"],
+ ["الرد على الجوال أثناء القيادة","Answering the phone while driving","−15"],
+ ["سرعة عالية أثناء المطر","Driving fast in the rain","−10"],
+ ["فرملة حادة على طريق مبلل (انزلاق)","Harsh braking on a wet road (skid)","−10"],
+ ["تغيير المسار دون فحص مرآة / نقطة عمياء","Changing lane without mirror / blind-spot check","−10"],
+ ["تجاوز سرعة الطريق (60 كم/ساعة)","Exceeding the road speed limit (60 km/h)","−5"],
+ ["الخروج عن الطريق","Leaving the road","−10"],
+ ["صدم مشاة — حادث خطير وتنتهي المهمة فورًا","Hitting a pedestrian — serious accident, mission ends at once","−40"],
+ ["الاصطدام بسيارة — حادث وتنتهي المهمة فورًا","Crashing into a car — accident, mission ends at once","−30"],
+ ["عدم إكمال الرحلة والوصول (أو الانسحاب قبل الوصول)","Not completing the journey (or withdrawing before arrival)","−50"],
+ ["عدم التحرك أصلًا ومواجهة المهمة","Never moving off / not facing the mission","−20"],
+ ["الانعطاف دون إشارة قبلها بـ5 ثوانٍ أو بإشارة خاطئة (MSPSL)","Turning without signalling 5 seconds before, or wrong signal (MSPSL)","−10"],
+ ["الانعطاف دون فحص مرآة / نقطة عمياء","Turning without a mirror / blind-spot check","−5"],
+ ["تغيير المسار دون إشارة انعطاف صحيحة","Changing lane without the correct indicator","−5"],
+ ["تجاوز إشارة المرور الحمراء (خطأ حرج)","Running a red traffic light (critical error)","−20"],
+ ["عبور الإشارة الصفراء بسرعة عالية","Crossing on amber at high speed","−5"],
+ ["عدم التوقف عند علامة قف","Not stopping at the stop sign","−10"],
+ ["عدم إفساح الطريق / دخول المنعطف بسرعة","Not giving way / entering the turn too fast","−5"],
+ ["السرعة فوق 30 في منطقة المدرسة","Speeding above 30 in the school zone","−10"],
+ ["عبور المطب بسرعة عالية","Crossing the speed bump too fast","−10"],
+ ["عدم إفساح الطريق داخل الدوار أو عدم الإشارة قبل الخروج","Not yielding in the roundabout or no signal before exit","−10"],
+ ["عدم إفساح الطريق لمركبة الطوارئ والتوقف يمينًا","Not pulling over right and stopping for an emergency vehicle","−15"],
+ ["السرعة في منطقة عبور الجمال أو عدم الوقوف للجمال","Speeding in the camel-crossing area or not stopping for camels","−10"],
+ ["تجاوز حافلة مدرسة متوقفة","Passing a stopped school bus","−15"],
+ ["السرعة في منطقة الأعمال","Speeding in the construction zone","−10"],
+ ["فحص المرايا كل 5–8 ثوانٍ وتطبيق MSPSL / MSSSM","Mirror checks every 5–8 seconds, MSPSL / MSSSM applied","0 ✓"],
+ ["توقّع مبكر ومسافة آمنة وتخفيف قبل الخطر","Early anticipation, safe gap, easing off before danger","0 ✓"]
+];
+function renderRubric(){
+  var h="";
+  RUBRIC.forEach(function(r){var pos=r[2].indexOf("✓")>-1;h+="<tr><td>"+(LANG==="ar"?r[0]:r[1])+"</td><td class='pts"+(pos?" pos":"")+"'>"+r[2]+"</td></tr>";});
+  document.getElementById("rubricBody").innerHTML=h;
+}
+
+/* ================= state ================= */
+var MISSION_TIME=420, JOURNEY=3520;
+var state=null;
+function freshState(){
+  return {
+    phase:"entry", timeLeft:MISSION_TIME, elapsed:0,
+    s:0, x:1.8, speed:0, steer:0, lane:1, prevLane:1,
+    prep:{seat:false,mirrors:false,belt:false,dash:false,engine:false,handbrake:false,blind:false},
+    movedOff:false, arrived:false, withdrawn:false, timedOut:false,
+    deductions:[], notes:[], score:100,
+    flags:{}, timers:{}, lastCheck:-99, lastLaneChangeCheck:-99,
+    phone:{ringing:false,t:0,done:false},
+    rain:false, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false,
+    preview:false, autopilot:false, timescale:1, autoStep:0, autoT:0,
+    resultKind:null
+  };
+}
+state=freshState();
+var input={gas:false,brake:false,left:false,right:false};
+var quality="med", baseFov=78;
+
+/* ================= audio ================= */
+var AC=null, engineOsc=null, engineGain=null, rainGain=null;
+function audioInit(){
+  if(AC){if(AC.state==="suspended")AC.resume();return;}
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    engineOsc=AC.createOscillator();engineOsc.type="sawtooth";engineOsc.frequency.value=50;
+    var f=AC.createBiquadFilter();f.type="lowpass";f.frequency.value=320;
+    engineGain=AC.createGain();engineGain.gain.value=0;
+    engineOsc.connect(f);f.connect(engineGain);engineGain.connect(AC.destination);engineOsc.start();
+    var nb=noiseBuffer(), src=AC.createBufferSource();src.buffer=nb;src.loop=true;
+    var rf=AC.createBiquadFilter();rf.type="bandpass";rf.frequency.value=1800;
+    rainGain=AC.createGain();rainGain.gain.value=0;
+    src.connect(rf);rf.connect(rainGain);rainGain.connect(AC.destination);src.start();
+  }catch(e){AC=null;}
+}
+function noiseBuffer(){var b=AC.createBuffer(1,AC.sampleRate*1.2,AC.sampleRate),d=b.getChannelData(0);for(var i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b;}
+function tone(freq,dur,type,gain,slideTo,delay){
+  if(!AC)return;try{
+    var t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();
+    o.type=type||"sine";o.frequency.setValueAtTime(freq,t);
+    if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+    g.gain.setValueAtTime(gain||.25,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur+.05);
+  }catch(e){}
+}
+function noiseHit(dur,gain,freq){
+  if(!AC)return;try{
+    var src=AC.createBufferSource();src.buffer=noiseBuffer();
+    var f=AC.createBiquadFilter();f.type="lowpass";f.frequency.value=freq||500;
+    var g=AC.createGain();g.gain.setValueAtTime(gain,AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+dur);
+    src.connect(f);f.connect(g);g.connect(AC.destination);src.start();src.stop(AC.currentTime+dur+.05);
+  }catch(e){}
+}
+function sndClick(){tone(1400,.06,"square",.18);tone(700,.09,"square",.22,null,.05);}
+function sndBelt(){tone(900,.05,"square",.2);tone(1500,.08,"square",.28,null,.07);tone(500,.12,"sine",.2,null,.15);}
+function sndEngine(){tone(60,.9,"sawtooth",.35,110);noiseHit(.5,.15,400);tone(90,.7,"triangle",.3,75,.35);}
+function sndPhone(){tone(1046,.16,"sine",.3);tone(1046,.16,"sine",.3,null,.22);tone(1318,.22,"sine",.3,null,.44);}
+function sndBrake(){noiseHit(.7,.22,3200);tone(2400,.5,"sine",.06,1800);}
+function sndCrash(){noiseHit(.8,.7,300);tone(55,.8,"sine",.6,32);}
+function sndGood(){tone(784,.16,"sine",.25);tone(1046,.24,"sine",.25,null,.15);}
+function sndWarn(){tone(440,.18,"square",.16);tone(440,.18,"square",.16,null,.22);}
+
+/* ================= three scene ================= */
+var renderer,scene,camera,cockpit,wheelMesh,beltStrap,phoneMesh,mirrorWarn,dashCanvas,dashTex;
+var npc={},ped=null,rainPts=null,rainPos=null,arrivalGroup=null;
+var mirrorCamL=null,mirrorCamR=null,allCars=[],parkedCars=[];
+var segGroups=[],lightMats=null;
+var SIGN_S=[60,498,548,718,760,1048,1085,1178,1412,1498,1522,1632,1672,1768,2018,2472,2696,2785,3372,3400];
+var TURN_R=620,TURN_L=1700;
+function routeFrame(s){
+  if(s<=TURN_R)return{ox:0,oz:0,yaw:0,fx:0,fz:-1,rx:1,rz:0,u:s};
+  if(s<=TURN_L)return{ox:0,oz:-TURN_R,yaw:-Math.PI/2,fx:1,fz:0,rx:0,rz:1,u:s-TURN_R};
+  return{ox:TURN_L-TURN_R,oz:-TURN_R,yaw:0,fx:0,fz:-1,rx:1,rz:0,u:s-TURN_L};
+}
+function routePoint(s,x,y){
+  var f=routeFrame(s);
+  return[f.ox+f.fx*f.u+f.rx*(x||0),y||0,f.oz+f.fz*f.u+f.rz*(x||0)];
+}
+function headingAt(s){
+  function blend(c,from,to){
+    var t=Math.max(0,Math.min(1,(s-(c-18))/36));t=t*t*(3-2*t);
+    return from+(to-from)*t;
+  }
+  if(s>TURN_R-18&&s<TURN_R+18)return blend(TURN_R,0,-Math.PI/2);
+  if(s>TURN_L-18&&s<TURN_L+18)return blend(TURN_L,-Math.PI/2,0);
+  return routeFrame(s).yaw;
+}
+function placeOnRoute(obj,s,x,yawOverride){
+  var p=routePoint(s,x,0);
+  obj.position.set(p[0],0,p[2]);
+  obj.rotation.y=yawOverride!==undefined?yawOverride:headingAt(s);
+}
+function segFor(s){
+  if(s<=TURN_R)return{g:segGroups[0],u:s};
+  if(s<=TURN_L)return{g:segGroups[1],u:s-TURN_R};
+  return{g:segGroups[2],u:s-TURN_L};
+}
+function addToRoute(obj,s,x,y){
+  var sg=segFor(s);obj.position.set(x||0,y||0,-sg.u);sg.g.add(obj);return obj;
+}
+var smokeGroup=null,hoodMesh=null,hoodDent=null,playerHazardMat=null,mirrorTimer=null;
+function mat(c,r,m){return new THREE.MeshStandardMaterial({color:c,roughness:r===undefined?.75:r,metalness:m||0});}
+function box(w,h,d,c,x,y,z,r){var ms=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,r));ms.position.set(x||0,y||0,z||0);ms.castShadow=true;ms.receiveShadow=true;return ms;}
+function fitFont(g,text,weight,size,family,maxW){
+  var s=size;
+  g.font=weight+" "+s+"px "+family;
+  var w=g.measureText(text).width;
+  if(w>maxW){s=Math.max(28,Math.floor(s*maxW/w));g.font=weight+" "+s+"px "+family;}
+  return s;
+}
+function signTexDone(cv){
+  var tx=new THREE.CanvasTexture(cv);
+  tx.anisotropy=16;
+  if(THREE.SRGBColorSpace)tx.colorSpace=THREE.SRGBColorSpace;
+  return tx;
+}
+function signFaceMat(tex){
+  /* retroreflective face: full-bright and fog-free so the sign reads from far */
+  return new THREE.MeshBasicMaterial({map:tex,toneMapped:false,fog:false});
+}
+function signBoard(w,h,tex){
+  var grp=new THREE.Group();
+  var backing=box(w+.14,h+.14,.09,0x2b3442,0,0,0,.55);
+  grp.add(backing);
+  var face=new THREE.Mesh(new THREE.PlaneGeometry(w,h),signFaceMat(tex));
+  face.position.z=.052;grp.add(face);
+  return grp;
+}
+function signPosts(grp,w,bottom,top){
+  [-1,1].forEach(function(side){
+    var pole=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,top-.1,10),mat(0x9aa6b5,.35,.65));
+    pole.position.set(side*w*.32,(top-.1)/2,-.16);pole.castShadow=true;grp.add(pole);
+    var base=box(.42,.09,.42,0x4b5563,side*w*.32,.045,-.16,.6);grp.add(base);
+  });
+  [bottom+.35,top-.35].forEach(function(y){
+    var bar=box(w*.78,.09,.06,0x6b7686,0,y,-.13,.45);grp.add(bar);
+  });
+}
+function signTexture(ar,en,bg,fg,wide){
+  var cv=document.createElement("canvas");
+  cv.width=wide?1536:1024;cv.height=wide?384:512;
+  var g=cv.getContext("2d"),W=cv.width,H=cv.height;
+  g.fillStyle=bg;g.fillRect(0,0,W,H);
+  g.strokeStyle=fg;g.lineWidth=16;g.strokeRect(20,20,W-40,H-40);
+  g.fillStyle=fg;g.textAlign="center";g.textBaseline="middle";
+  fitFont(g,ar,"900",wide?158:196,'"Segoe UI",Tahoma,Arial',W-150);
+  g.fillText(ar,W/2,H*.35);
+  fitFont(g,en,"900",wide?104:132,"Arial",W-150);
+  g.fillText(en,W/2,H*.75);
+  return signTexDone(cv);
+}
+function makeSign(ar,en,x,s,bg,fg,scale){
+  var grp=new THREE.Group();var sc=scale||1;
+  var w=3.8*sc,h=1.9*sc,bottom=2.0;
+  var board=signBoard(w,h,signTexture(ar,en,bg||"#14532d",fg||"#ffffff"));
+  board.position.y=bottom+h/2;grp.add(board);
+  signPosts(grp,w,bottom,bottom+h);
+  addToRoute(grp,s,x,0);return grp;
+}
+function symbolTexture(kind,ar,en){
+  var cv=document.createElement("canvas");cv.width=1024;cv.height=1180;
+  var g=cv.getContext("2d"),cx=512;
+  var RED="#d92323",INK="#111827";
+  g.fillStyle="#ffffff";g.fillRect(0,0,1024,1180);
+  g.lineJoin="round";g.lineCap="round";
+  function triangle(){
+    g.beginPath();g.moveTo(cx,34);g.lineTo(902,660);g.lineTo(122,660);g.closePath();
+    g.fillStyle="#ffffff";g.fill();g.lineWidth=66;g.strokeStyle=RED;g.stroke();
+  }
+  function disc(fill,border){
+    g.beginPath();g.arc(cx,350,306,0,7);g.fillStyle=fill;g.fill();
+    if(border){g.lineWidth=64;g.strokeStyle=border;g.stroke();}
+  }
+  function figure(x,y,sc){
+    g.strokeStyle=INK;g.fillStyle=INK;g.lineWidth=17*sc;
+    g.beginPath();g.arc(x+6*sc,y-78*sc,21*sc,0,7);g.fill();
+    g.beginPath();
+    g.moveTo(x,y-54*sc);g.lineTo(x-8*sc,y+6*sc);
+    g.moveTo(x-8*sc,y+6*sc);g.lineTo(x-42*sc,y+58*sc);
+    g.moveTo(x-8*sc,y+6*sc);g.lineTo(x+36*sc,y+34*sc);g.lineTo(x+30*sc,y+72*sc);
+    g.moveTo(x-3*sc,y-38*sc);g.lineTo(x-46*sc,y-2*sc);
+    g.moveTo(x-3*sc,y-38*sc);g.lineTo(x+42*sc,y-14*sc);
+    g.stroke();
+  }
+  function carFront(x,y,w,h,color){
+    g.fillStyle=color;
+    g.beginPath();
+    g.moveTo(x,y+h);g.lineTo(x,y+h*.34);
+    g.quadraticCurveTo(x,y+h*.12,x+w*.16,y+h*.1);
+    g.lineTo(x+w*.26,y);g.lineTo(x+w*.74,y);g.lineTo(x+w*.84,y+h*.1);
+    g.quadraticCurveTo(x+w,y+h*.12,x+w,y+h*.34);
+    g.lineTo(x+w,y+h);g.closePath();g.fill();
+    g.fillStyle="#ffffff";
+    g.fillRect(x+w*.27,y+h*.12,w*.46,h*.3);
+    g.beginPath();g.arc(x+w*.18,y+h*.68,w*.085,0,7);g.arc(x+w*.82,y+h*.68,w*.085,0,7);g.fill();
+    g.fillStyle=INK;
+    g.fillRect(x+w*.05,y+h,w*.17,h*.16);g.fillRect(x+w*.78,y+h,w*.17,h*.16);
+  }
+  if(kind==="speed60"||kind==="speed30"){
+    disc("#ffffff",RED);
+    g.fillStyle=INK;g.textAlign="center";g.textBaseline="middle";
+    g.font="900 310px Arial";g.fillText(kind==="speed60"?"60":"30",cx,362);
+  }else if(kind==="stop"){
+    function oct(r){
+      g.beginPath();
+      for(var i=0;i<8;i++){var a=Math.PI/8+i*Math.PI/4;
+        var px=cx+Math.cos(a)*r,py=350+Math.sin(a)*r;
+        if(i===0)g.moveTo(px,py);else g.lineTo(px,py);}
+      g.closePath();
+    }
+    oct(316);g.fillStyle=RED;g.fill();
+    oct(286);g.lineWidth=11;g.strokeStyle="#ffffff";g.stroke();
+    g.fillStyle="#ffffff";g.textAlign="center";g.textBaseline="middle";
+    g.font='900 196px "Segoe UI",Tahoma,Arial';g.fillText("قف",cx,282);
+    g.font="900 128px Arial";g.fillText("STOP",cx,448);
+  }else if(kind==="giveway"){
+    g.beginPath();g.moveTo(168,84);g.lineTo(856,84);g.lineTo(cx,664);g.closePath();
+    g.fillStyle="#ffffff";g.fill();g.lineWidth=66;g.strokeStyle=RED;g.stroke();
+  }else if(kind==="turnR"||kind==="turnL"){
+    g.fillStyle="#0b6b3a";g.fillRect(14,14,996,672);
+    var dir=kind==="turnR"?1:-1;
+    function mx(v){return cx+dir*(v-cx);}
+    var pts=[[388,620],[472,620],[472,342],[628,342],[628,438],[772,300],[628,162],[628,258],[472,258],[388,258]];
+    g.beginPath();
+    pts.forEach(function(p,i){if(i===0)g.moveTo(mx(p[0]),p[1]);else g.lineTo(mx(p[0]),p[1]);});
+    g.closePath();g.fillStyle="#ffffff";g.fill();
+  }else if(kind==="noentry"){
+    disc(RED,null);
+    g.fillStyle="#ffffff";g.fillRect(cx-205,292,410,116);
+  }else if(kind==="noovertake"){
+    disc("#ffffff",RED);
+    carFront(322,308,176,196,INK);
+    carFront(526,308,176,196,RED);
+  }else if(kind==="keepright"){
+    disc("#1d4ed8",null);
+    g.strokeStyle="#ffffff";g.lineWidth=76;g.beginPath();
+    g.moveTo(408,244);g.lineTo(566,402);g.stroke();
+    g.fillStyle="#ffffff";g.beginPath();
+    g.moveTo(668,504);g.lineTo(492,478);g.lineTo(546,316);g.closePath();g.fill();
+  }else{
+    triangle();
+    g.fillStyle=INK;g.strokeStyle=INK;
+    if(kind==="ped"){
+      figure(cx,472,1.6);
+    }else if(kind==="school"){
+      figure(425,485,1.35);figure(605,500,1.0);
+    }else if(kind==="camel"){
+      g.beginPath();
+      g.moveTo(330,458);
+      g.lineTo(418,428);
+      g.quadraticCurveTo(488,348,552,424);
+      g.lineTo(596,442);
+      g.lineTo(646,352);
+      g.lineTo(676,340);
+      g.lineTo(684,372);
+      g.lineTo(640,390);
+      g.lineTo(604,492);
+      g.lineTo(596,518);
+      g.lineTo(356,518);
+      g.quadraticCurveTo(326,496,330,458);
+      g.closePath();g.fill();
+      g.lineWidth=15;g.beginPath();g.moveTo(336,462);g.lineTo(308,548);g.stroke();
+      [[362],[408],[540],[578]].forEach(function(q){g.fillRect(q[0],506,27,96);});
+    }else if(kind==="construction"){
+      g.lineWidth=30;g.beginPath();
+      g.moveTo(468,398);g.lineTo(500,488);
+      g.moveTo(500,488);g.lineTo(452,600);
+      g.moveTo(500,488);g.lineTo(548,588);
+      g.moveTo(482,432);g.lineTo(574,492);
+      g.stroke();
+      g.beginPath();g.arc(458,362,31,0,7);g.fill();
+      g.lineWidth=17;g.beginPath();g.moveTo(560,478);g.lineTo(646,586);g.stroke();
+      g.beginPath();g.moveTo(618,566);g.lineTo(676,578);g.lineTo(648,622);g.closePath();g.fill();
+      g.beginPath();g.arc(612,612,58,Math.PI,0);g.closePath();g.fill();
+    }else if(kind==="roundabout"){
+      g.lineWidth=34;
+      for(var ri=0;ri<3;ri++){
+        var a0=ri*Math.PI*2/3+.35,a1=a0+Math.PI*2/3-.75;
+        g.beginPath();g.arc(cx,458,128,a0,a1);g.stroke();
+        var ex=cx+Math.cos(a1)*128,ey=458+Math.sin(a1)*128;
+        var tx=-Math.sin(a1),ty=Math.cos(a1);
+        g.beginPath();
+        g.moveTo(ex+tx*58,ey+ty*58);
+        g.lineTo(ex-tx*26-Math.cos(a1)*36,ey-ty*26-Math.sin(a1)*36);
+        g.lineTo(ex-tx*26+Math.cos(a1)*36,ey-ty*26+Math.sin(a1)*36);
+        g.closePath();g.fill();
+      }
+    }else if(kind==="bus"){
+      g.fillRect(392,330,240,248);
+      g.fillStyle="#ffffff";g.fillRect(418,358,188,84);
+      g.beginPath();g.arc(440,516,24,0,7);g.arc(584,516,24,0,7);g.fill();
+      g.fillStyle=INK;g.fillRect(412,578,52,34);g.fillRect(560,578,52,34);
+    }else if(kind==="bump"){
+      g.beginPath();g.arc(cx,592,158,Math.PI,0);g.closePath();g.fill();
+      g.save();
+      g.beginPath();g.arc(cx,592,158,Math.PI,0);g.closePath();g.clip();
+      g.fillStyle="#f5b301";
+      for(var bi=-2;bi<3;bi++){
+        g.save();g.translate(cx+bi*86,520);g.rotate(.6);g.fillRect(-21,-130,42,260);g.restore();
+      }
+      g.restore();
+      g.fillStyle=INK;g.fillRect(322,590,380,24);
+    }else if(kind==="slippery"){
+      carFront(382,332,260,196,INK);
+      g.lineWidth=16;g.beginPath();
+      g.moveTo(420,566);g.quadraticCurveTo(452,536,484,568);
+      g.quadraticCurveTo(514,598,548,566);
+      g.moveTo(492,600);g.quadraticCurveTo(524,572,556,602);
+      g.quadraticCurveTo(586,628,618,600);
+      g.stroke();
+    }else if(kind==="light"){
+      g.fillRect(450,222,124,404);
+      [[RED,300],["#f5a301",425],["#159947",550]].forEach(function(q){
+        g.beginPath();g.arc(cx,q[1],43,0,7);g.fillStyle=q[0];g.fill();});
+    }else if(kind==="intersection"){
+      g.lineWidth=58;g.beginPath();
+      g.moveTo(cx,252);g.lineTo(cx,612);
+      g.moveTo(330,458);g.lineTo(694,458);
+      g.stroke();
+    }
+  }
+  /* bilingual supplementary plate beneath the symbol */
+  g.fillStyle="#ffffff";g.fillRect(0,700,1024,480);
+  g.fillStyle=INK;g.fillRect(0,694,1024,12);
+  g.textAlign="center";g.textBaseline="middle";
+  fitFont(g,ar,"900",168,'"Segoe UI",Tahoma,Arial',924);
+  g.fillText(ar,cx,848);
+  fitFont(g,en,"900",108,"Arial",924);
+  g.fillText(en,cx,1032);
+  g.strokeStyle=INK;g.lineWidth=16;g.strokeRect(8,8,1008,1164);
+  return signTexDone(cv);
+}
+function makeSymbolSign(kind,ar,en,x,s,scale){
+  var grp=new THREE.Group();var sc=scale||1.15;
+  var w=2.62*sc,h=w*1180/1024,bottom=1.68;
+  var board=signBoard(w,h,symbolTexture(kind,ar,en));
+  board.position.y=bottom+h/2;grp.add(board);
+  signPosts(grp,w,bottom,bottom+h);
+  addToRoute(grp,s,x,0);return grp;
+}
+function makeTrafficLight(s,x){
+  var grp=new THREE.Group();
+  var pole=new THREE.Mesh(new THREE.CylinderGeometry(.1,.12,5.1,10),mat(0x374151,.45,.5));
+  pole.position.y=2.55;pole.castShadow=true;grp.add(pole);
+  var housing=box(.82,2.0,.4,0x111827,0,4.35,0,.4);grp.add(housing);
+  if(!lightMats)lightMats={
+    red:new THREE.MeshStandardMaterial({color:0x450a0a,emissive:0xff2222,emissiveIntensity:.12}),
+    amber:new THREE.MeshStandardMaterial({color:0x451a03,emissive:0xffaa00,emissiveIntensity:.12}),
+    green:new THREE.MeshStandardMaterial({color:0x052e16,emissive:0x22ff66,emissiveIntensity:.12})
+  };
+  [["red",5.02],["amber",4.35],["green",3.68]].forEach(function(q){
+    var lamp=new THREE.Mesh(new THREE.CircleGeometry(.25,28),lightMats[q[0]]);
+    lamp.position.set(0,q[1],.21);grp.add(lamp);
+    var rim=new THREE.Mesh(new THREE.TorusGeometry(.27,.04,8,28),mat(0x030712,.4));
+    rim.position.set(0,q[1],.21);grp.add(rim);
+  });
+  addToRoute(grp,s,x,0);return grp;
+}
+function makeBump(s){
+  /* Horizontal speed hump ACROSS the whole road: alternating yellow/black
+     segments side by side along X, low wide rounded profile along Z.
+     The approach side is +Z (the driver arrives from smaller s). */
+  var grp=new THREE.Group();
+  var yellow=new THREE.MeshStandardMaterial({color:0xf5b301,roughness:.55,emissive:0x8a5f00,emissiveIntensity:.45});
+  var black=new THREE.MeshStandardMaterial({color:0x171a1f,roughness:.65,emissive:0x000000,emissiveIntensity:0});
+  var base=box(8.9,.035,1.85,0x22262d,0,.018,0,.9);
+  base.castShadow=false;grp.add(base);
+  var segW=.8,n=11;
+  for(var i=0;i<n;i++){
+    var seg=new THREE.Mesh(
+      new THREE.CylinderGeometry(.78,.78,segW-.012,24,1,false,0,Math.PI),
+      i%2?black:yellow);
+    /* cylinder axis Y -> X (across the road); the theta half faces up */
+    seg.rotation.z=Math.PI/2;
+    seg.scale.set(.34,1,1); /* local X is world up after the Z rotation */
+    seg.position.set(-4.4+segW*(i+.5),.03,0);
+    seg.castShadow=true;seg.receiveShadow=true;grp.add(seg);
+  }
+  /* amber reflectors on the approach slope of the yellow segments */
+  var reflMat=new THREE.MeshBasicMaterial({color:0xffb703,toneMapped:false,fog:false});
+  for(var ri=0;ri<n;ri+=2){
+    var refl=new THREE.Mesh(new THREE.SphereGeometry(.075,12,8),reflMat);
+    refl.scale.set(1,.55,.55);
+    refl.position.set(-4.4+segW*(ri+.5),.2,.56);
+    grp.add(refl);
+  }
+  /* painted road markings before the hump: transverse line + chevrons */
+  var paintY=new THREE.MeshBasicMaterial({color:0xf5b301,toneMapped:false});
+  var paintW=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
+  var line=new THREE.Mesh(new THREE.BoxGeometry(8.8,.02,.38),paintW);
+  line.position.set(0,.055,2.35);grp.add(line);
+  [3.7,5.5,7.3].forEach(function(z){
+    [-1,1].forEach(function(side){
+      var wing=new THREE.Mesh(new THREE.BoxGeometry(2.55,.02,.34),paintY);
+      wing.position.set(side*1.13,.055,z+.55);
+      wing.rotation.y=side*.46;
+      grp.add(wing);
+    });
+  });
+  addToRoute(grp,s,0,0);return grp;
+}
+function makeBarrier(kind){
+  var grp=new THREE.Group();
+  for(var i=0;i<6;i++){
+    var seg=box(1.25,.42,.14,i%2?0xf8fafc:0xdc2626,-3.1+i*1.25,.72,0,.55);
+    grp.add(seg);
+    grp.add(box(.12,.72,.12,0x374151,-3.1+i*1.25,.36,-.05,.5));
+  }
+  var board=signBoard(3.0,3.0*1180/1024,symbolTexture(kind,
+    kind==="turnR"?"انعطف يمينًا":"انعطف يسارًا",
+    kind==="turnR"?"TURN RIGHT":"TURN LEFT"));
+  board.position.y=2.72;grp.add(board);
+  signPosts(grp,3.0,1.0,4.35);
+  if(kind==="turnR"){grp.position.set(0,0,-(TURN_R+15));}
+  else{grp.position.set(TURN_L-TURN_R+15,0,-TURN_R);grp.rotation.y=-Math.PI/2;}
+  scene.add(grp);return grp;
+}
+function damageCluster(){
+  var grp=new THREE.Group();
+  var dark=mat(0x1a1d22,.9),grey=mat(0x565d66,.65,.4);
+  var pieces=[[0,.55,0,1.5,.5,.22,.12],[ -.45,.78,.06,.7,.34,.18,-.3],[.48,.34,.05,.75,.3,.2,.38],
+              [-.15,.95,.02,.9,.22,.14,-.15],[.3,.62,.12,.5,.42,.16,.55]];
+  pieces.forEach(function(q,i){
+    var m=new THREE.Mesh(new THREE.BoxGeometry(q[3],q[4],q[5]),i%2?grey:dark);
+    m.position.set(q[0],q[1],q[2]);m.rotation.z=q[6];m.rotation.y=q[6]*.7;m.castShadow=true;grp.add(m);
+  });
+  var lamp=new THREE.Mesh(new THREE.BoxGeometry(.4,.16,.06),
+    new THREE.MeshStandardMaterial({color:0x2a0d12,roughness:.4}));
+  lamp.position.set(-.55,.72,.14);lamp.rotation.z=.4;grp.add(lamp);
+  grp.visible=false;return grp;
+}
+function makeCar(color,isTruck){
+  var grp=new THREE.Group();
+  var L=isTruck?8.5:4.4,W=isTruck?2.4:1.85;
+  var body=box(W,isTruck?2.5:.62,L,color,0,isTruck?1.75:.62,0,.35);grp.add(body);
+  if(isTruck){
+    grp.add(box(W*.96,1.15,1.7,0x1f6f8b,0,1.05,-L/2+.85,.35));
+    grp.add(box(W*.9,.62,.08,0x9fd8ef,0,1.35,-L/2-.02,.15));
+    var cargo=box(W,2.3,L-2.2,0xe8edf2,0,1.85,1.0,.6);grp.add(cargo);
+    var stripe=box(W+.02,.5,L-2.2,0xf59e0b,0,1.25,1.0,.6);grp.add(stripe);
+  }else{
+    var cabin=box(W*.86,.55,L*.48,0x14202e,0,1.18,.12,.15);grp.add(cabin);
+    grp.add(box(W*.9,.09,L*.42,color,0,1.49,.12,.35));
+    grp.add(box(W*.92,.16,.3,0x222831,0,.42,-L/2+.05,.6));
+    grp.add(box(W*.92,.16,.3,0x222831,0,.42,L/2-.05,.6));
+  }
+  var wheelGeo=new THREE.CylinderGeometry(isTruck?.5:.34,isTruck?.5:.34,.26,18);
+  var wheelMat=mat(0x14181d,.9);
+  var wz=isTruck?[-L/2+1.1,L/2-1.5,L/2-.6]:[-L/2+.85,L/2-.85];
+  wz.forEach(function(z){[-1,1].forEach(function(side){
+    var w=new THREE.Mesh(wheelGeo,wheelMat);w.rotation.z=Math.PI/2;
+    w.position.set(side*(W/2-.05),isTruck?.5:.34,z);w.castShadow=true;grp.add(w);
+  });});
+  var headMat=new THREE.MeshStandardMaterial({color:0xfff6c9,emissive:0xffedb0,emissiveIntensity:.9});
+  [-1,1].forEach(function(side){
+    var h=new THREE.Mesh(new THREE.BoxGeometry(.42,.18,.07),headMat);
+    h.position.set(side*W*.32,isTruck?.75:.72,-L/2-.02);grp.add(h);
+  });
+  var brakeMat=new THREE.MeshStandardMaterial({color:0x7f1d2d,emissive:0xff2233,emissiveIntensity:.25});
+  [-1,1].forEach(function(side){
+    var b=new THREE.Mesh(new THREE.BoxGeometry(.46,.18,.07),brakeMat);
+    b.position.set(side*W*.32,isTruck?.8:.78,L/2+.02);grp.add(b);
+  });
+  var hazardMat=new THREE.MeshStandardMaterial({color:0x7a4a00,emissive:0xffa500,emissiveIntensity:.15});
+  [-1,1].forEach(function(side){[-1,1].forEach(function(end){
+    var hz=new THREE.Mesh(new THREE.BoxGeometry(.2,.14,.07),hazardMat);
+    hz.position.set(side*(W/2-.12),isTruck?.95:.66,end*(L/2+.03));grp.add(hz);
+  });});
+  var dmgRear=damageCluster();dmgRear.position.set(0,0,L/2+.04);grp.add(dmgRear);
+  var dmgFront=damageCluster();dmgFront.position.set(0,0,-L/2-.04);dmgFront.rotation.y=Math.PI;grp.add(dmgFront);
+  var dmgLeft=damageCluster();dmgLeft.position.set(-W/2-.04,0,0);dmgLeft.rotation.y=-Math.PI/2;grp.add(dmgLeft);
+  var dmgRight=damageCluster();dmgRight.position.set(W/2+.04,0,0);dmgRight.rotation.y=Math.PI/2;grp.add(dmgRight);
+  grp.userData={brakeMat:brakeMat,hazardMat:hazardMat,hazards:false,len:L,width:W,
+    damage:{rear:dmgRear,front:dmgFront,left:dmgLeft,right:dmgRight}};
+  allCars.push(grp);
+  scene.add(grp);return grp;
+}
+function makePedestrian(){
+  var grp=new THREE.Group();
+  var inner=new THREE.Group();grp.add(inner);
+  var legs=new THREE.Group();
+  [-1,1].forEach(function(side){
+    var leg=box(.16,.72,.16,0x243b6b,side*.13,.36,0,.8);leg.geometry.translate(0,-.3,0);leg.position.y=.72;legs.add(leg);
+  });
+  inner.add(legs);
+  var torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.5,4,10),mat(0xff7b1c,.7));
+  torso.position.y=1.12;torso.castShadow=true;inner.add(torso);
+  var head=new THREE.Mesh(new THREE.SphereGeometry(.21,16,12),mat(0xc98d64,.65));
+  head.position.y=1.72;head.castShadow=true;inner.add(head);
+  inner.add(box(.42,.5,.2,0x2563eb,0,1.18,.3,.7));
+  [-1,1].forEach(function(side){
+    var arm=box(.12,.62,.12,0xff7b1c,side*.38,1.12,0,.7);arm.rotation.z=side*.18;inner.add(arm);
+  });
+  grp.userData={legs:legs,inner:inner};
+  scene.add(grp);return grp;
+}
+var busLightMat=null,ambMats=null;
+function makeBus(){
+  var grp=new THREE.Group();
+  grp.add(box(2.5,2.2,9,0xf59e0b,0,1.65,0,.45));
+  grp.add(box(2.3,.85,.1,0x14202e,0,2.05,-4.52,.15));
+  grp.add(box(2.3,.7,.1,0x14202e,0,2.0,4.52,.15));
+  [-1,1].forEach(function(side){
+    grp.add(box(.06,.7,7.6,0x1f3a5f,side*1.26,2.05,0,.2));
+    [-3.1,3.1].forEach(function(z){
+      var w=new THREE.Mesh(new THREE.CylinderGeometry(.48,.48,.3,18),mat(0x14181d,.9));
+      w.rotation.z=Math.PI/2;w.position.set(side*1.15,.48,z);w.castShadow=true;grp.add(w);
+    });
+  });
+  var rear=new THREE.Mesh(new THREE.BoxGeometry(2.3,1.15,.07),
+    [mat(0x92400e),mat(0x92400e),mat(0x92400e),mat(0x92400e),
+     signFaceMat(signTexture("حافلة مدرسة — أطفال","SCHOOL BUS","#92400e","#ffffff")),
+     mat(0x92400e)]);
+  rear.position.set(0,1.3,4.56);grp.add(rear);
+  busLightMat=new THREE.MeshStandardMaterial({color:0x450a0a,emissive:0xff2222,emissiveIntensity:.2});
+  [-1,1].forEach(function(side){
+    var lamp=new THREE.Mesh(new THREE.CircleGeometry(.17,18),busLightMat);
+    lamp.position.set(side*.85,2.62,4.56);grp.add(lamp);
+  });
+  grp.userData={hazards:false,hazardMat:busLightMat,damage:{}};
+  allCars.push(grp);scene.add(grp);return grp;
+}
+function makeCamel(){
+  var grp=new THREE.Group();var fur=mat(0xb08954,.9);
+  var body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,1.15,4,10),fur);
+  body.rotation.x=Math.PI/2;body.position.y=1.55;body.castShadow=true;grp.add(body);
+  var hump=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10),fur);
+  hump.scale.set(.8,.85,1);hump.position.set(0,2.0,-.05);hump.castShadow=true;grp.add(hump);
+  var neck=box(.24,1.05,.3,0xb08954,0,1.95,-.95,.9);neck.rotation.x=-.55;grp.add(neck);
+  var head=box(.26,.3,.62,0xa67c4e,0,2.42,-1.32,.9);grp.add(head);
+  [[-.26,-.62],[.26,-.62],[-.26,.62],[.26,.62]].forEach(function(q){
+    var leg=box(.15,1.35,.15,0xa67c4e,q[0],.68,q[1],.9);grp.add(leg);
+  });
+  var tail=box(.07,.7,.07,0x8a6a3e,0,1.45,.92,.9);tail.rotation.x=.35;grp.add(tail);
+  scene.add(grp);return grp;
+}
+function makeAmbulance(){
+  var grp=new THREE.Group();
+  grp.add(box(2.3,2.1,6.4,0xf8fafc,0,1.55,.4,.4));
+  grp.add(box(2.15,1.05,1.6,0xe2e8f0,0,1.0,-3.4,.35));
+  grp.add(box(2.0,.62,.08,0x14202e,0,1.28,-4.22,.15));
+  grp.add(box(2.32,.42,6.42,0xdc2626,0,1.15,.4,.5));
+  var rear=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.1,.07),
+    [mat(0x991b1b),mat(0x991b1b),mat(0x991b1b),mat(0x991b1b),
+     signFaceMat(signTexture("إسعاف","AMBULANCE","#991b1b","#ffffff")),
+     mat(0x991b1b)]);
+  rear.position.set(0,1.85,3.64);grp.add(rear);
+  [-1,1].forEach(function(side){[-2.9,2.5].forEach(function(z){
+    var w=new THREE.Mesh(new THREE.CylinderGeometry(.44,.44,.28,18),mat(0x14181d,.9));
+    w.rotation.z=Math.PI/2;w.position.set(side*1.05,.44,z);w.castShadow=true;grp.add(w);
+  });});
+  ambMats={
+    red:new THREE.MeshStandardMaterial({color:0x450a0a,emissive:0xff2222,emissiveIntensity:.2}),
+    blue:new THREE.MeshStandardMaterial({color:0x0a1a45,emissive:0x2266ff,emissiveIntensity:.2})
+  };
+  var lr=new THREE.Mesh(new THREE.BoxGeometry(.5,.22,.5),ambMats.red);
+  lr.position.set(-.55,2.72,-2.6);grp.add(lr);
+  var lb=new THREE.Mesh(new THREE.BoxGeometry(.5,.22,.5),ambMats.blue);
+  lb.position.set(.55,2.72,-2.6);grp.add(lb);
+  grp.userData={hazards:false,hazardMat:ambMats.red,damage:{}};
+  allCars.push(grp);scene.add(grp);return grp;
+}
+function roadTexture(repeatY){
+  var cv=document.createElement("canvas");cv.width=256;cv.height=256;var g=cv.getContext("2d");
+  g.fillStyle="#33383f";g.fillRect(0,0,256,256);
+  for(var i=0;i<900;i++){g.fillStyle="rgba(255,255,255,"+(Math.random()*.05)+")";g.fillRect(Math.random()*256,Math.random()*256,2,2);}
+  g.fillStyle="#f8fafc";g.fillRect(8,0,7,256);g.fillRect(241,0,7,256);
+  g.fillStyle="#fbbf24";g.fillRect(124,18,8,96);
+  var tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1,repeatY||290);tx.anisotropy=8;return tx;
+}
+function buildScene(){
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+  document.getElementById("scene").appendChild(renderer.domElement);
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x9fc7e8);
+  scene.fog=new THREE.Fog(0xa8c8e4,90,420);
+  camera=new THREE.PerspectiveCamera(baseFov,1,.05,900);
+  scene.add(camera);
+  mirrorCamL=new THREE.PerspectiveCamera(52,2.15,.1,420);
+  mirrorCamR=new THREE.PerspectiveCamera(52,2.15,.1,420);
+  var hemi=new THREE.HemisphereLight(0xd9ecff,0x8a7a5c,.95);scene.add(hemi);
+  var sun=new THREE.DirectionalLight(0xfff2d9,2.1);
+  sun.position.set(60,90,40);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-60;sun.shadow.camera.right=60;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-40;
+  sun.shadow.camera.far=320;scene.add(sun);scene.add(sun.target);
+  npc.sun=sun;
+  var ground=new THREE.Mesh(new THREE.PlaneGeometry(1900,3400),mat(0xb7a77e,.95));
+  ground.rotation.x=-Math.PI/2;ground.position.set(540,-.02,-1250);ground.receiveShadow=true;scene.add(ground);
+  /* route segments: north, right turn east, left turn north */
+  segGroups=[];
+  var segDefs=[
+    {pos:[0,0,0],yaw:0,len:TURN_R+18,center:(TURN_R+10)/2-8},
+    {pos:[0,0,-TURN_R],yaw:-Math.PI/2,len:(TURN_L-TURN_R)+18,center:(TURN_L-TURN_R)/2},
+    {pos:[TURN_L-TURN_R,0,-TURN_R],yaw:0,len:1900,center:941}
+  ];
+  segDefs.forEach(function(sd){
+    var g=new THREE.Group();g.position.set(sd.pos[0],sd.pos[1],sd.pos[2]);
+    g.rotation.y=sd.yaw;scene.add(g);segGroups.push(g);
+    var road=new THREE.Mesh(new THREE.PlaneGeometry(9,sd.len),
+      new THREE.MeshStandardMaterial({map:roadTexture(Math.round(sd.len/10)),roughness:.92}));
+    road.rotation.x=-Math.PI/2;road.position.set(0,.03,-sd.center);
+    road.receiveShadow=true;g.add(road);
+    [-1,1].forEach(function(side){
+      var walk=box(2.6,.14,sd.len,0x9aa0a8,side*5.9,.07,-sd.center,.9);
+      walk.castShadow=false;g.add(walk);
+      var curb=box(.3,.2,sd.len,0xf59e0b,side*4.65,.1,-sd.center,.8);
+      curb.castShadow=false;g.add(curb);
+    });
+  });
+  /* corner asphalt + straight stubs closed by barriers */
+  [[0,-TURN_R],[TURN_L-TURN_R,-TURN_R]].forEach(function(c){
+    var sq=new THREE.Mesh(new THREE.PlaneGeometry(14,14),mat(0x33383f,.92));
+    sq.rotation.x=-Math.PI/2;sq.position.set(c[0],.04,c[1]);sq.receiveShadow=true;scene.add(sq);
+  });
+  var stubR=new THREE.Mesh(new THREE.PlaneGeometry(9,34),mat(0x33383f,.92));
+  stubR.rotation.x=-Math.PI/2;stubR.position.set(0,.035,-(TURN_R+20));stubR.receiveShadow=true;scene.add(stubR);
+  var stubL=new THREE.Mesh(new THREE.PlaneGeometry(34,9),mat(0x33383f,.92));
+  stubL.rotation.x=-Math.PI/2;stubL.position.set(TURN_L-TURN_R+20,.035,-TURN_R);stubL.receiveShadow=true;scene.add(stubL);
+  makeBarrier("turnR");makeBarrier("turnL");
+  /* cross streets: stop junction s=567, traffic-light intersection s=850 */
+  [[567,0],[850,1]].forEach(function(cs){
+    var cross=new THREE.Mesh(new THREE.PlaneGeometry(96,9),mat(0x33383f,.92));
+    cross.rotation.x=-Math.PI/2;cross.receiveShadow=true;
+    addToRoute(cross,cs[0],0,.045);
+  });
+  for(var zi=0;zi<7;zi++){
+    var stripe=box(.55,.012,3.4,0xf8fafc,-3.6+zi*1.2,.012,0,.7);
+    stripe.castShadow=false;addToRoute(stripe,841,stripe.position.x,.012);
+    var stripe2=box(.55,.012,3.4,0xf8fafc,-3.6+zi*1.2,.012,0,.7);
+    stripe2.castShadow=false;addToRoute(stripe2,1250,stripe2.position.x,.012);
+  }
+  /* stop lines */
+  [[558],[842]].forEach(function(sl){
+    var line=box(3.9,.014,.55,0xf8fafc,2.05,.013,0,.6);
+    line.castShadow=false;addToRoute(line,sl[0],2.05,.013);
+  });
+  makeTrafficLight(838,5.9);makeTrafficLight(864,-5.9);
+  makeBump(1450);
+  /* buildings */
+  var bGeo=new THREE.BoxGeometry(1,1,1);
+  var bMat=new THREE.MeshStandardMaterial({roughness:.85});
+  var count=230,buildings=new THREE.InstancedMesh(bGeo,bMat,count);
+  var dummy=new THREE.Object3D(),cols=[0xd9c7a7,0xc4b49a,0xe6dcc8,0xb8c4cc,0xd6b48c,0xcbb7d9];
+  var bi=0;
+  for(var s=20;s<3520&&bi<count;s+=38){
+    [-1,1].forEach(function(side){
+      if(bi>=count)return;
+      if(Math.abs(s-850)<32||Math.abs(s-567)<30)return;
+      if(Math.abs(s-TURN_R)<46||Math.abs(s-TURN_L)<46)return;
+      var h=9+((s*7+side*13)%17),w=16+((s*3)%10);
+      var bp=routePoint(s,side*(17+((s*5)%7)),h/2);
+      dummy.position.set(bp[0],bp[1],bp[2]);
+      dummy.scale.set(13,h,w);dummy.rotation.set(0,headingAt(s),0);dummy.updateMatrix();
+      buildings.setMatrixAt(bi,dummy.matrix);
+      buildings.setColorAt(bi,new THREE.Color(cols[(s+ (side>0?2:0))%cols.length]));
+      bi++;
+    });
+  }
+  buildings.count=bi;buildings.castShadow=true;buildings.receiveShadow=true;scene.add(buildings);
+  /* palms / trees */
+  var trunkGeo=new THREE.CylinderGeometry(.13,.18,3.4,7);
+  var canopyGeo=new THREE.SphereGeometry(1.5,10,8);
+  var nTree=170,trunks=new THREE.InstancedMesh(trunkGeo,mat(0x7a5a38,.9),nTree);
+  var canopies=new THREE.InstancedMesh(canopyGeo,mat(0x3e7d3a,.9),nTree);
+  var ti=0;
+  for(var ts=15;ts<3500&&ti<nTree;ts+=46){
+    [-1,1].forEach(function(side){
+      if(ti>=nTree)return;
+      if(Math.abs(ts-TURN_R)<22||Math.abs(ts-TURN_L)<22||Math.abs(ts-850)<18||Math.abs(ts-567)<16)return;
+      if(SIGN_S.some(function(q){return Math.abs(ts-q)<15;}))return;
+      dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+      var tp=routePoint(ts,side*7.6,1.7);
+      dummy.position.set(tp[0],tp[1],tp[2]);dummy.updateMatrix();trunks.setMatrixAt(ti,dummy.matrix);
+      var cp=routePoint(ts,side*7.6,4.3);
+      dummy.position.set(cp[0],cp[1],cp[2]);dummy.scale.set(1.15,.75,1.15);dummy.updateMatrix();canopies.setMatrixAt(ti,dummy.matrix);
+      ti++;
+    });
+  }
+  trunks.count=canopies.count=ti;canopies.castShadow=true;scene.add(trunks);scene.add(canopies);
+  /* lamps */
+  var poleGeo=new THREE.CylinderGeometry(.07,.09,6,7);
+  var nLamp=125,lamps=new THREE.InstancedMesh(poleGeo,mat(0x5b6675,.5,.5),nLamp);
+  var li=0;
+  for(var ls=25;ls<3500&&li<nLamp;ls+=62){
+    [-1,1].forEach(function(side){
+      if(li>=nLamp)return;
+      if(SIGN_S.some(function(q){return Math.abs(ls-q)<11;}))return;
+      dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+      var lp=routePoint(ls,side*5.1,3);
+      dummy.position.set(lp[0],lp[1],lp[2]);dummy.updateMatrix();lamps.setMatrixAt(li,dummy.matrix);li++;
+    });
+  }
+  lamps.count=li;scene.add(lamps);
+  /* parked cars near pedestrian event + scattered */
+  var parkedCols=[0xb91c3f,0x2563eb,0xe5e7eb,0x111827,0x0f766e,0xf59e0b];
+  for(var ps=1115;ps<=1345;ps+=15){
+    if(ps>1235&&ps<1265)continue;
+    var pc=makeCar(parkedCols[(ps/15|0)%parkedCols.length]);placeOnRoute(pc,ps,6.1);
+    pc.userData.parkedRot=pc.rotation.y;
+    parkedCars.push({mesh:pc,s:ps,x:6.1});
+  }
+  for(var ps2=180;ps2<3450;ps2+=210){
+    if(Math.abs(ps2-TURN_R)<40||Math.abs(ps2-TURN_L)<40||Math.abs(ps2-850)<40)continue;
+    var pc2=makeCar(parkedCols[(ps2/30|0)%parkedCols.length]);
+    placeOnRoute(pc2,ps2,-6.1,headingAt(ps2)+Math.PI);
+    pc2.userData.parkedRot=pc2.rotation.y;parkedCars.push({mesh:pc2,s:ps2,x:-6.1});
+  }
+  /* traffic signs bilingual, large and readable */
+  makeSymbolSign("speed60","السرعة القصوى","SPEED LIMIT",5.7,60,1.2);
+  makeSymbolSign("turnR","انعطاف يمينًا","TURN RIGHT",5.7,498,1.25);
+  makeSymbolSign("stop","قف","STOP",5.7,548,1.25);
+  makeSymbolSign("light","إشارة مرور","TRAFFIC LIGHT",5.7,718,1.25);
+  makeSymbolSign("intersection","تقاطع","INTERSECTION",-5.7,760,1.15);
+  makeSymbolSign("school","منطقة مدرسة","SCHOOL ZONE",5.7,1048,1.3);
+  makeSymbolSign("speed30","السرعة 30","LIMIT 30",-5.7,1085,1.15);
+  makeSymbolSign("ped","عبور مشاة","PEDESTRIAN CROSSING",5.7,1178,1.3);
+  makeSymbolSign("bump","مطب أمامك","SPEED BUMP",5.7,1412,1.35);
+  makeSymbolSign("bump","مطب أمامك","SPEED BUMP",-5.7,1412,1.2);
+  makeSymbolSign("keepright","الزم اليمين","KEEP RIGHT",5.7,1522,1.15);
+  makeSymbolSign("noovertake","ممنوع التجاوز","NO OVERTAKING",5.7,2696,1.15);
+  makeSign("موقف مخصص","DESIGNATED PARKING",5.6,3372,"#1e3a5f","#ffffff",1.1);
+  makeSymbolSign("turnL","انعطاف يسارًا","TURN LEFT",5.7,1632,1.25);
+  makeSymbolSign("giveway","أفسح الطريق","GIVE WAY",5.7,1672,1.25);
+  makeSymbolSign("camel","عبور جمال","CAMEL CROSSING",5.7,1768,1.35);
+  makeSymbolSign("construction","منطقة أعمال","ROAD WORKS",5.7,1498,1.3);
+  makeSymbolSign("slippery","طريق زلق","SLIPPERY ROAD",5.7,2018,1.25);
+  makeSymbolSign("roundabout","دوار أمامك","ROUNDABOUT",5.7,2472,1.3);
+  makeSign("تجاوز بحذر","OVERTAKE WITH CARE",5.6,2785,"#14532d","#ffffff");
+  makeSign("الوصول","ARRIVAL",5.6,3400,"#065f46","#ffffff",1.25);
+  /* arrival arch */
+  arrivalGroup=new THREE.Group();
+  [-1,1].forEach(function(side){arrivalGroup.add(box(.35,6.5,.35,0x065f46,side*5.2,3.25,0,.5));});
+  var banner=signBoard(9.6,2.4,signTexture("وصلت بسلام","ARRIVED SAFELY","#065f46","#ffffff",true));
+  banner.position.y=5.1;arrivalGroup.add(banner);
+  addToRoute(arrivalGroup,3450,0,0);
+  for(var ci=0;ci<6;ci++){
+    var cone=new THREE.Mesh(new THREE.ConeGeometry(.28,.75,12),mat(0xff6b1a,.6));
+    cone.castShadow=true;addToRoute(cone,3500,-3.4+ci*1.35,.38);
+  }
+  /* NPCs */
+  npc.lead=makeCar(0x2563eb);placeOnRoute(npc.lead,150,1.8);
+  npc.cross=makeCar(0xb91c3f);placeOnRoute(npc.cross,850,17,0);
+  npc.blind=makeCar(0xf59e0b);placeOnRoute(npc.blind,-60,-1.8);
+  npc.truck=makeCar(0xe8edf2,true);placeOnRoute(npc.truck,2910,1.8);
+  ped=makePedestrian();placeOnRoute(ped,1250,6.4,0);
+  npc.bus=makeBus();placeOnRoute(npc.bus,1180,1.8);
+  npc.camels=[makeCamel(),makeCamel(),makeCamel()];
+  npc.roundCar=makeCar(0x0f766e);placeOnRoute(npc.roundCar,2544,0);
+  npc.ambulance=makeAmbulance();placeOnRoute(npc.ambulance,3180,-1.8);
+  npc.ambulance.visible=false;
+  /* construction zone cones + workers */
+  for(var cni=0;cni<9;cni++){
+    var cone2=new THREE.Mesh(new THREE.ConeGeometry(.3,.8,12),mat(0xff6b1a,.6));
+    cone2.castShadow=true;addToRoute(cone2,1545+cni*12.5,3.35,.4);
+    var band=new THREE.Mesh(new THREE.CylinderGeometry(.19,.23,.16,12),mat(0xf8fafc,.5));
+    addToRoute(band,1545+cni*12.5,3.35,.45);
+  }
+  [1572,1612].forEach(function(ws){
+    var worker=makePedestrian();worker.scale.set(.96,.96,.96);
+    placeOnRoute(worker,ws,4.7,Math.PI/2);
+  });
+  /* roundabout island + ring + arms */
+  var rbC=routePoint(2550,0,0);
+  var ring=new THREE.Mesh(new THREE.RingGeometry(4.6,10.6,40),mat(0x33383f,.92));
+  ring.rotation.x=-Math.PI/2;ring.position.set(rbC[0],.05,rbC[2]);ring.receiveShadow=true;scene.add(ring);
+  var island=new THREE.Mesh(new THREE.CylinderGeometry(4.6,4.8,.32,36),mat(0x9aa0a8,.85));
+  island.position.set(rbC[0],.16,rbC[2]);island.castShadow=true;island.receiveShadow=true;scene.add(island);
+  var islandTop=new THREE.Mesh(new THREE.CylinderGeometry(3.4,3.6,.2,32),mat(0x3e7d3a,.9));
+  islandTop.position.set(rbC[0],.4,rbC[2]);scene.add(islandTop);
+  [-1,1].forEach(function(side){
+    var arm=new THREE.Mesh(new THREE.PlaneGeometry(26,9),mat(0x33383f,.92));
+    arm.rotation.x=-Math.PI/2;arm.position.set(rbC[0]+side*17,.04,rbC[2]);
+    arm.receiveShadow=true;scene.add(arm);
+  });
+  /* designated parking bay markings */
+  [[3418,2.2],[3418,4.6],[3452,2.2],[3452,4.6]].forEach(function(q){});
+  var bayLine1=box(.16,.014,34,0xf8fafc,0,.013,0,.6);bayLine1.castShadow=false;
+  addToRoute(bayLine1,3435,4.7,.013);
+  var bayLine2=box(2.6,.014,.16,0xf8fafc,0,.013,0,.6);bayLine2.castShadow=false;
+  addToRoute(bayLine2,3452,3.4,.013);
+  /* rain */
+  var rainCount=2600;rainPos=new Float32Array(rainCount*3);
+  for(var ri=0;ri<rainCount;ri++){
+    rainPos[ri*3]=(Math.random()-.5)*36;rainPos[ri*3+1]=Math.random()*16;rainPos[ri*3+2]=(Math.random()-.5)*50;
+  }
+  var rainGeo=new THREE.BufferGeometry();
+  rainGeo.setAttribute("position",new THREE.BufferAttribute(rainPos,3));
+  var spriteCv=document.createElement("canvas");spriteCv.width=spriteCv.height=32;
+  var sg=spriteCv.getContext("2d");var grad=sg.createRadialGradient(16,16,2,16,16,15);
+  grad.addColorStop(0,"rgba(200,225,255,.95)");grad.addColorStop(1,"rgba(200,225,255,0)");
+  sg.fillStyle=grad;sg.fillRect(0,0,32,32);
+  rainPts=new THREE.Points(rainGeo,new THREE.PointsMaterial({
+    size:.16,map:new THREE.CanvasTexture(spriteCv),transparent:true,opacity:.75,depthWrite:false,color:0xbfdcff}));
+  rainPts.visible=false;scene.add(rainPts);
+  /* crash smoke */
+  var smokeCv=document.createElement("canvas");smokeCv.width=smokeCv.height=64;
+  var smg=smokeCv.getContext("2d");var sgrad=smg.createRadialGradient(32,32,3,32,32,30);
+  sgrad.addColorStop(0,"rgba(70,74,82,.85)");sgrad.addColorStop(1,"rgba(70,74,82,0)");
+  smg.fillStyle=sgrad;smg.fillRect(0,0,64,64);
+  var smokeTex=new THREE.CanvasTexture(smokeCv);
+  smokeGroup=new THREE.Group();smokeGroup.visible=false;
+  for(var si=0;si<16;si++){
+    var spr=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,opacity:0,depthWrite:false}));
+    spr.userData.phase=si/16;smokeGroup.add(spr);
+  }
+  scene.add(smokeGroup);
+  buildCockpit();
+  applyQuality();resize();
+}
+function buildCockpit(){
+  cockpit=new THREE.Group();camera.add(cockpit);
+  var dashMat=mat(0x1c2430,.55);
+  var dash=new THREE.Mesh(new THREE.BoxGeometry(1.9,.34,.62),dashMat);
+  dash.position.set(0,-.46,-.92);cockpit.add(dash);
+  var dashTop=new THREE.Mesh(new THREE.BoxGeometry(1.9,.07,.7),mat(0x273242,.45));
+  dashTop.position.set(0,-.28,-.95);dashTop.rotation.x=.1;cockpit.add(dashTop);
+  [-1,1].forEach(function(side){
+    var pillar=new THREE.Mesh(new THREE.BoxGeometry(.06,1.15,.06),mat(0x232d3b,.5));
+    pillar.position.set(side*.86,.18,-.88);pillar.rotation.z=side*-.24;cockpit.add(pillar);
+  });
+  var header=new THREE.Mesh(new THREE.BoxGeometry(1.9,.1,.1),mat(0x232d3b,.5));
+  header.position.set(0,.8,-.9);cockpit.add(header);
+  /* dashboard cluster canvas */
+  dashCanvas=document.createElement("canvas");dashCanvas.width=512;dashCanvas.height=192;
+  dashTex=new THREE.CanvasTexture(dashCanvas);
+  var cluster=new THREE.Mesh(new THREE.PlaneGeometry(.62,.23),
+    new THREE.MeshBasicMaterial({map:dashTex}));
+  cluster.position.set(-.36,-.3,-.83);cluster.rotation.x=-.12;cockpit.add(cluster);
+  var screen=new THREE.Mesh(new THREE.PlaneGeometry(.44,.27),
+    new THREE.MeshBasicMaterial({color:0x0e2a3f}));
+  screen.position.set(.28,-.3,-.84);screen.rotation.x=-.1;cockpit.add(screen);
+  /* steering wheel */
+  wheelMesh=new THREE.Group();
+  var rim=new THREE.Mesh(new THREE.TorusGeometry(.21,.028,12,36),mat(0x141a22,.45));
+  wheelMesh.add(rim);
+  var hub=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.05,20),mat(0x2a3546,.4));
+  hub.rotation.x=Math.PI/2;wheelMesh.add(hub);
+  [-.9,.9,Math.PI].forEach(function(a){
+    var spoke=new THREE.Mesh(new THREE.BoxGeometry(.035,.2,.03),mat(0x2a3546,.4));
+    spoke.position.set(Math.sin(a)*.11,Math.cos(a)*.11,0);spoke.rotation.z=-a;wheelMesh.add(spoke);
+  });
+  [-1,1].forEach(function(side){
+    var hand=new THREE.Mesh(new THREE.SphereGeometry(.052,12,10),mat(0xc98d64,.65));
+    hand.scale.set(1,.78,.62);hand.position.set(side*.21,0,.01);wheelMesh.add(hand);
+  });
+  wheelMesh.position.set(-.36,-.32,-.68);wheelMesh.rotation.x=-.32;cockpit.add(wheelMesh);
+  /* mirrors */
+  var mirrorMat=new THREE.MeshStandardMaterial({color:0xbfe0f2,roughness:.08,metalness:.85});
+  var rear=new THREE.Mesh(new THREE.BoxGeometry(.34,.1,.03),mat(0x141a22,.4));
+  rear.position.set(0,.64,-.86);cockpit.add(rear);
+  var rearGlass=new THREE.Mesh(new THREE.PlaneGeometry(.3,.08),mirrorMat);
+  rearGlass.position.set(0,.64,-.84);cockpit.add(rearGlass);
+  [-1,1].forEach(function(side){
+    var m=new THREE.Mesh(new THREE.BoxGeometry(.2,.13,.03),mat(0x141a22,.4));
+    m.position.set(side*.88,.08,-.82);m.rotation.y=side*-.25;cockpit.add(m);
+    var gl=new THREE.Mesh(new THREE.PlaneGeometry(.17,.1),mirrorMat);
+    gl.position.set(side*.875,.08,-.8);gl.rotation.y=side*-.25;cockpit.add(gl);
+  });
+  mirrorWarn=new THREE.Mesh(new THREE.CircleGeometry(.022,14),
+    new THREE.MeshBasicMaterial({color:0xffb703}));
+  mirrorWarn.position.set(-.845,.13,-.79);mirrorWarn.visible=false;cockpit.add(mirrorWarn);
+  /* seatbelt strap */
+  beltStrap=new THREE.Mesh(new THREE.BoxGeometry(.05,1.05,.012),mat(0x374151,.8));
+  beltStrap.position.set(-.56,-.14,-.6);beltStrap.rotation.z=.5;beltStrap.visible=false;cockpit.add(beltStrap);
+  var buckle=new THREE.Mesh(new THREE.BoxGeometry(.07,.09,.03),mat(0xb91c3f,.4));
+  buckle.position.set(-.02,-.52,-.55);cockleFix(buckle);cockpit.add(buckle);beltStrap.userData.buckle=buckle;
+  /* hood + front hazard lamps + crash damage */
+  hoodMesh=new THREE.Mesh(new THREE.BoxGeometry(1.72,.05,.95),mat(0xd7dde6,.32,.35));
+  hoodMesh.position.set(0,-.47,-1.58);hoodMesh.rotation.x=.05;cockpit.add(hoodMesh);
+  playerHazardMat=new THREE.MeshStandardMaterial({color:0x7a4a00,emissive:0xffa500,emissiveIntensity:.15});
+  [-1,1].forEach(function(side){
+    var fender=new THREE.Mesh(new THREE.BoxGeometry(.34,.09,.8),mat(0xc3ccd8,.35,.35));
+    fender.position.set(side*.78,-.45,-1.62);cockpit.add(fender);
+    var lamp=new THREE.Mesh(new THREE.BoxGeometry(.2,.07,.06),playerHazardMat);
+    lamp.position.set(side*.78,-.42,-2.02);cockpit.add(lamp);
+  });
+  hoodDent=new THREE.Group();
+  [[-.3,-.4,-1.95,.75,.16,.3,.35],[.35,-.42,-1.9,.6,.13,.26,-.4],[0,-.36,-2.0,.9,.12,.22,.12]].forEach(function(q,i){
+    var dm=new THREE.Mesh(new THREE.BoxGeometry(q[3],q[4],q[5]),mat(i?0x565d66:0x1a1d22,.8));
+    dm.position.set(q[0],q[1],q[2]);dm.rotation.z=q[6];dm.rotation.x=-.25;hoodDent.add(dm);
+  });
+  hoodDent.visible=false;cockpit.add(hoodDent);
+  /* phone on mount */
+  phoneMesh=new THREE.Group();
+  var phBody=new THREE.Mesh(new THREE.BoxGeometry(.11,.2,.015),mat(0x0b0f16,.3));
+  phoneMesh.add(phBody);
+  var phScreen=new THREE.Mesh(new THREE.PlaneGeometry(.095,.18),
+    new THREE.MeshBasicMaterial({color:0x12314d}));
+  phScreen.position.z=.009;phoneMesh.add(phScreen);phoneMesh.userData.screen=phScreen;
+  phoneMesh.position.set(.62,-.28,-.8);phoneMesh.rotation.y=-.18;cockpit.add(phoneMesh);
+}
+function cockleFix(m){m.visible=false;}
+function drawDash(){
+  if(!dashCanvas)return;var g=dashCanvas.getContext("2d");
+  g.fillStyle="#0a1018";g.fillRect(0,0,512,192);
+  g.strokeStyle="#2dd4bf";g.lineWidth=7;g.beginPath();
+  g.arc(150,118,82,Math.PI*.85,Math.PI*2.15);g.stroke();
+  var frac=Math.min(1,state.speed/140),ang=Math.PI*.85+frac*Math.PI*1.3;
+  g.strokeStyle="#ffb703";g.lineWidth=8;g.beginPath();
+  g.moveTo(150,118);g.lineTo(150+Math.cos(ang)*68,118+Math.sin(ang)*68);g.stroke();
+  g.fillStyle="#fff";g.textAlign="center";g.font="bold 54px Arial";
+  g.fillText(Math.round(state.speed),150,150);
+  g.font="bold 22px Arial";g.fillStyle="#9fb4cc";g.fillText("km/h",150,180);
+  g.font="bold 30px Tahoma, Arial";g.textAlign="left";
+  var y=52;
+  function warn(txt,on,color){g.fillStyle=on?color:"#2a3648";g.fillText(txt,280,y);y+=44;}
+  warn(T("حزام الأمان","SEATBELT"),!state.prep.belt,"#ff5d73");
+  warn(T("فرامل اليد","HANDBRAKE"),!state.prep.handbrake,"#ffb703");
+  warn(T("المحرك","ENGINE"),state.prep.engine,"#2dd4bf");
+  if(state.indicator||state.hazards){
+    var iblink=(Date.now()%1000)<520;
+    g.font="bold 44px Arial";g.textAlign="center";
+    g.fillStyle=(state.hazards||state.indicator==="left")&&iblink?"#ffb703":"#2a3648";
+    g.fillText("◀",218,48);
+    g.fillStyle=(state.hazards||state.indicator==="right")&&iblink?"#ffb703":"#2a3648";
+    g.fillText("▶",292,48);
+  }
+  if(state.hazards){
+    var blink=(Date.now()%900)<450;
+    g.fillStyle=blink?"#ffb703":"#5a4300";g.font="bold 34px Arial";g.textAlign="left";
+    g.font="bold 24px Tahoma, Arial";g.fillText(T("أضواء الخطر","HAZARDS"),280,140);
+  }
+  dashTex.needsUpdate=true;
+}
+function applyQuality(){
+  if(!renderer)return;
+  var dpr=window.devicePixelRatio||1;
+  if(quality==="high"){renderer.setPixelRatio(Math.min(dpr,2));renderer.shadowMap.enabled=true;}
+  else if(quality==="med"){renderer.setPixelRatio(Math.min(dpr,1.5));renderer.shadowMap.enabled=true;}
+  else{renderer.setPixelRatio(1);renderer.shadowMap.enabled=false;}
+  if(npc.sun)npc.sun.castShadow=quality!=="low";
+  resize();
+}
+function resize(){
+  if(!renderer)return;
+  var w=window.innerWidth,h=window.innerHeight;
+  renderer.setSize(w,h);
+  var portrait=h>w;
+  camera.aspect=w/h;
+  camera.fov=portrait?Math.min(96,baseFov+14):baseFov;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize",resize);
+window.addEventListener("orientationchange",function(){setTimeout(resize,60);setTimeout(resize,350);});
+
+/* ================= events / NPC state ================= */
+var ev=null;
+function resetEvents(){
+  ev={
+    lead:{s:150,v:10.5,phase:"drive",t:0,braked:false},
+    cross:{x:17,v:0,phase:"wait"},
+    ped:{x:6.4,phase:"wait",t:0},
+    blind:{s:-80,v:0,phase:"wait",t:0},
+    truck:{s:2910,v:8.3},
+    bus:{s:1180,x:1.8,v:0,phase:"wait",t:0},
+    camel:{phase:"wait",xs:[7.2,5.9,8.4],ss:[1880,1887,1873]},
+    round:{phase:"wait",a:3.6},
+    emerg:{phase:"wait",s:3180,x:-1.8,t:0,sirenT:0},
+    tailgateT:0, speedT:0, rainSpeedT:0, rainBrakeT:0, glanceT:0, dashT:0, phoneRingT:0
+  };
+  if(npc.lead){npc.lead.visible=true;placeOnRoute(npc.lead,150,1.8);npc.lead.userData.brakeMat.emissiveIntensity=.25;}
+  if(npc.cross){npc.cross.visible=true;placeOnRoute(npc.cross,850,17,0);}
+  if(npc.blind){npc.blind.visible=false;placeOnRoute(npc.blind,-60,-1.8);}
+  if(npc.truck){npc.truck.visible=true;placeOnRoute(npc.truck,2910,1.8);}
+  if(ped){ped.visible=true;placeOnRoute(ped,1250,6.4,0);}
+  if(npc.bus){npc.bus.visible=true;placeOnRoute(npc.bus,1180,1.8);}
+  if(npc.camels)npc.camels.forEach(function(c,i){
+    c.visible=true;placeOnRoute(c,[1880,1887,1873][i],[7.2,5.9,8.4][i],Math.PI/2);});
+  if(npc.roundCar){npc.roundCar.visible=true;placeOnRoute(npc.roundCar,2544,0);}
+  if(npc.ambulance){npc.ambulance.visible=false;placeOnRoute(npc.ambulance,3180,-1.8);}
+  if(rainPts)rainPts.visible=false;
+  allCars.forEach(function(c){
+    c.userData.hazards=false;
+    if(c.userData.damage)Object.keys(c.userData.damage).forEach(function(k){c.userData.damage[k].visible=false;});
+    c.rotation.y=c.userData.parkedRot||0;
+  });
+  if(npc.cross)npc.cross.rotation.y=0;
+  if(ped&&ped.userData.inner){ped.userData.inner.rotation.set(0,0,0);ped.userData.inner.position.set(0,0,0);}
+  if(smokeGroup)smokeGroup.visible=false;
+  if(hoodDent)hoodDent.visible=false;
+  if(hoodMesh){hoodMesh.rotation.x=.05;hoodMesh.position.y=-.47;}
+  document.getElementById("crackOverlay").classList.remove("on");
+  document.getElementById("hazardBanner").classList.remove("on");
+  document.body.classList.remove("mirrors-big");
+  document.getElementById("mirrorWarnL").classList.remove("on");
+  if(scene){scene.background.set(0x9fc7e8);scene.fog.color.set(0xa8c8e4);scene.fog.near=90;scene.fog.far=420;}
+}
+function toast(ar,en,kind){
+  var box=document.getElementById("toasts");
+  var d=document.createElement("div");d.className="toast"+(kind?" "+kind:"");
+  d.textContent=T(ar,en);box.appendChild(d);
+  while(box.children.length>4)box.removeChild(box.firstChild);
+  setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d);},4600);
+}
+function deduct(pts,ar,en){
+  state.deductions.push({pts:pts,ar:ar,en:en});
+  state.score=Math.max(0,100-state.deductions.reduce(function(a,d){return a+d.pts;},0));
+  toast(T(ar,en)+"  (−"+pts+")",T(ar,en)+"  (−"+pts+")","bad");
+  sndWarn();
+}
+function goodNote(ar,en){
+  state.notes.push({ar:ar,en:en});
+  toast(ar,en,"");sndGood();
+}
+function startSmoke(x,y,z){
+  if(!smokeGroup)return;
+  smokeGroup.position.set(x,y,z);smokeGroup.visible=true;
+}
+function showCarDamage(car,side){
+  if(!car)return;
+  if(car.userData.damage&&car.userData.damage[side])car.userData.damage[side].visible=true;
+  car.userData.hazards=true;
+  car.rotation.y+=(side==="left"?-.07:side==="right"?.07:.05);
+}
+function startAccident(kind,ar,en,opts){
+  if(state.phase!=="play")return;
+  opts=opts||{};
+  var impactSpeed=state.speed;
+  state.phase="accident";
+  state.accident={kind:kind,t:0,look:opts.look||null,dashT:0};
+  state.hazards=true;
+  state.shake=kind==="ped"?.75:Math.min(1.5,.65+impactSpeed/55);
+  state.speed=0;state.autopilot=false;
+  input.gas=input.brake=input.left=input.right=false;
+  ["gasBtn","brakeBtn","leftBtn","rightBtn"].forEach(function(id){
+    document.getElementById(id).classList.remove("held");});
+  if(kind==="ped"||kind==="camel"){
+    sndBrake();setTimeout(function(){noiseHit(.45,.55,260);tone(70,.5,"sine",.5,40);},90);
+    if(kind==="ped"&&ev&&ev.ped)ev.ped.phase="hit";
+    deduct(kind==="ped"?40:30,ar,en);
+  }else{
+    sndCrash();setTimeout(sndCrash,160);
+    showCarDamage(opts.car,opts.side||"rear");
+    if(hoodDent)hoodDent.visible=true;
+    if(hoodMesh){hoodMesh.rotation.x=-.16;hoodMesh.position.y=-.42;}
+    document.getElementById("crackOverlay").classList.add("on");
+    if(opts.smoke)startSmoke(opts.smoke[0],opts.smoke[1],opts.smoke[2]);
+    else{var sp=routePoint(state.s+2.3,state.x,1.0);startSmoke(sp[0],sp[1],sp[2]);}
+    deduct(30,ar,en);
+  }
+  var banner=document.getElementById("hazardBanner");
+  banner.innerHTML=(kind==="ped"
+    ?T("🚨 حادث خطير — صدمت مشاة","🚨 Serious accident — you hit a pedestrian")
+    :kind==="camel"
+    ?T("💥 حادث — صدمت جملًا وتوقفت","💥 Accident — you hit a camel and stopped")
+    :T("💥 حادث — اصطدمت بسيارة وتوقفت","💥 Accident — you crashed into a car and stopped"))
+    +"<span class='hz'>⚠ "+T("أضواء الخطر تعمل — السيارة متوقفة ولا يمكن متابعة القيادة",
+      "Hazard lights on — the car is stopped and cannot continue")+"</span>";
+  banner.classList.add("on");
+  document.getElementById("controls").classList.remove("on");
+  document.getElementById("exitBtn").classList.remove("on");
+  document.getElementById("previewBar").classList.remove("on");
+  if(state.phone.ringing){state.phone.ringing=false;
+    document.getElementById("phoneUI").classList.remove("on");}
+  drawDash();updateHUD();
+}
+function updateAccident(dt){
+  var A=state.accident;if(!A)return;
+  A.t+=dt;
+  if(state.shake>0)state.shake=Math.max(0,state.shake-dt*1.15);
+  if(A.kind==="ped"&&ped){
+    var f=Math.min(1,A.t/.75),ease=Math.pow(f,1.55);
+    if(ped.userData.inner){
+      ped.userData.inner.rotation.x=-ease*Math.PI/2;
+      ped.userData.inner.position.y=Math.sin(ease*Math.PI)*.06+ease*.22;
+      ped.userData.inner.position.z=-ease*.55;
+    }
+    if(ped.userData.legs){ped.userData.legs.children[0].rotation.x*=.85;
+      ped.userData.legs.children[1].rotation.x*=.85;}
+  }
+  A.dashT-=dt;if(A.dashT<=0){A.dashT=.15;drawDash();}
+  if(A.t>3.2)finishMission(A.kind==="ped"?"accidentPed":A.kind==="camel"?"accidentCamel":"accidentCar");
+}
+
+/* ================= actions ================= */
+var ACTIONS=[
+ {id:"seat",ic:"💺",ar:"ضبط المقعد",en:"Adjust seat"},
+ {id:"mirrors",ic:"👁️",ar:"ضبط المرايا",en:"Adjust mirrors"},
+ {id:"belt",ic:"🔗",ar:"ربط حزام الأمان",en:"Fasten seatbelt"},
+ {id:"dash",ic:"🎛️",ar:"فحص العدادات والتحذيرات",en:"Check dashboard & warnings"},
+ {id:"tires",ic:"🛞",ar:"فحص ضغط الإطارات وحالتها",en:"Check tire pressure & condition"},
+ {id:"lights",ic:"💡",ar:"فحص جميع الأنوار",en:"Check all lights"},
+ {id:"fuelroute",ic:"⛽",ar:"الوقود وخطة الطريق والطقس",en:"Fuel, route plan & weather"},
+ {id:"engine",ic:"🔑",ar:"تشغيل المحرك",en:"Start engine"},
+ {id:"handbrake",ic:"🅿️",ar:"تحرير فرامل اليد",en:"Release handbrake"},
+ {id:"blind",ic:"👀",ar:"فحص النقطة العمياء",en:"Check blind spot"}
+];
+function renderActions(){
+  var bar=document.getElementById("actionBar");if(!bar)return;
+  bar.innerHTML="";
+  if(state.phase!=="play")return;
+  function addBtn(id,ic,label,done,primary,onclick){
+    var b=document.createElement("button");b.type="button";
+    b.className="act"+(done?" done":"")+(primary?" primary":"");b.id="act-"+id;
+    b.innerHTML="<span class='ic'>"+ic+"</span><span>"+label+"</span>"+(done?"<span class='st'>✓</span>":"");
+    b.onclick=onclick;bar.appendChild(b);return b;
+  }
+  bar.classList.toggle("prep",!state.movedOff);
+  if(!state.movedOff){
+    ACTIONS.forEach(function(a){
+      addBtn(a.id,a.ic,T(a.ar,a.en),state.prep[a.id],a.id==="belt",function(){doPrep(a.id);});
+    });
+  }else{
+    if(!state.prep.belt)addBtn("belt","🔗",T("ربط حزام الأمان","Fasten seatbelt"),false,true,function(){doPrep("belt");});
+    addBtn("checkL","👁️",T("مرآة يسار","Left mirror"),false,false,function(){doCheck(false,"left");});
+    addBtn("checkR","👁️",T("مرآة يمين","Right mirror"),false,false,function(){doCheck(false,"right");});
+    addBtn("indL","◀",T("إشارة يسار","Indicator left"),state.indicator==="left",state.indicator==="left",
+      function(){setIndicator("left");});
+    addBtn("indR","▶",T("إشارة يمين","Indicator right"),state.indicator==="right",state.indicator==="right",
+      function(){setIndicator("right");});
+  }
+  if(state.movedOff&&state.s>3340){
+    addBtn("secure","🅿️",T("فرامل اليد — تأمين السيارة","Handbrake — secure the car"),
+      state.parkedSecure,state.parkedSecure,function(){
+        if(state.speed>6){toast("توقف تمامًا أولًا في منطقة الوقوف","Stop fully first in the parking area","warn");sndWarn();return;}
+        state.parkedSecure=true;sndClick();
+        toast("وقوف آمن: فرامل يد وغيـار وفحص مشاة قبل فتح الباب ✓",
+          "Parked safely: handbrake, gear, check pedestrians before opening the door ✓","");
+        renderActions();
+      });
+  }
+  var fin=document.createElement("button");fin.type="button";fin.id="finishBtn";fin.className="act";
+  fin.innerHTML="<span class='ic'>🏁</span><span>"+T("وصلت بسلام — إنهاء","Arrived safely — Finish")+"</span>";
+  fin.onclick=function(){finishMission("arrived");};
+  bar.appendChild(fin);
+  updateFinishBtn();
+}
+function updateFinishBtn(){
+  var fin=document.getElementById("finishBtn");if(!fin)return;
+  var show=state.phase==="play"&&state.s>=3410;
+  fin.classList.toggle("on",show);
+  fin.disabled=state.speed>6||!state.parkedSecure;
+  fin.title=state.speed>6?T("توقف أولًا","Stop first"):(!state.parkedSecure?T("أمّن السيارة بفرامل اليد أولًا","Secure the car with the handbrake first"):"");
+}
+function doPrep(id){
+  if(state.phase!=="play")return;
+  audioInit();
+  if(id==="blind"&&state.movedOff){doCheck(false,"both");return;}
+  if(state.prep[id]){
+    if(id==="blind")doCheck(false,"both");
+    else if(id==="mirrors"){showMirrors("both");sndClick();
+      toast("المرآتان مضبوطتان — يسار ويمين","Mirrors adjusted — left and right","");}
+    return;
+  }
+  if(id==="engine"&&!state.prep.dash&&!state.flags.engineOrder){
+    state.flags.engineOrder=true;
+    deduct(5,"شغّلت المحرك قبل فحص العدادات والتحذيرات","Started the engine before checking the dashboard and warnings");
+  }
+  if(id==="handbrake"&&!state.prep.engine&&!state.flags.hbOrder){
+    state.flags.hbOrder=true;
+    deduct(5,"حرّرت فرامل اليد قبل تشغيل المحرك","Released the handbrake before starting the engine");
+  }
+  state.prep[id]=true;
+  if(id==="belt"){sndBelt();toast("تم ربط حزام الأمان ✓","Seatbelt fastened ✓","");}
+  else if(id==="engine"){sndEngine();toast("المحرك يعمل","Engine running","");}
+  else if(id==="dash"){sndClick();toast("العدادات سليمة ولا تحذيرات ✓","Dashboard OK, no warnings ✓","");}
+  else if(id==="tires"){sndClick();toast("ضغط الإطارات وحالتها سليمة ✓","Tire pressure and condition OK ✓","");}
+  else if(id==="lights"){sndClick();toast("جميع الأنوار تعمل: أمامية وخلفية وإشارات ✓","All lights work: head, tail and indicators ✓","");}
+  else if(id==="fuelroute"){sndClick();toast("الوقود كافٍ وخطة الطريق والطقس جاهزة ✓","Fuel enough, route and weather planned ✓","");}
+  else if(id==="mirrors"){sndClick();showMirrors("both");
+    toast("ضبطت المرآتين — انظر: يسار ويمين","Mirrors adjusted — look: left and right","");}
+  else if(id==="blind"){doCheck(true,"both");
+    toast("فحص النقطة العمياء — انظر في المرآتين يسارًا ويمينًا","Blind-spot check — look in both mirrors, left and right","");}
+  else sndClick();
+  if(beltStrap){beltStrap.visible=state.prep.belt;if(beltStrap.userData.buckle)beltStrap.userData.buckle.visible=state.prep.belt;}
+  drawDash();renderActions();
+}
+function showMirrors(side){
+  document.body.classList.add("mirrors-big");
+  document.getElementById("mirrorL").classList.toggle("focus",side==="left"||side==="both");
+  document.getElementById("mirrorR").classList.toggle("focus",side==="right"||side==="both");
+  if(mirrorTimer)clearTimeout(mirrorTimer);
+  mirrorTimer=setTimeout(function(){
+    document.body.classList.remove("mirrors-big");
+    document.getElementById("mirrorL").classList.remove("focus");
+    document.getElementById("mirrorR").classList.remove("focus");
+  },3600);
+}
+function doCheck(silent,side){
+  if(state.phase!=="play")return;
+  audioInit();side=side||"both";
+  state.lastCheck=state.elapsed;state.mirrorChecks=(state.mirrorChecks||0)+1;ev.glanceT=.9;
+  ev.glanceSide=side==="right"?1:-1;
+  showMirrors(side);
+  if(!silent){sndClick();
+    if(side==="left")toast("مرآة اليسار — هذا ما بجانبك وخلفيك يسارًا","Left mirror — what is beside and behind you on the left","");
+    else if(side==="right")toast("مرآة اليمين — هذا ما بجانبك وخلفيك يمينًا","Right mirror — what is beside and behind you on the right","");
+    else toast("فحصت المرآتين والنقطة العمياء — يسار ويمين","Checked both mirrors and blind spots — left and right","");
+  }
+}
+function setIndicator(side){
+  if(state.phase!=="play")return;
+  audioInit();
+  state.indicator=state.indicator===side?null:side;
+  state.indCancelAt=0;
+  sndClick();drawDash();renderActions();
+  if(state.indicator)toast(side==="left"?"إشارة الانعطاف اليسرى تعمل ◀":"إشارة الانعطاف اليمنى تعمل ▶",
+    side==="left"?"◀ Left indicator on":"Right indicator on ▶","");
+}
+function lightPhase(){
+  var t=state.elapsed%18;
+  return t<8?"green":(t<11?"amber":"red");
+}
+function evaluateMoveOff(){
+  state.movedOff=true;
+  if(!state.prep.belt)deduct(20,"تحركت بدون حزام الأمان — خطأ حرج","Moved off without the seatbelt — critical error");
+  if(!state.prep.blind)deduct(10,"تحركت دون فحص النقطة العمياء","Moved off without a blind-spot check");
+  if(!state.prep.seat)deduct(5,"لم تضبط المقعد قبل التحرك","Seat not adjusted before moving off");
+  if(!state.prep.mirrors)deduct(5,"لم تضبط المرايا قبل التحرك","Mirrors not adjusted before moving off");
+  if(!state.prep.dash)deduct(5,"لم تفحص العدادات والتحذيرات","Dashboard and warnings not checked");
+  if(!state.prep.tires)deduct(5,"لم تفحص ضغط الإطارات وحالتها","Tire pressure and condition not checked");
+  if(!state.prep.lights)deduct(5,"لم تفحص جميع الأنوار","Lights not checked");
+  if(!state.prep.fuelroute)deduct(5,"لم تتحقق من الوقود وخطة الطريق والطقس","Fuel, route plan and weather not checked");
+  if(state.prep.belt&&state.prep.blind&&state.prep.seat&&state.prep.mirrors&&state.prep.dash&&state.prep.tires&&state.prep.lights&&state.prep.fuelroute)
+    goodNote("تجهيز كامل قبل التحرك ✓","Fully prepared before moving off ✓");
+  renderActions();updateObjective();
+}
+
+/* ================= objective / HUD ================= */
+function objectiveFor(){
+  var s=state.s;
+  if(!state.movedOff)return[T("جهّز نفسك قبل التحرك","Prepare yourself before moving off"),
+    T("إطارات، أنوار، مرايا، مقعد، حزام، وقود وخطة طريق، عدادات، محرك، فرامل يد، نقطة عمياء — الترتيب قرارك","Tires, lights, mirrors, seat, belt, fuel & route, dashboard, engine, handbrake, blind spot — the order is your decision")];
+  if(s<495)return[T("قُد بوقائية واترك مسافة أمان","Drive defensively and keep a safe gap"),
+    T("التوقّع المبكر والتخفيف قبل الخطر أهم من الفرملة المفاجئة","Early anticipation beats sudden braking")];
+  if(s<620)return[T("قف عند علامة قف، ثم انعطف يمينًا","Stop at the stop sign, then turn right"),
+    T("إشارة يمين + فحص مرآة يمين قبل الانعطاف، وخفّف السرعة","Right indicator + right mirror check before turning, and slow down")];
+  if(s<800)return[T("تقاطع وإشارة مرور أمامك","Intersection and traffic light ahead"),
+    T("أحمر = قف قبل الخط، أصفر = استعد، أخضر = تحرك","Red = stop before the line, amber = prepare, green = go")];
+  if(s<980)return[T("اعبر التقاطع بحذر","Cross the intersection carefully"),
+    T("حتى مع الأخضر، توقّع سيارة تخرج فجأة","Even on green, expect a car to pull out")];
+  if(s<1180)return[T("منطقة مدرسة — السرعة 30","School zone — limit 30"),
+    T("خفّف قرب المدارس والسيارات الواقفة","Slow down near schools and parked cars")];
+  if(s<1400)return[T("عبور مشاة — توقّع مشاة","Pedestrian crossing — expect pedestrians"),
+    T("مشاة قد يخرج من بين السيارات الواقفة","A pedestrian may emerge from between parked cars")];
+  if(s<1520)return[T("مطب أمامك — خفّف قبل المطب","Speed bump ahead — slow before it"),
+    T("اعبر المطب ببطء حتى لا ترتج السيارة","Cross the bump slowly so the car does not jolt")];
+  if(s<1550)return[T("حافظ على تركيزك على الطريق","Keep your focus on the road"),
+    T("أي مشتّت أثناء القيادة خطر","Any distraction while driving is a hazard")];
+  if(s<1630)return[T("منطقة أعمال — خفّف وانتبه للعمال","Road works — slow down, watch for workers"),
+    T("السرعة 30 والتزم بالمسار المحدد بالأقماع","Limit 30, follow the cone-marked lane")];
+  if(s<1780)return[T("أفسح الطريق وانعطف يسارًا","Give way and turn left"),
+    T("إشارة يسار + فحص مرآة يسار قبل الانعطاف، وخفّف السرعة","Left indicator + left mirror check before turning, and slow down")];
+  if(s<2050)return[T("عبور جمال — خفّف وتوقّع جمالًا على الطريق","Camel crossing — slow down, expect camels on the road"),
+    T("قف وانتظر حتى تعبر الجمال تمامًا","Stop and wait until the camels have fully crossed")];
+  if(s<2480)return[T("مطر وطريق زلق — قلّل سرعتك 30٪ وضاعف المسافة","Rain and slippery road — cut speed 30%, double your gap"),
+    T("أنوار ومسافة 4 ثوانٍ وفرملة ناعمة، لا فرملة حادة","Headlights, 4-second gap, gentle braking, no harsh braking")];
+  if(s<2700)return[T("دوار — أفسح لمن داخل الدوار","Roundabout — give way to traffic inside"),
+    T("خفّف، أفسح، واشّر يمينًا قبل الخروج (MSPSL)","Slow, yield, signal right before your exit (MSPSL)")];
+  if(s<3220)return[T("تجاوز فقط بعد الإشارة وفحص المرآة","Overtake only after indicator and mirror checks"),
+    T("مرآة، إشارة، نقطة عمياء، ثم غيّر المسار (MSSSM)","Mirrors, signal, blind spot, then move (MSSSM)")];
+  if(s<3380)return[T("انتبه لمركبة الطوارئ","Watch for the emergency vehicle"),
+    T("افسح يمينًا وتوقف حتى تمر مركبة الطوارئ","Pull over right and stop until it passes")];
+  return[T("اقتربت من الوصول — اوقف في المنطقة المخصصة","Nearly there — park in the designated area"),
+    T("توقف، فرامل يد وغيـار، افحص المشاة قبل فتح الباب، ثم «وصلت بسلام»","Stop, handbrake and gear, check pedestrians before opening the door, then Arrived safely")];
+}
+function updateObjective(){
+  var o=objectiveFor();
+  document.getElementById("objectiveText").textContent=o[0];
+  document.getElementById("objectiveSub").textContent=o[1];
+}
+function updateExitBtn(){
+  document.getElementById("exitBtn").textContent=T("خروج","Exit");
+}
+function updatePreviewLabels(){
+  document.getElementById("previewToggle").textContent=state.preview
+    ?T("✓ أدوات معاينة المدرب مفعّلة (لا تظهر للمتدرب في الاختبار)","✓ Trainer preview tools on (hidden from trainees in the test)")
+    :T("أدوات معاينة المدرب (معاينة فقط)","Trainer preview tools (preview only)");
+  document.getElementById("previewToggle").classList.toggle("on",state.preview);
+  document.getElementById("pvAuto").textContent=T("قيادة تلقائية للمعاينة","Preview autopilot")+(state.autopilot?" ✓":"");
+  document.getElementById("pvAuto").classList.toggle("on",state.autopilot);
+  document.getElementById("pvFast").textContent=T("تسريع المعاينة","Preview speed")+" ×"+state.timescale+(state.timescale>1?" ✓":"");
+  document.getElementById("pvFast").classList.toggle("on",state.timescale>1);
+  document.getElementById("pvSkip").textContent=T("تقديم الوقت دقيقة","Skip 1 minute");
+  document.getElementById("pvRestart").textContent=T("إعادة المعاينة","Restart preview");
+  document.getElementById("pvPed").textContent=T("معاينة: صدم مشاة","Preview: hit pedestrian");
+  document.getElementById("pvCar").textContent=T("معاينة: صدم سيارة","Preview: crash into car");
+  document.getElementById("pvMirror").textContent=T("معاينة: مرايا ونقطة عمياء","Preview: mirrors & blind spot");
+  document.getElementById("pvTurnR").textContent=T("معاينة: انعطاف يمين","Preview: right turn");
+  document.getElementById("pvTurnL").textContent=T("معاينة: انعطاف يسار","Preview: left turn");
+  document.getElementById("pvLight").textContent=T("معاينة: إشارة مرور","Preview: traffic light");
+  document.getElementById("pvBump").textContent=T("معاينة: مطب","Preview: speed bump");
+  document.getElementById("pvStop").textContent=T("معاينة: علامة قف","Preview: stop sign");
+  document.getElementById("pvRound").textContent=T("معاينة: دوار","Preview: roundabout");
+  document.getElementById("pvCamel").textContent=T("معاينة: جمال","Preview: camels");
+  document.getElementById("pvEmerg").textContent=T("معاينة: مركبة طوارئ","Preview: emergency vehicle");
+  document.getElementById("pvBus").textContent=T("معاينة: حافلة مدرسة","Preview: school bus");
+  document.getElementById("pvWorks").textContent=T("معاينة: منطقة أعمال","Preview: road works");
+  document.getElementById("previewBar").classList.toggle("on",state.preview&&state.phase==="play");
+}
+function fmtTime(sec){sec=Math.max(0,Math.ceil(sec));return Math.floor(sec/60)+":"+("0"+(sec%60)).slice(-2);}
+function updateHUD(){
+  document.getElementById("timerVal").textContent=fmtTime(state.timeLeft);
+  var tc=document.getElementById("timerChip");
+  tc.classList.toggle("warn",state.timeLeft<120&&state.timeLeft>=60);
+  tc.classList.toggle("danger",state.timeLeft<60);
+  document.getElementById("speedVal").textContent=Math.round(state.speed);
+  document.getElementById("distVal").textContent=Math.round(state.s)+"/"+JOURNEY+" "+T("م","m");
+  document.getElementById("progressFill").style.width=Math.min(100,state.s/JOURNEY*100)+"%";
+  updateFinishBtn();
+}
+
+/* ================= autopilot (trainer preview only) ================= */
+function autopilotStep(dt){
+  if(!state.movedOff){
+    state.autoT-=dt;
+    if(state.autoT<=0){
+      var order=["seat","mirrors","belt","dash","tires","lights","fuelroute","engine","handbrake","blind"];
+      if(state.autoStep<order.length){doPrep(order[state.autoStep]);state.autoStep++;state.autoT=.45;}
+    }
+    input.gas=state.autoStep>=10;input.brake=false;input.left=input.right=false;
+    return;
+  }
+  var s=state.s,desired=52,targetX=1.8;
+  if(s>700&&s<980)desired=38;
+  if(s>1040&&s<1420)desired=34;
+  if(s>2050&&s<2450)desired=42;
+  if((s>575&&s<690)||(s>1655&&s<1770))desired=Math.min(desired,24);
+  if(s>1380&&s<1470)desired=Math.min(desired,18);
+  if(s>1520&&s<1650)desired=Math.min(desired,30);
+  if(s>2460&&s<2640)desired=Math.min(desired,26);
+  if(ev.bus.phase==="wait"&&s<1180)gapLimit(1180,9,15);
+  if(s>1760&&s<1960)desired=Math.min(desired,30);
+  if(ev.camel.phase==="cross"&&s<1872)
+    desired=Math.min(desired,Math.max(0,(1864-s)*1.05));
+  if(ev.round.phase==="circulate"&&s>2440&&s<2528){
+    var ra=ev.round.a%(Math.PI*2);
+    if(ra>2.0&&ra<5.9)desired=Math.min(desired,Math.max(0,(2522-s)*1.1));
+  }
+  if(s>2530&&s<2600&&state.indicator!=="right")setIndicator("right");
+  if(ev.emerg.phase==="approach"||ev.emerg.phase==="waitPass"){
+    targetX=3.45;desired=0;
+    if(state.x<2.4&&state.indicator!=="right")setIndicator("right");
+  }
+  /* stop sign */
+  if(s>470&&s<562&&!state.flags.autoStopped){
+    desired=Math.min(desired,Math.max(0,(550-s)*1.05));
+    if(state.speed<3&&s>528){state.autoStopT=(state.autoStopT||0)+dt;
+      if(state.autoStopT>.8)state.flags.autoStopped=true;}
+  }
+  /* traffic light */
+  var lp=lightPhase();
+  if(s>700&&s<842&&(lp==="red"||(lp==="amber"&&s<800)))
+    desired=Math.min(desired,Math.max(0,(834-s)*1.15));
+  /* turn indicators + mirror checks */
+  [[TURN_R,"right"],[TURN_L,"left"]].forEach(function(tn){
+    if(s>tn[0]-140&&s<tn[0]+25){
+      if(state.indicator!==tn[1])setIndicator(tn[1]);
+      if(s>tn[0]-70&&state.elapsed-state.lastCheck>5)doCheck(true,tn[1]);
+    }
+  });
+  if(s>3300)desired=Math.max(0,Math.min(40,(3460-s)*.45));
+  function gapLimit(otherS,len,minGap){
+    var gap=otherS-len/2-2.2-s;
+    if(gap<55)desired=Math.min(desired,Math.max(0,(gap-minGap)*1.6));
+  }
+  if(npc.lead.visible&&Math.abs(state.x-1.8)<1.7&&ev.lead.s>s)gapLimit(ev.lead.s,4.4,29);
+  if(ev.cross.phase==="cross"&&s<845&&s>700&&ev.cross.x>-6.5&&ev.cross.x<8)
+    desired=Math.min(desired,Math.max(0,(836-s)*1.15));
+  if(ev.ped.phase==="cross"&&s<1245&&s>1100&&ev.ped.x>-4.6)
+    desired=Math.min(desired,Math.max(0,(1238-s)*1.05));
+  var truckGap=ev.truck.s-4.25-2.2-s;
+  var blindClear=ev.blind.phase==="gone"||(ev.blind.phase==="passed"&&ev.blind.s>s+11)||ev.blind.phase==="wait"&&s<2770;
+  if(s>2740&&s<3300&&truckGap<70&&ev.truck.s>s-14){
+    if(blindClear){
+      targetX=-1.8;desired=54;
+      if(state.x>-0.4&&state.indicator!=="left")setIndicator("left");
+      if(state.elapsed-state.lastCheck>5)doCheck(true,"both");
+    }else if(Math.abs(state.x-1.8)<1.7)gapLimit(ev.truck.s,8.5,36);
+  }
+  if(s>ev.truck.s+15){
+    targetX=1.8;
+    if(state.x<0.4&&state.indicator!=="right")setIndicator("right");
+  }
+  if(s>2515&&s<2590)targetX=3.1;
+  input.gas=state.speed<desired-2;
+  input.brake=state.speed>desired+3;
+  input.left=state.x>targetX+.22;
+  input.right=state.x<targetX-.22;
+  if(s>=3410&&state.speed<=6){state.parkedSecure=true;finishMission("arrived");}
+}
+
+/* ================= physics + events ================= */
+function step(dt){
+  if(state.phase!=="play"||state.paused)return;
+  state.elapsed+=dt;state.timeLeft-=dt;
+  if(state.crashCooldown>0)state.crashCooldown-=dt;
+  if(state.shake>0)state.shake=Math.max(0,state.shake-dt*1.6);
+  if(state.timeLeft<=0){state.timeLeft=0;finishMission("timeout");return;}
+  if(state.autopilot)autopilotStep(dt);
+  var canDrive=state.prep.engine&&state.prep.handbrake;
+  if(input.gas&&!canDrive&&!state.flags.gasHint){
+    state.flags.gasHint=true;
+    toast("شغّل المحرك وحرّر فرامل اليد أولًا","Start the engine and release the handbrake first","warn");sndWarn();
+    setTimeout(function(){state.flags.gasHint=false;},3500);
+  }
+  var wet=state.s>2050&&state.s<2450;
+  state.rain=wet;
+  var accel=0;
+  if(input.gas&&canDrive)accel=11*(1-state.speed/130);
+  if(input.brake)accel-=wet?17:27;
+  if(canDrive&&!input.gas&&!input.brake&&state.speed<5)accel+=2.2; /* automatic creep */
+  accel-=state.speed*.012+(state.speed>0?.55:0);
+  if(Math.abs(state.x)>4.6)accel-=4;
+  state.speed=Math.max(0,Math.min(105,state.speed+accel*dt));
+  if(input.brake&&state.speed<.4)state.speed=0;
+  var steerTarget=(input.right?1:0)-(input.left?1:0);
+  state.steer+=(steerTarget-state.steer)*Math.min(1,dt*7);
+  var lat=state.steer*Math.min(1,state.speed/36)*3.6;
+  if(state.skid>0){state.skid-=dt;lat+=Math.sin(state.elapsed*9)*1.7;}
+  state.prevX=state.x;
+  /* turning: steering into the turn keeps the lane, otherwise drift outward */
+  [[TURN_R,1],[TURN_L,-1]].forEach(function(tn){
+    if(state.s>tn[0]-20&&state.s<tn[0]+38&&state.speed>4){
+      var steeringIn=tn[1]>0?input.right:input.left;
+      if(!steeringIn)lat-=tn[1]*1.15*Math.min(1,state.speed/38);
+    }
+  });
+  state.x=Math.max(-6.3,Math.min(6.3,state.x+lat*dt));
+  var v=state.speed/3.6;
+  state.prevS=state.s;
+  state.s+=v*dt;
+  /* indicator click + auto-cancel */
+  if(state.indicator||state.hazards){
+    var phase=(state.elapsed%1)<.52;
+    if(state.flags.indPhase!==phase){state.flags.indPhase=phase;tone(1500,.035,"square",.12);}
+  }
+  if(state.indicator&&state.indCancelAt&&state.elapsed>state.indCancelAt){
+    state.indicator=null;state.indCancelAt=0;drawDash();renderActions();
+  }
+  [[TURN_R,"right"],[TURN_L,"left"]].forEach(function(tn){
+    if(state.indicator===tn[1]&&state.prevS<tn[0]+38&&state.s>=tn[0]+38){
+      state.indicator=null;drawDash();renderActions();
+      toast("انطفأت إشارة الانعطاف تلقائيًا بعد إكمال الانعطاف","Indicator cancelled automatically after the turn","");
+    }
+  });
+  if(state.s>=3560){state.s=3560;state.speed=Math.min(state.speed,4);}
+  if(!state.movedOff&&(state.speed>4||state.s>6))evaluateMoveOff();
+  /* lane change check */
+  var lane=state.x>0.4?1:(state.x<-0.4?-1:state.lane);
+  if(lane!==state.lane){
+    if(state.movedOff&&state.s>60){
+      var dir=lane<state.lane?"left":"right";
+      if(state.elapsed-state.lastCheck>6)
+        deduct(10,"غيّرت المسار دون فحص مرآة / نقطة عمياء","Changed lane without a mirror / blind-spot check");
+      if(state.indicator!==dir&&state.elapsed-(state.flags.laneIndT||-99)>5){
+        state.flags.laneIndT=state.elapsed;
+        deduct(5,state.indicator?"غيّرت المسار بإشارة انعطاف خاطئة":"غيّرت المسار دون إشارة انعطاف",
+          state.indicator?"Changed lane with the wrong indicator":"Changed lane without an indicator");
+      }
+      if(state.indicator===dir)state.indCancelAt=state.elapsed+1.6;
+    }
+    state.lane=lane;
+  }
+  /* off road */
+  if(Math.abs(state.x)>4.7&&state.speed>8){
+    if(!state.flags.offroad){state.flags.offroad=true;deduct(10,"خرجت عن الطريق","You left the road");}
+  }else if(Math.abs(state.x)<4.2)state.flags.offroad=false;
+  /* speeding */
+  if(state.speed>68){
+    state.timers.speed=(state.timers.speed||0)+dt;
+    var seg=Math.floor(state.s/400);
+    if(state.timers.speed>2.5&&!state.flags["speed"+seg]){
+      state.flags["speed"+seg]=true;state.timers.speed=0;
+      deduct(5,"تجاوزت سرعة الطريق 60 كم/ساعة","Exceeded the 60 km/h road speed limit");
+    }
+  }else state.timers.speed=0;
+  updateEvents(dt,v,wet);
+  /* objective refresh per zone */
+  var zone=Math.floor(state.s/100);
+  if(state.flags.zone!==zone){state.flags.zone=zone;updateObjective();
+    if(state.s>3340)renderActions();}
+  updateHUD();
+  ev.dashT-=dt;if(ev.dashT<=0){ev.dashT=.15;drawDash();}
+  if(engineGain){
+    engineGain.gain.value=state.prep.engine?.028+state.speed*.00045:0;
+    engineOsc.frequency.value=52+state.speed*1.15+(input.gas?14:0);
+  }
+  if(rainGain)rainGain.gain.value=wet?.05:0;
+}
+function updateEvents(dt,v,wet){
+  var s=state.s;
+  /* ---- traffic light lamps ---- */
+  if(lightMats){
+    var lpNow=lightPhase();
+    lightMats.red.emissiveIntensity=lpNow==="red"?2.8:.12;
+    lightMats.amber.emissiveIntensity=lpNow==="amber"?2.8:.12;
+    lightMats.green.emissiveIntensity=lpNow==="green"?2.8:.12;
+    if(state.flags.lightPhase!==lpNow){
+      if(state.flags.lightPhase==="red"&&lpNow==="green"&&s>760&&s<850)
+        toast("الإشارة خضراء — تحرك بحذر","Green light — go carefully","");
+      state.flags.lightPhase=lpNow;
+    }
+  }
+  if(state.movedOff){
+    /* ---- turns: indicator + mirror + give way ---- */
+    [[TURN_R,"right","turnRChecked"],[TURN_L,"left","turnLChecked"]].forEach(function(tn){
+      if(!state.flags[tn[2]]&&state.prevS<tn[0]-35&&s>=tn[0]-35){
+        state.flags[tn[2]]=true;
+        var sideAr=tn[1]==="right"?"يمينًا":"يسارًا";
+        var sideEn=tn[1]==="right"?"right":"left";
+        if(state.indicator!==tn[1])
+          deduct(10,state.indicator?"انعطفت "+sideAr+" بإشارة انعطاف خاطئة":"انعطفت "+sideAr+" دون إشارة انعطاف",
+            state.indicator?"Turned "+sideEn+" with the wrong indicator":"Turned "+sideEn+" without an indicator");
+        if(state.elapsed-state.lastCheck>7)
+          deduct(5,"انعطفت "+sideAr+" دون فحص مرآة / نقطة عمياء",
+            "Turned "+sideEn+" without a mirror / blind-spot check");
+        if(state.indicator===tn[1]&&state.elapsed-state.lastCheck<=7)
+          goodNote("إشارة ومرآة قبل الانعطاف "+sideAr+" ✓","Indicator and mirror before turning "+sideEn+" ✓");
+      }
+    });
+    if(!state.flags.giveWayChecked&&state.prevS<TURN_L-12&&s>=TURN_L-12){
+      state.flags.giveWayChecked=true;
+      if(state.speed>38)
+        deduct(5,"لم تفسح الطريق ودخلت المنعطف الأيسر بسرعة عالية",
+          "Did not give way and entered the left turn too fast");
+    }
+    /* ---- stop sign ---- */
+    if(s>522&&s<562&&state.speed<3)state.flags.stopSignStopped=true;
+    if(!state.flags.stopSignChecked&&state.prevS<562&&s>=562){
+      state.flags.stopSignChecked=true;
+      if(!state.flags.stopSignStopped)
+        deduct(10,"لم تتوقف عند علامة قف","You did not stop at the stop sign");
+      else goodNote("توقفت عند علامة قف ✓","You stopped at the stop sign ✓");
+    }
+    /* ---- traffic light ---- */
+    if(s>800&&s<842&&state.speed<3&&lightPhase()==="red"&&!state.flags.redStopNote){
+      state.flags.redStopNote=true;
+      goodNote("توقفت عند الإشارة الحمراء ✓","You stopped at the red light ✓");
+    }
+    if(!state.flags.lightChecked&&state.prevS<842&&s>=842){
+      state.flags.lightChecked=true;
+      var lp2=lightPhase();
+      if(lp2==="red")
+        deduct(20,"تجاوزت إشارة المرور الحمراء — خطأ حرج","You ran the red traffic light — critical error");
+      else if(lp2==="amber"&&state.speed>35)
+        deduct(5,"عبرت الإشارة الصفراء بسرعة عالية","You crossed on amber at high speed");
+      else if(lp2==="green")
+        goodNote("عبرت التقاطع والإشارة خضراء ✓","You crossed the intersection on green ✓");
+    }
+    /* ---- school zone speed ---- */
+    if(s>1065&&s<1420&&state.speed>40){
+      state.timers.school=(state.timers.school||0)+dt;
+      if(state.timers.school>1&&!state.flags.schoolSpeed){
+        state.flags.schoolSpeed=true;
+        deduct(10,"سرعتك فوق 30 في منطقة المدرسة","You exceeded 30 in the school zone");
+      }
+    }else state.timers.school=0;
+    /* ---- speed bump ---- */
+    if(!state.flags.bumpChecked&&state.prevS<1450&&s>=1450){
+      state.flags.bumpChecked=true;
+      noiseHit(.35,.5,180);tone(65,.3,"sine",.45,42);
+      if(state.speed>32){
+        state.jolt=1;state.shake=Math.max(state.shake,.55);
+        deduct(10,"عبرت المطب بسرعة عالية — ارتجت السيارة بقوة",
+          "You crossed the speed bump too fast — the car jolted hard");
+      }else if(state.speed>22){
+        state.jolt=.45;
+        toast("المطب: خفّف أكثر قبل المطب","Speed bump: slow down more before it","warn");
+      }else{
+        state.jolt=.12;
+        goodNote("عبرت المطب ببطء وهدوء ✓","You crossed the bump slowly and smoothly ✓");
+      }
+    }
+  }
+  /* ---- lead car: following + sudden brake ---- */
+  var L=ev.lead;
+  if(L.phase==="drive"){
+    L.s+=L.v*dt;
+    var gap=L.s-2.2-2.2-s;
+    if(state.movedOff&&s>110&&s<480&&gap>0&&gap<46&&state.speed>24&&Math.abs(state.x-1.8)<1.7){
+      var headway=gap/Math.max(4,v);
+      if(headway<1.6){ev.tailgateT+=dt;
+        if(ev.tailgateT>1.5&&!state.flags.tailgate){state.flags.tailgate=true;
+          deduct(10,"كسرت قاعدة الثانيتين — مسافة الأمان قصيرة","You broke the 2-second following rule — gap too short");}
+      }else ev.tailgateT=0;
+    }
+    if((s>300&&gap<95)||s>390||L.s>520){
+      L.phase="brake";L.braked=true;
+      npc.lead.userData.brakeMat.emissiveIntensity=2.6;sndBrake();
+      toast("السيارة الأمامية تفرمل فجأة!","The car ahead is braking suddenly!","warn");
+      if(gap>=28)goodNote("قاعدة الثانيتين مطبقة — توقّع مبكر ✓","2-second rule applied — early anticipation ✓");
+      else if(gap<16&&gap>0)deduct(5,"مسافتك كانت قصيرة لحظة الفرملة المفاجئة","Your gap was too short when the car ahead braked suddenly");
+    }
+  }else if(L.phase==="brake"){
+    L.v=Math.max(0,L.v-6.5*dt);L.s+=L.v*dt;
+    if(L.v<=0){L.phase="stopped";L.t=0;}
+  }else if(L.phase==="stopped"){
+    L.t+=dt;
+    if(L.t>3){L.phase="leave";npc.lead.userData.brakeMat.emissiveIntensity=.25;}
+  }else if(L.phase==="leave"){
+    L.v=Math.min(15,L.v+3.2*dt);L.s+=L.v*dt;
+    if(L.s>980){L.phase="gone";npc.lead.visible=false;}
+  }
+  if(npc.lead.visible){
+    placeOnRoute(npc.lead,L.s,1.8);
+    if(Math.abs(state.x-1.8)<1.65&&s>L.s-4.7&&s<L.s+2){
+      state.s=L.s-5.1;
+      startAccident("car","اصطدمت بالسيارة الأمامية — حادث","You crashed into the car ahead — accident",
+        {car:npc.lead,side:"rear",smoke:routePoint(L.s-2.4,1.8,1.05),look:routePoint(L.s,1.8,.8)});return;
+    }
+  }
+  /* ---- intersection ---- */
+  var C=ev.cross;
+  if(C.phase==="wait"&&s>730){C.phase="cross";C.v=4.3;}
+  if(C.phase==="cross"){
+    C.x-=C.v*dt;
+    if(C.x<-19){C.phase="gone";npc.cross.visible=false;}
+  }
+  placeOnRoute(npc.cross,850,C.x,0);
+  if(!state.flags.crossApproach&&s>=788){
+    state.flags.crossApproach=true;
+    if(state.speed>55)deduct(5,"اقتربت من التقاطع بسرعة عالية دون تخفيف","Approached the intersection fast without easing off");
+    else if(state.speed<=45)goodNote("خفّفت قبل التقاطع — توقّع سليم ✓","You eased off before the intersection ✓");
+  }
+  if(C.phase==="cross"&&s>841&&s<859&&Math.abs(C.x-state.x)<2.3){
+    state.s=838;
+    startAccident("car","اصطدمت بسيارة خرجت عند التقاطع — حادث","You crashed into a car pulling out at the intersection — accident",
+      {car:npc.cross,side:"left",smoke:routePoint(846.5,C.x,1.0),look:routePoint(850,C.x,.8)});return;
+  }
+  /* ---- pedestrian ---- */
+  var P=ev.ped;
+  if(!state.flags.pedApproach&&s>=1128){
+    state.flags.pedApproach=true;
+    if(state.speed>52)deduct(5,"سرعتك عالية قرب السيارات الواقفة حيث قد يخرج مشاة","Too fast past parked cars where a pedestrian may emerge");
+    else if(state.speed<=42)goodNote("خفّفت قرب السيارات الواقفة — قراءة خطر صحيحة ✓","You slowed past parked cars — good hazard reading ✓");
+  }
+  if(P.phase==="wait"&&s>1162){P.phase="cross";}
+  if(P.phase==="cross"){
+    P.x-=1.55*dt;P.t+=dt;
+    if(P.x<-5.6){P.phase="gone";}
+    if(ped&&ped.userData.legs){
+      ped.userData.legs.children[0].rotation.x=Math.sin(P.t*7)*.55;
+      ped.userData.legs.children[1].rotation.x=-Math.sin(P.t*7)*.55;
+    }
+  }
+  if(ped)placeOnRoute(ped,1250,P.x,0);
+  if(P.phase==="cross"&&Math.abs(s-1250)<2.3&&Math.abs(P.x-state.x)<1.15){
+    state.s=1246;
+    startAccident("ped","صدمت المشاة العابر — حادث خطير","You hit the crossing pedestrian — serious accident",
+      {look:routePoint(1250,P.x,.5)});return;
+  }
+  /* ---- phone ---- */
+  if(!state.phone.done&&!state.phone.ringing&&s>1520){
+    state.phone.ringing=true;state.phone.t=0;ev.phoneRingT=0;
+    document.getElementById("phoneUI").classList.add("on");
+    if(phoneMesh)phoneMesh.userData.screen.material.color.set(0x38bdf8);
+  }
+  if(state.phone.ringing){
+    state.phone.t+=dt;ev.phoneRingT-=dt;
+    if(ev.phoneRingT<=0){ev.phoneRingT=1.7;sndPhone();}
+    if(state.phone.t>10){
+      state.phone.ringing=false;state.phone.done=true;
+      document.getElementById("phoneUI").classList.remove("on");
+      if(phoneMesh)phoneMesh.userData.screen.material.color.set(0x12314d);
+      goodNote("تجاهلت الجوال أثناء القيادة — قرار سليم ✓","You ignored the phone while driving ✓");
+    }
+  }
+  /* ---- rain ---- */
+  if(wet){
+    if(!state.flags.rainSeen){state.flags.rainSeen=true;
+      toast("بدأ المطر — الطريق زلق، ضاعف مسافة الأمان","Rain — slippery road, double your gap","warn");}
+    if(state.speed>56){ev.rainSpeedT+=dt;
+      if(ev.rainSpeedT>1&&!state.flags.rainSpeed){state.flags.rainSpeed=true;
+        deduct(10,"سرعة عالية أثناء المطر على طريق زلق","Driving too fast in the rain on a slippery road");}
+    }else ev.rainSpeedT=0;
+    if(input.brake&&state.speed>40){ev.rainBrakeT+=dt;
+      if(ev.rainBrakeT>.35&&!state.flags.rainSkid){state.flags.rainSkid=true;state.skid=1.1;state.shake=.55;
+        sndBrake();deduct(10,"فرملة حادة على طريق مبلل — انزلقت السيارة","Harsh braking on a wet road — the car skidded");}
+    }else ev.rainBrakeT=0;
+  }
+  /* ---- truck + blind spot ---- */
+  var TR=ev.truck;TR.s+=TR.v*dt;
+  if(TR.s>2720)TR.v=0;
+  placeOnRoute(npc.truck,TR.s,1.8);
+  if(Math.abs(state.x-1.8)<1.8&&s>TR.s-6.6&&s<TR.s+4){
+    state.s=TR.s-7;
+    startAccident("car","اصطدمت بالشاحنة الأمامية — حادث","You crashed into the truck ahead — accident",
+      {car:npc.truck,side:"rear",smoke:routePoint(TR.s-4.5,1.8,1.25),look:routePoint(TR.s,1.8,1.1)});return;
+  }
+  var B=ev.blind;
+  if(B.phase==="wait"&&s>2780){B.phase="pace";B.s=s-15;B.t=0;npc.blind.visible=true;}
+  if(B.phase==="pace"){
+    B.t+=dt;
+    var targetS=state.x<-0.9?s-11:s-4.5;
+    B.v=Math.max(0,v+(targetS-B.s)*.55);
+    B.s+=B.v*dt;
+    if(B.t>4.5&&state.x>=-0.9)B.phase="passed";
+    else if(B.t>4.5)B.t=4.5;
+  }else if(B.phase==="passed"){
+    B.v=Math.min(19,B.v+3.4*dt);B.s+=B.v*dt;
+    if(B.s>s+42){B.phase="gone";npc.blind.visible=false;}
+  }
+  if(npc.blind.visible)placeOnRoute(npc.blind,B.s,-1.8);
+  var blindAlongside=(B.phase==="pace"||B.phase==="passed")&&Math.abs(B.s-s)<7.5;
+  if(mirrorWarn)mirrorWarn.visible=blindAlongside;
+  document.getElementById("mirrorWarnL").classList.toggle("on",blindAlongside);
+  if(blindAlongside&&state.prevX>=-0.7&&state.x<-0.7&&state.speed>5){
+    state.x=-0.55;
+    startAccident("car","غيّرت المسار وسيارة في النقطة العمياء اليسرى — اصطدام جانبي",
+      "You moved into a car in your left blind spot — side collision",
+      {car:npc.blind,side:"right",smoke:routePoint(state.s,state.x-.9,1.0),look:routePoint(B.s,-1.8,.8)});return;
+  }
+  /* parked cars */
+  if(state.speed>3&&Math.abs(state.x)>4.55){
+    for(var pi=0;pi<parkedCars.length;pi++){
+      var pk=parkedCars[pi];
+      if(Math.abs(state.s-pk.s)<2.7&&((pk.x>0&&state.x>4.55)||(pk.x<0&&state.x<-4.55))){
+        startAccident("car","اصطدمت بسيارة واقفة — حادث","You crashed into a parked car — accident",
+          {car:pk.mesh,side:"left",smoke:routePoint(pk.s,pk.x-(pk.x>0?1:-1),1.0),look:routePoint(pk.s,pk.x,.8)});
+        return;
+      }
+    }
+  }
+  /* ---- school bus ---- */
+  var BUS=ev.bus;
+  if(BUS.phase==="wait"){
+    if(s>1128&&s<1176&&state.speed<4){BUS.t+=dt;
+      if(BUS.t>.4&&!state.flags.busWaitNote){state.flags.busWaitNote=true;
+        goodNote("توقفت خلف حافلة المدرسة ولم تتجاوزها ✓","You stopped behind the school bus and did not pass ✓");}
+      if(BUS.t>3.2)BUS.phase="depart";
+    }
+    if(state.prevS<1186&&s>=1186&&state.x<0&&!state.flags.busPass){
+      state.flags.busPass=true;BUS.phase="depart";
+      deduct(15,"تجاوزت حافلة مدرسة متوقفة — خطر على الأطفال","You passed a stopped school bus — danger to children");
+    }
+    if(s>1230)BUS.phase="depart";
+  }else if(BUS.phase==="depart"){
+    BUS.v=Math.min(8.5,BUS.v+2.6*dt);BUS.s+=BUS.v*dt;
+    if(BUS.s>1246)BUS.x=Math.min(6.1,BUS.x+dt*1.7);
+    if(BUS.s>1290)BUS.phase="parked";
+  }
+  if(npc.bus)placeOnRoute(npc.bus,BUS.s,BUS.x);
+  if((BUS.phase==="wait"||BUS.phase==="depart")&&Math.abs(s-BUS.s)<6.8&&Math.abs(state.x-BUS.x)<1.75&&state.speed>3){
+    state.s=BUS.s-7.2;
+    startAccident("car","اصطدمت بحافلة المدرسة — حادث","You crashed into the school bus — accident",
+      {car:npc.bus,side:"rear",smoke:routePoint(BUS.s-4.8,1.8,1.2),look:routePoint(BUS.s,1.8,1.2)});return;
+  }
+  /* ---- construction zone ---- */
+  if(s>1540&&s<1650&&state.speed>40){
+    state.timers.works=(state.timers.works||0)+dt;
+    if(state.timers.works>1&&!state.flags.worksSpeed){
+      state.flags.worksSpeed=true;
+      deduct(10,"سرعة عالية في منطقة الأعمال — انتبه للعمال","Too fast in the construction zone — watch for workers");
+    }
+  }else state.timers.works=0;
+  if(s>1540&&s<1650&&Math.abs(state.x-3.35)<.55&&state.speed>6){
+    var coneIdx=Math.round((s-1545)/12.5);
+    if(Math.abs(s-(1545+coneIdx*12.5))<1.1&&!state.flags["cone"+coneIdx]){
+      state.flags["cone"+coneIdx]=true;state.shake=Math.max(state.shake,.4);noiseHit(.25,.35,300);
+      deduct(5,"صدمت قمعًا في منطقة الأعمال","You hit a cone in the construction zone");
+    }
+  }
+  /* ---- camels ---- */
+  var CAM=ev.camel;
+  if(CAM.phase==="wait"&&s>1760){CAM.phase="cross";
+    toast("جمال تعبر الطريق أمامك — قف وانتظر","Camels crossing ahead — stop and wait","warn");}
+  if(CAM.phase==="cross"){
+    var allClear=true;
+    CAM.xs=CAM.xs.map(function(cx){var nx=cx-.55*dt;if(nx>-7.5)allClear=false;return nx;});
+    if(allClear)CAM.phase="gone";
+    if(s>1820&&s<1940&&state.speed>35){
+      state.timers.camel=(state.timers.camel||0)+dt;
+      if(state.timers.camel>1&&!state.flags.camelSpeed){
+        state.flags.camelSpeed=true;
+        deduct(10,"سرعة عالية في منطقة عبور الجمال","Too fast in the camel-crossing area");
+      }
+    }else state.timers.camel=0;
+    if(s>1825&&s<1878&&state.speed<4&&!state.flags.camelWaitNote){
+      state.flags.camelWaitNote=true;
+      goodNote("توقفت وانتظرت عبور الجمال ✓","You stopped and waited for the camels ✓");
+    }
+    for(var cmi=0;cmi<3;cmi++){
+      if(Math.abs(s-CAM.ss[cmi])<2.7&&Math.abs(state.x-CAM.xs[cmi])<1.35){
+        startAccident("camel","صدمت جملًا على الطريق — حادث","You hit a camel on the road — accident",
+          {look:routePoint(CAM.ss[cmi],CAM.xs[cmi],1.2)});return;
+      }
+    }
+  }
+  if(npc.camels)npc.camels.forEach(function(c,i){
+    placeOnRoute(c,CAM.ss[i],CAM.xs[i],Math.PI/2);
+    c.position.y=Math.abs(Math.sin(state.elapsed*3.2+i*2))*.05;
+  });
+  /* ---- roundabout ---- */
+  var RB=ev.round;
+  if(RB.phase==="wait"&&s>2420)RB.phase="circulate";
+  if(RB.phase==="circulate"||RB.phase==="exit"){
+    if(RB.phase==="circulate"){
+      RB.a+=dt*1.05;
+      if(RB.a>3.6+Math.PI*4)RB.phase="exit";
+    }
+    var rbx=6.2*Math.sin(RB.a),rbs=2550-6.2*Math.cos(RB.a);
+    if(RB.phase==="exit"){rbx+=dt*7*(RB.exitT=(RB.exitT||0)+dt);rbs=2550;
+      if(rbx>30){RB.phase="gone";if(npc.roundCar)npc.roundCar.visible=false;}}
+    if(npc.roundCar&&RB.phase!=="gone"){
+      var dxr=Math.cos(RB.a),dsr=Math.sin(RB.a);
+      var yawR=Math.atan2(-dxr,dsr);
+      placeOnRoute(npc.roundCar,rbs,rbx,RB.phase==="exit"?-Math.PI/2:yawR);
+    }
+    if(!state.flags.roundYieldChecked&&state.prevS<2528&&s>=2528){
+      state.flags.roundYieldChecked=true;
+      var conflict=RB.phase==="circulate"&&RB.a%(Math.PI*2)>2.0&&RB.a%(Math.PI*2)<5.9;
+      if(conflict&&state.speed>25)
+        deduct(10,"دخلت الدوار دون إفساح الطريق لمن داخله","You entered the roundabout without yielding to traffic inside");
+      else goodNote("أفسحت الطريق داخل الدوار ✓","You yielded to traffic in the roundabout ✓");
+    }
+  }
+  if(!state.flags.roundExitChecked&&state.prevS<2588&&s>=2588){
+    state.flags.roundExitChecked=true;
+    if(state.indicator!=="right")
+      deduct(5,"خرجت من الدوار دون إشارة يمين قبل الخروج","You left the roundabout without signalling right before the exit");
+    else goodNote("أشرت يمينًا قبل الخروج من الدوار ✓","You signalled right before the roundabout exit ✓");
+  }
+  if(s>2538&&s<2562&&Math.abs(state.x)<2.3&&state.speed>5&&!state.flags.islandHit){
+    state.flags.islandHit=true;state.shake=Math.max(state.shake,.6);noiseHit(.4,.5,220);
+    state.x=state.x<0?-2.7:2.7;
+    deduct(10,"صعدت جزيرة الدوار — ابقَ في مسار الدوار","You mounted the roundabout island — stay in the circulating lane");
+  }
+  /* ---- emergency vehicle ---- */
+  var EM=ev.emerg;
+  if(EM.phase==="wait"&&s>3220){
+    EM.phase="approach";EM.s=s-30;EM.t=0;
+    if(npc.ambulance)npc.ambulance.visible=true;
+    toast("مركبة طوارئ خلفك — افسح يمينًا وتوقف","Emergency vehicle behind you — pull over right and stop","warn");
+  }
+  if(EM.phase==="approach"||EM.phase==="waitPass"||EM.phase==="pass"){
+    EM.sirenT-=dt;
+    if(EM.sirenT<=0){EM.sirenT=.42;tone(EM.flags?660:880,.36,"sine",.16);EM.flags=!EM.flags;}
+    if(EM.phase==="approach"){
+      EM.s+=Math.min(v+7,19)*dt;
+      if(EM.s>s-13){EM.s=s-13;EM.phase="waitPass";EM.t=0;}
+    }else if(EM.phase==="waitPass"){
+      EM.t+=dt;EM.s=s-13;
+      if(state.x>2.6&&state.speed<6){
+        if(!state.flags.emergNote){state.flags.emergNote=true;
+          goodNote("أفسحت الطريق لمركبة الطوارئ وتوقفت يمينًا ✓","You pulled over right and stopped for the emergency vehicle ✓");}
+        EM.phase="pass";
+      }else if(EM.t>12){
+        deduct(15,"لم تفسح الطريق لمركبة الطوارئ","You did not pull over for the emergency vehicle");
+        EM.phase="pass";
+      }
+    }else if(EM.phase==="pass"){
+      EM.s+=17*dt;
+      if(Math.abs(EM.s-s)<5&&state.x<-0.6){
+        startAccident("car","اصطدمت بمركبة الطوارئ — حادث","You collided with the emergency vehicle — accident",
+          {car:npc.ambulance,side:"right",smoke:routePoint(s,state.x-1,1.1),look:routePoint(EM.s,-1.8,1.1)});return;
+      }
+      if(EM.s>s+45){EM.phase="gone";if(npc.ambulance)npc.ambulance.visible=false;}
+    }
+    if(npc.ambulance&&EM.phase!=="gone")placeOnRoute(npc.ambulance,EM.s,EM.x);
+  }
+  if(ev.glanceT>0)ev.glanceT-=dt;
+}
+
+/* ================= finish / result ================= */
+function finishMission(kind){
+  if(state.phase!=="play"&&state.phase!=="accident")return;
+  state.phase="result";state.resultKind=kind;
+  state.arrived=kind==="arrived";
+  state.withdrawn=kind==="withdrawn";
+  state.timedOut=kind==="timeout";
+  if(state.phone.ringing){state.phone.ringing=false;document.getElementById("phoneUI").classList.remove("on");}
+  if(!state.arrived){
+    if(!state.movedOff)deductSilent(20,"لم تتحرك ولم تواجه المهمة أصلًا","Never moved off or faced the mission");
+    if(kind==="accidentPed"||kind==="accidentCar"||kind==="accidentCamel")
+      deductSilent(50,"انتهت المهمة بالحادث قبل إكمال الرحلة والوصول","The mission ended in the accident before completing the journey");
+    else
+      deductSilent(50,state.withdrawn?"انسحبت قبل إكمال الرحلة والوصول":"لم تكمل الرحلة ولم تصل قبل انتهاء الوقت",
+        state.withdrawn?"Withdrew before completing the journey":"Did not complete the journey before time ran out");
+  }
+  document.getElementById("hazardBanner").classList.remove("on");
+  document.body.classList.remove("mirrors-big");
+  state.score=Math.max(0,Math.min(100,100-state.deductions.reduce(function(a,d){return a+d.pts;},0)));
+  if(engineGain)engineGain.gain.value=0;
+  if(rainGain)rainGain.gain.value=0;
+  document.getElementById("hud").classList.remove("on");
+  document.getElementById("controls").classList.remove("on");
+  document.getElementById("exitBtn").classList.remove("on");
+  document.getElementById("previewBar").classList.remove("on");
+  document.getElementById("confirmOverlay").classList.add("hidden");
+  if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(function(){});
+  if(kind==="arrived")sndGood();
+  renderResult();
+  document.getElementById("resultOverlay").classList.remove("hidden");
+  document.getElementById("resultOverlay").scrollTop=0;
+}
+function deductSilent(pts,ar,en){state.deductions.push({pts:pts,ar:ar,en:en});}
+function renderResult(){
+  var st=document.getElementById("resultStatus");
+  var pass=state.arrived&&state.score>=70;
+  if(state.resultKind==="accidentPed"){st.textContent=T("حادث خطير","Serious accident");st.className="fail";}
+  else if(state.resultKind==="accidentCar"||state.resultKind==="accidentCamel"){st.textContent=T("حادث","Accident");st.className="fail";}
+  else if(state.withdrawn){st.textContent=T("منسحب","Withdrawn");st.className="withdrawn";}
+  else if(pass){st.textContent=T("ناجح ✓","Pass ✓");st.className="pass";}
+  else{st.textContent=T("راسب","Fail");st.className="fail";}
+  st.id="resultStatus";
+  document.getElementById("resultScore").innerHTML=state.score+" <small>/ 100</small>";
+  document.getElementById("resultMsg").textContent=
+    state.resultKind==="accidentPed"?T("صدمت مشاة فسقط على الأرض وتوقفت السيارة بأضواء الخطر، وانتهت المهمة فورًا. القيادة الوقائية تعني التخفيف والتوقّع قبل السيارات الواقفة حتى لا يحدث هذا أبدًا. حادث كبير: اتصل بـ911، أضواء الخطر تعمل، ولا تهرب أبدًا من موقع الحادث.",
+      "You hit a pedestrian, who fell to the ground; the car stopped with hazard lights on and the mission ended at once. Defensive driving means slowing and anticipating near parked cars so this never happens. Major accident: call 911, hazard lights on, never flee the scene."):
+    state.resultKind==="accidentCamel"?T("صدمت جملًا على الطريق وتوقفت بأضواء الخطر، وانتهت المهمة فورًا. في مناطق عبور الجمال خفّف وقف وانتظر حتى تعبر. حادث كبير: 911، ولا تهرب أبدًا.",
+      "You hit a camel on the road and stopped with hazard lights on; the mission ended at once. In camel-crossing areas slow down, stop and wait. Major accident: 911, never flee."):
+    state.resultKind==="accidentCar"?T("اصطدمت بسيارة وتضررت السيارتان وتوقفت بأضواء الخطر، وانتهت المهمة فورًا ولا يمكن متابعة القيادة. حادث بسيط: اتصل بنجم، وكبير: 911، ولا تهرب أبدًا من موقع الحادث.",
+      "You crashed into a car, both cars were damaged, and you stopped with hazard lights on; the mission ended at once and driving cannot continue. Minor accident: call Najm; major: 911. Never flee the scene."):
+    state.withdrawn?T("خرجت قبل الوصول، فالنتيجة «منسحب» وليست نجاحًا مهما كانت الدرجة. الانسحاب ليس حلًا — واجه المهمة حتى الوصول.",
+      "You left before arriving, so the result is Withdrawn, never a pass. Withdrawing is not a solution — face the mission through to arrival."):
+    state.timedOut?T("انتهى الوقت قبل إكمال الرحلة. من لا يكمل المهمة درجته تحت النجاح.",
+      "Time ran out before the journey was complete. Not completing the mission scores below the pass mark."):
+    pass?T("وصلت بسلام ووقفت بأمان. سائق وقائي: انتباه + حذر + التزام بالقواعد، توقّع مبكر ومسافة أمان وقرارات سليمة.",
+      "You arrived and parked safely. Defensive driver: Attention + Caution + Rules, early anticipation, safe gaps, sound decisions."):
+    T("وصلت، لكن الخصومات أنزلت درجتك تحت 70. راجع التفاصيل أدناه: التوقّع المبكر يمنع أغلبها.",
+      "You arrived, but deductions took you below 70. Review the breakdown: early anticipation prevents most of them.");
+  var contrib=(state.score*.7).toFixed(1);
+  var mspsl=T("تذكّر: MSPSL عند التقاطعات والدوار والانعطاف (مرآة، إشارة، موقع، تخفيف، نظر)، وMSSSM عند تغيير المسار والتجاوز، وفحص المرايا كل 5–8 ثوانٍ.",
+    "Remember: MSPSL at intersections, roundabouts and turns (Mirrors, Signal, Position, Slowdown, Look), MSSSM for lane changes and overtaking, mirror checks every 5–8 seconds.");
+  document.getElementById("combinedBox").innerHTML=
+    T("الدرجة النهائية في الاختبار = المحاكي × 70% + الأسئلة المعرفية × 30%، والنجاح من 70.",
+      "Final test score = simulator × 70% + knowledge questions × 30%, pass mark 70.")+
+    "<br><b>"+T("مساهمة المحاكي الآن: ","Simulator contribution now: ")+contrib+" / 70</b>"+
+    (state.withdrawn||state.score<58?("<br>"+T("حتى لو أجبت عن الأسئلة كلها صح، لن تصل إلى 70 دون إكمال الرحلة.",
+      "Even with every question correct, you cannot reach 70 without completing the journey.")):"")+
+    "<br>"+mspsl;
+  var ul=document.getElementById("breakdownList");ul.innerHTML="";
+  if(!state.deductions.length&&!state.notes.length){
+    ul.innerHTML="<li class='none'>"+T("لا خصومات — رحلة نظيفة ✓","No deductions — a clean journey ✓")+"</li>";
+  }
+  state.notes.forEach(function(n){
+    var li=document.createElement("li");li.className="good";
+    li.innerHTML="<span>"+(LANG==="ar"?n.ar:n.en)+"</span><b>0 ✓</b>";ul.appendChild(li);
+  });
+  state.deductions.forEach(function(d){
+    var li=document.createElement("li");
+    li.innerHTML="<span>"+(LANG==="ar"?d.ar:d.en)+"</span><b>−"+d.pts+"</b>";ul.appendChild(li);
+  });
+}
+
+/* ================= start / reset ================= */
+function resetWorld(){
+  var keepPreview=state.preview,keepAuto=state.autopilot,keepScale=state.timescale;
+  state=freshState();state.preview=keepPreview;state.autopilot=keepAuto;state.timescale=keepScale;
+  input.gas=input.brake=input.left=input.right=false;
+  resetEvents();
+  if(beltStrap){beltStrap.visible=false;if(beltStrap.userData.buckle)beltStrap.userData.buckle.visible=false;}
+  if(phoneMesh)phoneMesh.userData.screen.material.color.set(0x12314d);
+  document.getElementById("toasts").innerHTML="";
+  document.getElementById("phoneUI").classList.remove("on");
+  drawDash();updateHUD();updateObjective();updatePreviewLabels();
+}
+function startTest(){
+  audioInit();
+  document.getElementById("previewBar").classList.remove("staged-hide");
+  resetWorld();
+  state.phase="play";
+  document.getElementById("entryOverlay").classList.add("hidden");
+  document.getElementById("resultOverlay").classList.add("hidden");
+  document.getElementById("hud").classList.add("on");
+  document.getElementById("controls").classList.add("on");
+  document.getElementById("exitBtn").classList.add("on");
+  renderActions();updateObjective();updateHUD();updatePreviewLabels();
+  toast("ركبت السيارة — جهّز نفسك قبل التحرك","You are in the car — prepare before moving off","");
+  var el=document.getElementById("app");
+  if((window.innerWidth<900||"ontouchstart" in window)&&el.requestFullscreen){
+    try{var p=el.requestFullscreen();if(p&&p.catch)p.catch(function(){});}catch(e){}
+  }
+  resize();
+}
+function backToEntry(){
+  resetWorld();state.phase="entry";
+  document.getElementById("resultOverlay").classList.add("hidden");
+  document.getElementById("entryOverlay").classList.remove("hidden");
+  document.getElementById("hud").classList.remove("on");
+  document.getElementById("controls").classList.remove("on");
+  document.getElementById("exitBtn").classList.remove("on");
+  document.getElementById("previewBar").classList.remove("on");
+  renderActions();updatePreviewLabels();
+}
+document.getElementById("startBtn").onclick=startTest;
+document.getElementById("restartBtn").onclick=backToEntry;
+document.getElementById("exitResultBtn").onclick=backToEntry;
+document.getElementById("exitBtn").onclick=function(){
+  if(state.phase!=="play")return;
+  state.paused=true;
+  document.getElementById("confirmOverlay").classList.remove("hidden");
+};
+document.getElementById("confirmNo").onclick=function(){
+  state.paused=false;
+  document.getElementById("confirmOverlay").classList.add("hidden");
+};
+document.getElementById("confirmYes").onclick=function(){
+  state.paused=false;finishMission("withdrawn");
+};
+document.getElementById("answerBtn").onclick=function(){
+  if(!state.phone.ringing)return;
+  state.phone.ringing=false;state.phone.done=true;
+  document.getElementById("phoneUI").classList.remove("on");
+  if(phoneMesh)phoneMesh.userData.screen.material.color.set(0x12314d);
+  if(state.speed>3)deduct(15,"رددت على الجوال أثناء القيادة","Answered the phone while driving");
+  else goodNote("توقفت بأمان قبل الرد ✓","You stopped safely before answering ✓");
+};
+document.getElementById("previewToggle").onclick=function(){
+  state.preview=!state.preview;updatePreviewLabels();
+};
+document.getElementById("pvAuto").onclick=function(){
+  state.autopilot=!state.autopilot;state.autoStep=0;state.autoT=0;
+  if(!state.autopilot)input.gas=input.brake=input.left=input.right=false;
+  updatePreviewLabels();
+};
+document.getElementById("pvFast").onclick=function(){
+  state.timescale=state.timescale>=8?1:state.timescale*4;updatePreviewLabels();
+};
+document.getElementById("pvSkip").onclick=function(){
+  if(state.phase==="play")state.timeLeft=Math.max(0,state.timeLeft-60);
+};
+document.getElementById("pvRestart").onclick=function(){startTest();};
+function stageBase(){
+  startTest();
+  state.autopilot=false;state.timescale=1;
+  ["seat","mirrors","belt","dash","tires","lights","fuelroute","engine","handbrake","blind"].forEach(function(k){state.prep[k]=true;});
+  state.movedOff=true;
+  state.flags.crossApproach=true;state.flags.pedApproach=true;state.flags.rainSeen=true;
+  state.phone.done=true;state.phone.ringing=false;
+  document.getElementById("phoneUI").classList.remove("on");
+  if(beltStrap){beltStrap.visible=true;if(beltStrap.userData.buckle)beltStrap.userData.buckle.visible=true;}
+  ev.lead.phase="gone";if(npc.lead)npc.lead.visible=false;
+  ev.cross.phase="gone";if(npc.cross)npc.cross.visible=false;
+  ev.ped.phase="gone";ev.ped.x=-6.4;if(ped)placeOnRoute(ped,1250,-6.4,0);
+  ev.bus.phase="parked";ev.bus.s=1290;ev.bus.x=6.1;
+  if(npc.bus)placeOnRoute(npc.bus,1290,6.1);
+  ev.camel.phase="gone";ev.camel.xs=[-8,-8,-8];
+  ev.round.phase="gone";if(npc.roundCar)npc.roundCar.visible=false;
+  ev.emerg.phase="gone";if(npc.ambulance)npc.ambulance.visible=false;
+  renderActions();updatePreviewLabels();drawDash();
+  document.getElementById("previewBar").classList.add("staged-hide");
+}
+document.getElementById("pvPed").onclick=function(){
+  stageBase();
+  state.s=1240;state.x=1.8;state.speed=42;state.flags.pedApproach=true;
+  ev.ped={x:3.6,phase:"cross",t:0};if(ped)ped.visible=true;
+  if(ped)placeOnRoute(ped,1250,3.6,0);
+  input.gas=true;
+  toast("معاينة المدرب: مشاة يعبر أمامك","Trainer preview: pedestrian crossing ahead","warn");
+};
+document.getElementById("pvCar").onclick=function(){
+  stageBase();
+  state.s=458;state.x=1.8;state.speed=44;
+  ev.lead={s:472,v:0,phase:"stopped",t:-10,braked:true};
+  if(npc.lead){npc.lead.visible=true;placeOnRoute(npc.lead,472,1.8);
+    npc.lead.userData.brakeMat.emissiveIntensity=2.6;}
+  input.gas=true;
+  toast("معاينة المدرب: سيارة متوقفة أمامك","Trainer preview: stopped car ahead","warn");
+};
+document.getElementById("pvMirror").onclick=function(){
+  stageBase();
+  state.s=2855;state.x=1.8;state.speed=46;
+  ev.truck={s:2908,v:8.3};if(npc.truck)npc.truck.visible=true;
+  if(npc.truck)placeOnRoute(npc.truck,2908,1.8);
+  ev.blind={s:2850.5,v:12.8,phase:"pace",t:0};
+  if(npc.blind){npc.blind.visible=true;placeOnRoute(npc.blind,2850.5,-1.8);}
+  input.gas=true;
+  showMirrors("both");
+  toast("معاينة المدرب: سيارة في النقطة العمياء اليسرى — انظر في المرآة اليسرى",
+    "Trainer preview: a car in your left blind spot — look in the left mirror","warn");
+};
+document.getElementById("pvTurnR").onclick=function(){
+  stageBase();
+  state.s=545;state.x=1.8;state.speed=30;state.flags.stopSignChecked=true;state.flags.stopSignStopped=true;
+  input.gas=true;
+  toast("معاينة المدرب: انعطف يمينًا — إشارة يمين ومرآة يمين وخفّف ووجّه يمينًا",
+    "Trainer preview: turn right — right indicator, right mirror, slow down, steer right","warn");
+};
+document.getElementById("pvTurnL").onclick=function(){
+  stageBase();
+  state.s=1608;state.x=1.8;state.speed=38;
+  state.flags.stopSignChecked=true;state.flags.lightChecked=true;state.flags.bumpChecked=true;
+  input.gas=true;
+  toast("معاينة المدرب: أفسح الطريق وانعطف يسارًا — إشارة يسار ومرآة يسار وخفّف ووجّه يسارًا",
+    "Trainer preview: give way and turn left — left indicator, left mirror, slow down, steer left","warn");
+};
+document.getElementById("pvLight").onclick=function(){
+  stageBase();
+  state.s=800;state.x=1.8;state.speed=40;state.elapsed=13.5;
+  state.flags.stopSignChecked=true;state.flags.turnRChecked=true;
+  ev.cross={x:17,v:0,phase:"wait"};
+  if(npc.cross){npc.cross.visible=true;placeOnRoute(npc.cross,850,17,0);}
+  input.gas=true;
+  toast("معاينة المدرب: إشارة مرور حمراء أمامك — قف قبل الخط",
+    "Trainer preview: red traffic light ahead — stop before the line","warn");
+};
+document.getElementById("pvBump").onclick=function(){
+  stageBase();
+  state.s=1378;state.x=1.8;state.speed=48;
+  state.flags.stopSignChecked=true;state.flags.turnRChecked=true;
+  state.flags.lightChecked=true;state.flags.schoolSpeed=true;
+  input.gas=true;
+  toast("معاينة المدرب: مطب أمامك — خفّف قبل المطب",
+    "Trainer preview: speed bump ahead — slow down before it","warn");
+};
+document.getElementById("pvStop").onclick=function(){
+  stageBase();
+  state.s=462;state.x=1.8;state.speed=40;
+  input.gas=true;
+  toast("معاينة المدرب: علامة قف أمامك — توقف تمامًا ثم انعطف يمينًا",
+    "Trainer preview: stop sign ahead — stop fully, then turn right","warn");
+};
+document.getElementById("pvRound").onclick=function(){
+  stageBase();
+  state.s=2445;state.x=1.8;state.speed=40;
+  state.flags.stopSignChecked=true;state.flags.turnRChecked=true;state.flags.turnLChecked=true;
+  state.flags.lightChecked=true;state.flags.bumpChecked=true;
+  ev.round={phase:"circulate",a:3.6};
+  input.gas=true;
+  toast("معاينة المدرب: دوار — أفسح لمن داخله واشّر يمينًا قبل الخروج",
+    "Trainer preview: roundabout — yield to traffic inside, signal right before exit","warn");
+};
+document.getElementById("pvCamel").onclick=function(){
+  stageBase();
+  state.s=1795;state.x=1.8;state.speed=44;
+  state.flags.stopSignChecked=true;state.flags.turnRChecked=true;state.flags.turnLChecked=true;
+  state.flags.lightChecked=true;state.flags.bumpChecked=true;
+  ev.camel={phase:"wait",xs:[7.2,5.9,8.4],ss:[1880,1887,1873]};
+  input.gas=true;
+  toast("معاينة المدرب: عبور جمال — خفّف وقف وانتظر",
+    "Trainer preview: camel crossing — slow down, stop and wait","warn");
+};
+document.getElementById("pvEmerg").onclick=function(){
+  stageBase();
+  state.s=3212;state.x=1.8;state.speed=46;
+  state.flags.stopSignChecked=true;state.flags.turnRChecked=true;state.flags.turnLChecked=true;
+  state.flags.lightChecked=true;state.flags.bumpChecked=true;
+  ev.truck={s:3050,v:8.3};if(npc.truck)npc.truck.visible=false;
+  ev.blind.phase="gone";if(npc.blind)npc.blind.visible=false;
+  ev.emerg={phase:"wait",s:3180,x:-1.8,t:0,sirenT:0};
+  input.gas=true;
+  toast("معاينة المدرب: مركبة طوارئ تقترب خلفك — افسح يمينًا وتوقف",
+    "Trainer preview: emergency vehicle approaching behind — pull over right and stop","warn");
+};
+document.getElementById("pvBus").onclick=function(){
+  stageBase();
+  state.s=1095;state.x=1.8;state.speed=36;
+  state.flags.stopSignChecked=true;state.flags.turnRChecked=true;state.flags.lightChecked=true;
+  ev.bus={s:1180,x:1.8,v:0,phase:"wait",t:0};
+  if(npc.bus){npc.bus.visible=true;placeOnRoute(npc.bus,1180,1.8);}
+  input.gas=true;
+  toast("معاينة المدرب: حافلة مدرسة متوقفة — قف خلفها ولا تتجاوزها",
+    "Trainer preview: stopped school bus — stop behind it, never pass","warn");
+};
+document.getElementById("pvWorks").onclick=function(){
+  stageBase();
+  state.s=1478;state.x=1.8;state.speed=46;
+  state.flags.stopSignChecked=true;state.flags.turnRChecked=true;
+  state.flags.lightChecked=true;state.flags.bumpChecked=true;
+  input.gas=true;
+  toast("معاينة المدرب: منطقة أعمال — السرعة 30 وانتبه للعمال والأقماع",
+    "Trainer preview: road works — limit 30, watch workers and cones","warn");
+};
+document.getElementById("mirrorL").onclick=function(){
+  if(state.phase==="play")doCheck(false,"left");};
+document.getElementById("mirrorR").onclick=function(){
+  if(state.phase==="play")doCheck(false,"right");};
+document.querySelectorAll("#qualityRow button").forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll("#qualityRow button").forEach(function(x){x.classList.remove("sel");});
+    b.classList.add("sel");quality=b.getAttribute("data-q");applyQuality();
+  };
+});
+document.querySelectorAll("#fovRow button").forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll("#fovRow button").forEach(function(x){x.classList.remove("sel");});
+    b.classList.add("sel");baseFov=parseFloat(b.getAttribute("data-f"));resize();
+  };
+});
+
+/* ================= input ================= */
+function bindPedal(id,key){
+  var el=document.getElementById(id);
+  function on(e){e.preventDefault();audioInit();input[key]=true;el.classList.add("held");}
+  function off(e){if(e)e.preventDefault();input[key]=false;el.classList.remove("held");}
+  el.addEventListener("pointerdown",on);
+  el.addEventListener("pointerup",off);
+  el.addEventListener("pointerleave",off);
+  el.addEventListener("pointercancel",off);
+  el.addEventListener("contextmenu",function(e){e.preventDefault();});
+}
+bindPedal("gasBtn","gas");bindPedal("brakeBtn","brake");
+bindPedal("leftBtn","left");bindPedal("rightBtn","right");
+var KEYMAP={KeyW:"gas",ArrowUp:"gas",KeyS:"brake",ArrowDown:"brake",Space:"brake",
+  KeyA:"left",ArrowLeft:"left",KeyD:"right",ArrowRight:"right"};
+window.addEventListener("keydown",function(e){
+  if(KEYMAP[e.code]){e.preventDefault();audioInit();input[KEYMAP[e.code]]=true;
+    var id={gas:"gasBtn",brake:"brakeBtn",left:"leftBtn",right:"rightBtn"}[KEYMAP[e.code]];
+    document.getElementById(id).classList.add("held");return;}
+  if(state.phase!=="play"||e.repeat)return;
+  if(e.code==="KeyB")doPrep("belt");
+  else if(e.code==="KeyE"){if(state.movedOff)doCheck(false,"right");else doPrep("engine");}
+  else if(e.code==="KeyQ")doCheck(false,"left");
+  else if(e.code==="KeyR")doCheck(false,"right");
+  else if(e.code==="KeyH")doPrep("handbrake");
+  else if(e.code==="KeyM"){if(state.movedOff)doCheck();else doPrep("mirrors");}
+  else if(e.code==="KeyC")doCheck(false,"both");
+  else if(e.code==="KeyZ")setIndicator("left");
+  else if(e.code==="KeyX")setIndicator("right");
+});
+window.addEventListener("keyup",function(e){
+  if(KEYMAP[e.code]){input[KEYMAP[e.code]]=false;
+    var id={gas:"gasBtn",brake:"brakeBtn",left:"leftBtn",right:"rightBtn"}[KEYMAP[e.code]];
+    document.getElementById(id).classList.remove("held");}
+});
+document.addEventListener("touchmove",function(e){
+  if(state.phase==="play")e.preventDefault();
+},{passive:false});
+
+/* ================= render loop ================= */
+var lastT=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  try{
+    var dt=Math.min(.05,(now-lastT)/1000);lastT=now;
+    if(state.phase==="play"){
+      var steps=state.timescale;
+      for(var i=0;i<steps;i++)step(dt);
+    }
+    if(state.phase==="accident")updateAccident(dt);
+    var mirrorsOn=state.phase==="play"||state.phase==="accident";
+    document.getElementById("mirrorL").classList.toggle("on",mirrorsOn);
+    document.getElementById("mirrorR").classList.toggle("on",mirrorsOn);
+    var hzOn=state.hazards&&(now%900<450);
+    if(playerHazardMat)playerHazardMat.emissiveIntensity=hzOn?2.6:.15;
+    document.getElementById("hazardBanner").classList.toggle("blink",!!hzOn);
+    allCars.forEach(function(c){
+      if(c.userData.hazards)c.userData.hazardMat.emissiveIntensity=hzOn?2.8:.2;});
+    if(busLightMat)busLightMat.emissiveIntensity=(ev&&ev.bus.phase==="wait"&&(now%700<350))?3:.2;
+    if(ambMats){
+      var ambOn=ev&&(ev.emerg.phase==="approach"||ev.emerg.phase==="waitPass"||ev.emerg.phase==="pass");
+      ambMats.red.emissiveIntensity=ambOn&&(now%600<300)?3.2:.2;
+      ambMats.blue.emissiveIntensity=ambOn&&(now%600>=300)?3.2:.2;
+    }
+    if(smokeGroup&&smokeGroup.visible){
+      smokeGroup.children.forEach(function(spr){
+        var pp=(now/1500+spr.userData.phase)%1;
+        spr.position.set(Math.sin((spr.userData.phase*20)+pp*3)*.35,pp*2.3,0);
+        var sc=.7+pp*2.0;spr.scale.set(sc,sc,1);
+        spr.material.opacity=.5*(1-pp);
+      });
+    }
+    var shakeX=state.shake?(Math.random()-.5)*.09*state.shake:0;
+    var shakeY=state.shake?(Math.random()-.5)*.07*state.shake:0;
+    var camP=routePoint(state.s-.25,state.x-.36,1.28);
+    var joltY=state.jolt>0?Math.sin((1-state.jolt)*Math.PI)*.1*state.jolt:0;
+    if(state.jolt>0)state.jolt=Math.max(0,state.jolt-dt*1.7);
+    camera.position.set(camP[0]+shakeX,camP[1]+shakeY+joltY,camP[2]+shakeX*.6);
+    var glance=(ev&&ev.glanceT>0)?(ev.glanceSide||-1)*3.6:0;
+    if(state.phase==="accident"&&state.accident&&state.accident.look){
+      var lk=state.accident.look;
+      camera.lookAt(lk[0],lk[1],lk[2]);
+    }else{
+      var lookP=routePoint(state.s+26,state.x*.8+glance,1.02);
+      camera.lookAt(lookP[0],lookP[1],lookP[2]);
+    }
+    if(wheelMesh)wheelMesh.rotation.z=-state.steer*1.85;
+    if(npc.sun){
+      var sunP=routePoint(state.s-35,state.x+55,90);
+      npc.sun.position.set(sunP[0],sunP[1],sunP[2]);
+      var sunT=routePoint(state.s+40,state.x,0);
+      npc.sun.target.position.set(sunT[0],sunT[1],sunT[2]);
+    }
+    if(rainPts){
+      rainPts.visible=!!state.rain&&state.phase==="play";
+      if(rainPts.visible){
+        if(scene.fog.far>190){scene.fog.near=35;scene.fog.far=190;scene.background.set(0x6f87a0);scene.fog.color.set(0x72879c);}
+        var rainP=routePoint(state.s+8,state.x,0);rainPts.position.set(rainP[0],0,rainP[2]);rainPts.rotation.y=headingAt(state.s);
+        var pos=rainPts.geometry.attributes.position;
+        for(var ri=0;ri<pos.count;ri++){
+          var y=pos.getY(ri)-dt*17;
+          if(y<0)y=16;
+          pos.setY(ri,y);
+        }
+        pos.needsUpdate=true;
+      }else if(scene.fog.far<420&&state.s>2480){
+        scene.fog.near=90;scene.fog.far=420;scene.background.set(0x9fc7e8);scene.fog.color.set(0xa8c8e4);
+      }
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0,0,window.innerWidth,window.innerHeight);
+    renderer.render(scene,camera);
+    if(mirrorsOn&&mirrorCamL){
+      cockpit.visible=false;
+      [[mirrorCamL,"mirrorL",-1],[mirrorCamR,"mirrorR",1]].forEach(function(mc){
+        var el=document.getElementById(mc[1]),rect=el.getBoundingClientRect();
+        if(rect.width<20)return;
+        var cam=mc[0],sideSign=mc[2];
+        cam.aspect=rect.width/rect.height;cam.updateProjectionMatrix();
+        var mP=routePoint(state.s-.35,state.x+sideSign*.95,1.28);
+        cam.position.set(mP[0],mP[1],mP[2]);
+        var mT=routePoint(state.s-18,state.x+sideSign*4.8,.78);
+        cam.lookAt(mT[0],mT[1],mT[2]);
+        var vy=window.innerHeight-rect.bottom;
+        renderer.setScissorTest(true);
+        renderer.setViewport(rect.left,vy,rect.width,rect.height);
+        renderer.setScissor(rect.left,vy,rect.width,rect.height);
+        renderer.render(scene,cam);
+      });
+      cockpit.visible=true;
+      renderer.setScissorTest(false);
+      renderer.setViewport(0,0,window.innerWidth,window.innerHeight);
+    }
+  }catch(err){
+    var b=document.getElementById("errorBox");b.style.display="block";
+    b.textContent="خطأ / Error: "+(err&&err.message?err.message:err);
+  }
+}
+/* progress markers */
+(function(){
+  var track=document.getElementById("progressTrack");
+  [430,560,620,850,1250,1450,1600,1700,1880,2250,2550,2920,3220,3450].forEach(function(m){
+    var d=document.createElement("div");d.className="pmark";
+    d.style.insetInlineStart=(m/JOURNEY*100)+"%";track.appendChild(d);
+  });
+})();
+buildScene();
+resetWorld();
+applyLang();
+drawDash();
+requestAnimationFrame(frame);
+window.SIM={getState:function(){return state;},start:startTest};
+</script>
+<script id="gcc-site-bridge">
+(function(){
+  var params=new URLSearchParams(location.search);
+  var preview=params.get("mode")==="preview";
+  // Assessment: no trainer preview tools / restart for trainees.
+  if(!preview){
+    var pt=document.getElementById("previewToggle"); if(pt)pt.style.display="none";
+    var rb=document.getElementById("restartBtn"); if(rb)rb.style.display="none";
+  } else {
+    var eb=document.getElementById("exitResultBtn"); if(eb)eb.style.display="none";
+  }
+  var sent=false;
+  var origFinish=window.finishMission;
+  if(typeof origFinish==="function"){
+    window.finishMission=function(kind){
+      origFinish(kind);
+      if(preview||sent)return; sent=true;
+      try{
+        parent.postMessage({type:"gcc-driving-finish",kind:kind,
+          elapsed:Math.round(state.elapsed||0),
+          deductions:(state.deductions||[]).map(function(d){return{pts:d.pts,ar:d.ar,en:d.en};})},"*");
+      }catch(e){}
+    };
+  }
+  var exitBtn=document.getElementById("exitResultBtn");
+  if(exitBtn&&!preview){
+    exitBtn.onclick=function(){try{parent.postMessage({type:"gcc-driving-exit"},"*");}catch(e){}};
+  }
+})();
+</script>
+</body>
+</html>

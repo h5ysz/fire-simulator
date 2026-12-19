@@ -22,6 +22,8 @@ export type PublicSession = {
   companyName: string | null;
   courseName: string | null;
   examNo: string | null;
+  trainerId: string | null;
+  course: string | null;
   expiresAt: Date | null;
 };
 
@@ -35,12 +37,16 @@ export function publicCookieOptions() {
   };
 }
 
-export async function createPublicSession(input: PublicSessionInput): Promise<PublicSession> {
+export async function createPublicSession(
+  input: PublicSessionInput,
+  trainerId: string | null = null,
+  course: string | null = null,
+): Promise<PublicSession> {
   const data = cleanPublicSession(input);
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + MAX_AGE_SEC * 1000);
   const row = await db.publicTraineeSession.create({
-    data: { ...data, token, expiresAt },
+    data: { ...data, token, expiresAt, trainerId, course },
   });
   const store = await cookies();
   store.set(PUBLIC_COOKIE, token, publicCookieOptions());
