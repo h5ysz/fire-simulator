@@ -262,8 +262,9 @@ export function buildSim3dResult(
 ): Sim3dResultMapping {
   const isTransformer = options.scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE";
   const isWarehouse = options.scenarioCode === "WAREHOUSE_FIRE";
+  const isGasStation = options.scenarioCode === "GASOLINE_FIRE";
   const isPanel =
-    options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse;
+    options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse || isGasStation;
   const scored = scoreSim3dEvents(submission.events, {
     passScore: SIM3D_PASS_SCORE,
     scenarioSeconds: options.scenarioSeconds,
@@ -298,7 +299,7 @@ export function buildSim3dResult(
       ar: "لم يتم إطفاء الحريق",
     });
   }
-  if (!isWarehouse && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+  if (!isWarehouse && !isGasStation && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
     weaknesses.push(
       isTransformer
         ? {
@@ -331,7 +332,31 @@ export function buildSim3dResult(
       ar: "تأكد من خلو طريق الإخلاء والمخرج",
     });
   }
-  if (!isWarehouse && isPanel && outcome.powerIsolated) {
+  if (isGasStation && outcome.exitConfirmed) {
+    strengths.push({
+      en: "Evacuated customers upwind and confirmed the forecourt was clear",
+      ar: "أخلى العملاء عكس اتجاه الريح وتأكد من خلو ساحة المحطة",
+    });
+  }
+  if (isGasStation && outcome.powerIsolated) {
+    strengths.push({
+      en: "Isolated the fuel with the remote emergency stop before fighting",
+      ar: "عزل الوقود بزر الإيقاف الطارئ عن بُعد قبل المكافحة",
+    });
+  }
+  if (isGasStation && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "FOAM_AFFF")) {
+    strengths.push({
+      en: "Chose AFFF foam — correct blanket for a small Class B fuel fire",
+      ar: "اختار رغوة AFFF — الطبقة الصحيحة لحريق وقود صغير فئة B",
+    });
+  }
+  if (isGasStation && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+    strengths.push({
+      en: "Chose ABC dry powder — correct for a small incipient Class B fuel fire",
+      ar: "اختار بودرة ABC — صحيحة لحريق وقود صغير في بدايته فئة B",
+    });
+  }
+  if (!isWarehouse && !isGasStation && isPanel && outcome.powerIsolated) {
     const isoDetail = submission.events.find((e) => e.type === "power_isolated")?.detail;
     strengths.push(
       isTransformer
@@ -365,7 +390,7 @@ export function buildSim3dResult(
       ar: "أبلغ غرفة التحكم كما هو مطلوب",
     });
   }
-  if (!isWarehouse && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
+  if (!isWarehouse && !isGasStation && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
     strengths.push({
       en: "Chose CO₂ — correct for electrical fires, no residue",
       ar: "اختار CO₂ — الصحيح لحرائق الكهرباء ودون رواسب",
@@ -418,6 +443,7 @@ export function buildSim3dResult(
             "POWER_NOT_ISOLATED",
             "CONTROL_NOT_NOTIFIED",
             "FIGHT_BEFORE_ALARM",
+            "FIGHT_BEFORE_EVACUATION",
             "EXIT_NOT_CONFIRMED",
           ],
         },
@@ -463,7 +489,9 @@ export function buildSim3dResult(
       isPanel &&
         !isWarehouse &&
         submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
-        ? isTransformer
+        ? isGasStation
+          ? "WATER_ON_FUEL"
+          : isTransformer
             ? "WATER_ON_LIVE_TRANSFORMER"
             : "WATER_ON_LIVE_PANEL"
         : "CRITICAL_ERROR",

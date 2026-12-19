@@ -84,6 +84,31 @@
 //     >=40 s, or >=90 s as the smoke layer drops, or alarm + exit
 //     confirmed and >=30 s then closing the fire door for the fire
 //     team) can PASS at >= 70; early withdrawal without that fails.
+// Gas station (GASOLINE_FIRE) — Yaser's site scenario «حريق عند مضخة
+// وقود في محطة تعبئة»: split dispenser hose at pump 3 spilling petrol
+// beside a customer vehicle, vapour ignited, low pool flame growing,
+// two customers at the next pump, remote emergency stop beside the
+// safe exit. Sequence: people first (evacuate customers upwind) ->
+// alarm -> remote fuel shut-off/isolation -> only then, if the fire
+// is still small, foam/ABC from upwind at a safe distance with the
+// exit behind. Trainer defaults (adjustable):
+//   fighting before alarm ................... -10 once
+//   fighting before customers evacuated ..... -10 once
+//   spraying before fuel isolation .......... -10 once (fire cannot
+//     go fully out while fuel still feeds it)
+//   alarm never raised / customers never evacuated upwind /
+//   fuel never isolated ..................... -5 each (fire out/withdrawn)
+//   foam AFFF or ABC on small Class B ....... correct
+//   CO2 on outdoor fuel pool ................ -10 once (wind/pool,
+//     no blanket, re-ignition)
+//   water on fuel (before OR after isolation) critical fail
+//   starting/moving a vehicle, driving through the pool, standing
+//   in the pool/downwind zone >2 s .......... critical fail
+//   delay lets the pool spread (~2 m): spraying on after that -15,
+//     staying fighting = critical; withdrawal to the safe exit
+//     (alarm + fuel isolated + people upwind, >=30 s, or pool
+//     spreading/large, or empty/serious attempt) can PASS — a
+//     two-metre pool fire belongs to fire crews with foam.
 // Elapsed time is reported only; there is no speed bonus.
 
 export type Sim3dEventType =
@@ -146,6 +171,7 @@ export type DeductionCode =
   | "SPRAY_BEFORE_ISOLATION"
   | "CONTROL_NOT_NOTIFIED"
   | "FIGHT_BEFORE_ALARM"
+  | "FIGHT_BEFORE_EVACUATION"
   | "CO2_DEEP_SEATED"
   | "EXIT_NOT_CONFIRMED"
   | "WRONG_EXTINGUISHER_WET_CHEMICAL"
@@ -296,6 +322,12 @@ const RULES: Record<
     reasonAr: "مكافحة الحريق قبل إطلاق إنذار الحريق — الإنذار أولًا",
     reasonEn: "Fought the fire before raising the fire alarm — alarm first",
   },
+  FIGHT_BEFORE_EVACUATION: {
+    points: -10,
+    cap: -10,
+    reasonAr: "مكافحة الحريق قبل إخلاء العملاء عكس اتجاه الريح — الأشخاص أولًا",
+    reasonEn: "Fought the fire before evacuating customers upwind — people first",
+  },
   CO2_DEEP_SEATED: {
     points: -10,
     cap: -10,
@@ -344,6 +376,7 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "SPRAY_BEFORE_ISOLATION",
   "CONTROL_NOT_NOTIFIED",
   "FIGHT_BEFORE_ALARM",
+  "FIGHT_BEFORE_EVACUATION",
   "CO2_DEEP_SEATED",
   "EXIT_NOT_CONFIRMED",
   "WRONG_EXTINGUISHER_WET_CHEMICAL",
@@ -371,6 +404,7 @@ export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as Deduc
       code !== "HEAT_NOT_ISOLATED" &&
       code !== "CONTROL_NOT_NOTIFIED" &&
       code !== "FIGHT_BEFORE_ALARM" &&
+      code !== "FIGHT_BEFORE_EVACUATION" &&
       code !== "CO2_DEEP_SEATED" &&
       code !== "EXIT_NOT_CONFIRMED" &&
       code !== "WRONG_EXTINGUISHER_WET_CHEMICAL" &&
@@ -382,6 +416,7 @@ export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as Deduc
 export const SIM3D_PANEL_SCENARIO_CODE = "ELECTRICAL_PANEL_FIRE";
 export const SIM3D_TRANSFORMER_SCENARIO_CODE = "ELECTRICAL_TRANSFORMER_FIRE";
 export const SIM3D_WAREHOUSE_SCENARIO_CODE = "WAREHOUSE_FIRE";
+export const SIM3D_GAS_STATION_SCENARIO_CODE = "GASOLINE_FIRE";
 
 /** Transformer wording for shared choice-room deduction codes. */
 const TRANSFORMER_RULE_OVERRIDES: Partial<
@@ -414,6 +449,7 @@ export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = (
     (code) =>
       code !== "HEAT_NOT_ISOLATED" &&
       code !== "FIGHT_BEFORE_ALARM" &&
+      code !== "FIGHT_BEFORE_EVACUATION" &&
       code !== "CO2_DEEP_SEATED" &&
       code !== "EXIT_NOT_CONFIRMED" &&
       code !== "WRONG_EXTINGUISHER_WET_CHEMICAL" &&
@@ -476,6 +512,77 @@ export const SIM3D_WAREHOUSE_RUBRIC: Sim3dRubricRow[] =
     ...(WAREHOUSE_RULE_OVERRIDES[code] ?? {}),
   }));
 
+
+/** Gas-station wording for shared choice-room deduction codes. */
+const GAS_STATION_RULE_OVERRIDES: Partial<
+  Record<DeductionCode, { reasonAr: string; reasonEn: string }>
+> = {
+  POWER_NOT_ISOLATED: {
+    reasonAr: "عدم عزل الوقود بزر الإيقاف الطارئ عن بُعد قرب المخرج الآمن",
+    reasonEn: "Did not isolate the fuel with the remote emergency stop beside the safe exit",
+  },
+  EXIT_NOT_CONFIRMED: {
+    reasonAr: "عدم إخلاء العملاء عكس اتجاه الريح والتأكد من خلو ساحة المحطة",
+    reasonEn: "Did not evacuate customers upwind and confirm the forecourt was clear",
+  },
+  SPRAY_BEFORE_ISOLATION: {
+    reasonAr: "رش الطفاية قبل عزل الوقود — التسرب يغذي الحريق فلا ينطفئ كاملًا",
+    reasonEn: "Discharged before isolating the fuel — the leak keeps feeding the fire",
+  },
+  CO2_DEEP_SEATED: {
+    reasonAr: "استخدام CO₂ على بركة بنزين في الهواء الطلق — لا يكوّن طبقة عازلة فيعيد البخار الاشتعال",
+    reasonEn: "Used CO₂ on an outdoor petrol pool — no vapour blanket, re-ignition likely",
+  },
+  ARC_ZONE: {
+    reasonAr: "الوقوف داخل بركة الوقود أو أسفل اتجاه الريح والدخان قرب المضخة",
+    reasonEn: "Stood in the fuel pool or downwind in the smoke near the dispenser",
+  },
+  SWAP_AFTER_PIN: {
+    reasonAr: "سحب مسمار طفاية ثم تبديلها بأخرى",
+    reasonEn: "Pulled an extinguisher pin, then swapped to another extinguisher",
+  },
+  FIGHTING_FLAMMABLE_LIQUIDS: {
+    reasonAr: "الاستمرار في المكافحة بعد انتشار بركة البنزين — انسحب واتركها لفرق الإطفاء بالرغوة",
+    reasonEn: "Kept fighting after the petrol pool spread — withdraw and leave it to fire crews with foam",
+  },
+};
+
+/**
+ * Every deduction code the gas-station scoring can emit; the displayed
+ * rubric is derived from this list and a test asserts they match.
+ * Water on fuel is critical (never a mere deduction), so there is no
+ * water deduction row.
+ */
+export const SIM3D_GAS_STATION_DEDUCTION_CODES: DeductionCode[] = [
+  "HOSE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_HOSE",
+  "AIM_TOP",
+  "TOO_CLOSE",
+  "WASTE_AGENT",
+  "NO_SWEEP",
+  "ALARM_NOT_RAISED",
+  "FIGHT_BEFORE_ALARM",
+  "FIGHT_BEFORE_EVACUATION",
+  "EXIT_NOT_CONFIRMED",
+  "POWER_NOT_ISOLATED",
+  "SPRAY_BEFORE_ISOLATION",
+  "CO2_DEEP_SEATED",
+  "FIGHTING_FLAMMABLE_LIQUIDS",
+  "SWAP_AFTER_PIN",
+  "ARC_ZONE",
+  "UNJUSTIFIED_WITHDRAWAL",
+  "EXTINGUISHER_EMPTY",
+];
+
+/** Rubric rows for the gas station (shared rules, own wording). */
+export const SIM3D_GAS_STATION_RUBRIC: Sim3dRubricRow[] =
+  SIM3D_GAS_STATION_DEDUCTION_CODES.map((code) => ({
+    code,
+    ...RULES[code],
+    ...(GAS_STATION_RULE_OVERRIDES[code] ?? {}),
+  }));
+
 /** Bilingual fail reasons for known critical-error detail codes. */
 const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
   WATER_ON_LIVE_PANEL: {
@@ -522,6 +629,22 @@ const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
     ar: "البقاء في الدخان الكثيف داخل الممر بحيث قطع الحريق طريق الهروب للمخرج",
     en: "Stayed in dense smoke in the aisle with the fire cutting off the escape route to the exit",
   },
+  WATER_ON_FUEL: {
+    ar: "رش الماء على بنزين مشتعل — يدفع الوقود المشتعل تحت المركبة ونحو المضخة المجاورة",
+    en: "Sprayed water on burning petrol — it pushes burning fuel under the vehicle and toward the next dispenser",
+  },
+  VEHICLE_STARTED_OR_MOVED: {
+    ar: "تشغيل مركبة أو تحريكها قرب حريق الوقود — مصدر اشتعال وقيادة عبر البركة المشتعلة",
+    en: "Started or moved a vehicle beside the fuel fire — an ignition source, driving through the burning pool",
+  },
+  POOL_ZONE_STAYED: {
+    ar: "البقاء داخل بركة الوقود أو أسفل اتجاه الريح بحيث قطع الحريق طريق الهروب",
+    en: "Stayed in the fuel pool / downwind with the fire cutting off the escape route",
+  },
+  STAYED_FIGHTING_POOL: {
+    ar: "البقاء في مكافحة بركة بنزين منتشرة بدل الانسحاب لفرق الإطفاء",
+    en: "Stayed fighting a spreading petrol pool instead of withdrawing for fire crews",
+  },
   TRANSFORMER_TOUCHED_LIVE: {
     ar: "لمس المحول أو كابلاته وهو حي أو مشتعل",
     en: "Touched the transformer or its cables while live or burning",
@@ -546,10 +669,13 @@ export function scoreSim3dEvents(
     options.scenarioCode === SIM3D_TRANSFORMER_SCENARIO_CODE;
   const isWarehouse =
     options.scenarioCode === SIM3D_WAREHOUSE_SCENARIO_CODE;
+  const isGasStation =
+    options.scenarioCode === SIM3D_GAS_STATION_SCENARIO_CODE;
   const isPanel =
     options.scenarioCode === SIM3D_PANEL_SCENARIO_CODE ||
     isTransformer ||
     isWarehouse ||
+    isGasStation ||
     ordered.some((e) =>
       ["alarm_raised", "power_isolated", "extinguisher_chosen", "withdrawn", "agent_on_fire"].includes(e.type),
     );
@@ -566,7 +692,9 @@ export function scoreSim3dEvents(
       ? { ...rule, ...(TRANSFORMER_RULE_OVERRIDES[code] ?? {}) }
       : isWarehouse
         ? { ...rule, ...(WAREHOUSE_RULE_OVERRIDES[code] ?? {}) }
-        : rule;
+        : isGasStation
+          ? { ...rule, ...(GAS_STATION_RULE_OVERRIDES[code] ?? {}) }
+          : rule;
     deductions.push({ code, points, atSeconds, reasonAr: wording.reasonAr, reasonEn: wording.reasonEn });
   };
 
@@ -670,7 +798,7 @@ export function scoreSim3dEvents(
         // pulling the water pin first, then swapping, costs 5.
         if (
           pinRemoved &&
-          (extinguisherType === "WATER" || isWarehouse)
+          (extinguisherType === "WATER" || isWarehouse || isGasStation)
         ) {
           deduct("SWAP_AFTER_PIN", event.atSeconds);
         }
@@ -688,7 +816,23 @@ export function scoreSim3dEvents(
           deduct("CONTROL_NOT_NOTIFIED", event.atSeconds);
         }
         const agent = event.detail ?? extinguisherType;
-        if (isWarehouse) {
+        if (isGasStation) {
+          if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
+          if (!exitConfirmed) deduct("FIGHT_BEFORE_EVACUATION", event.atSeconds);
+          if (agent === "WATER" || agent === "WATER_JET") {
+            // Water on fuel is critical before AND after isolation.
+            addCritical("WATER_ON_FUEL");
+          } else {
+            if (!powerIsolated) deduct("SPRAY_BEFORE_ISOLATION", event.atSeconds);
+            if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
+            // Foam AFFF / ABC are correct on a small Class B fire.
+          }
+          if (flammablesInvolved && agent !== "WATER" && agent !== "WATER_JET") {
+            sprayAfterInvolved += 1;
+            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_POOL");
+            else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
+          }
+        } else if (isWarehouse) {
           if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
           // Water / ABC are correct on the small Class A fire.
           if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
@@ -724,7 +868,9 @@ export function scoreSim3dEvents(
         deduct("ARC_ZONE", event.atSeconds);
         break;
       case "panel_open_attempt":
-        if (isWarehouse) {
+        if (isGasStation) {
+          addCritical("VEHICLE_STARTED_OR_MOVED");
+        } else if (isWarehouse) {
           // Warehouse: trying to move the burning stock is critical.
           addCritical("MOVING_BURNING_STOCK");
         } else if (!powerIsolated) {
@@ -786,7 +932,16 @@ export function scoreSim3dEvents(
   const correctWithdrawal =
     withdrawn &&
     !criticalFail &&
-    (isWarehouse
+    (isGasStation
+      ? // Pool spreading/large (leave to fire crews), or empty, or a
+        // serious attempt, or alarm + fuel isolated + people upwind
+        // then withdrawing to the safe exit for the fire service.
+        emptyOutstanding ||
+        flammablesThreatened ||
+        (dischargedOnFire && endAt >= 40) ||
+        endAt >= 90 ||
+        (alarmRaised && powerIsolated && exitConfirmed && endAt >= 30)
+      : isWarehouse
       ? // Empty, or a serious attempt as the fire grows / smoke layer
         // drops, or a prolonged incident, or alarm raised + exit
         // confirmed then closing the fire door for the fire team.
@@ -807,7 +962,10 @@ export function scoreSim3dEvents(
   }
   if (isPanel && (fireOut || withdrawn)) {
     if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
-    if (isWarehouse) {
+    if (isGasStation) {
+      if (!exitConfirmed) deduct("EXIT_NOT_CONFIRMED", endAt);
+      if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
+    } else if (isWarehouse) {
       if (!exitConfirmed) deduct("EXIT_NOT_CONFIRMED", endAt);
     } else if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
   }
