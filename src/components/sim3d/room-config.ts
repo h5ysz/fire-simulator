@@ -6,7 +6,7 @@
 // and the PASS test loop from this config. Each room adds its own
 // environment builder keyed by `environment`, plus the scenario rules
 // below (pre-steps, correct/wrong extinguisher, critical errors,
-// safe-withdrawal decision). Kitchen + electrical panel + transformer yard + warehouse are implemented; the rest are
+// safe-withdrawal decision). Kitchen + electrical panel + transformer yard + warehouse + gas station are implemented; the rest are
 // approved design specs ready to build against.
 //
 // Trainer notes that apply to every room:
@@ -235,51 +235,58 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
   {
     scenarioCode: "GASOLINE_FIRE",
     roomCode: "GAS_STATION",
-    title: { ar: "محطة البنزين", en: "Gas station" },
-    implemented: false,
+    title: { ar: "محطة البنزين — حريق عند مضخة وقود", en: "Gas station — petrol pump fire" },
+    implemented: true,
     environment: "gas-station",
     learningObjective: {
-      ar: "إيقاف مضخات الوقود بزر الطوارئ أولًا، منع تشغيل المركبات، ثم إطفاء حريق وقود سطحي صغير بالبودرة/الرغوة من اتجاه الريح الآمن.",
-      en: "Hit the emergency fuel shut-off first, stop vehicles starting, then tackle a small surface fuel fire with powder/foam from upwind.",
+      ar: "خرطوم تالف عند المضخة 3 يسكب البنزين بجانب مركبة عميل واشتعل البخار عند قاعدة المضخة، وعميلان عند المضخة المجاورة وزر الإيقاف الطارئ عن بُعد قرب المخرج الآمن. الأشخاص أولًا: إخلاء العملاء عكس اتجاه الريح، الإنذار، عزل الوقود عن بُعد، ثم فقط إن بقي الحريق صغيرًا في بدايته رغوة/ABC من عكس الريح ومسافة آمنة والمخرج خلفك — وبركة بعرض مترين لفرق الإطفاء.",
+      en: "A split hose at pump 3 spills petrol beside a customer vehicle and vapour ignites at the dispenser base; two customers are at the next pump and the remote emergency stop is beside the safe exit. People first: evacuate customers upwind, alarm, remote fuel isolation, then only if still small and incipient foam/ABC from upwind at a safe distance with the exit behind — a two-metre pool belongs to fire crews.",
     },
-    fireSource: { ar: "تسرب بنزين من خرطوم مضخة اشتعل على الأرضية حول مركبة", en: "Petrol leaking from a dispenser hose, burning on the forecourt around a vehicle" },
+    fireSource: { ar: "تسرب بنزين من خرطوم مضخة تالف اشتعل على ساحة المحطة حول مركبة عند المضخة 3", en: "Petrol leaking from a split dispenser hose, burning on the forecourt around a vehicle at pump 3" },
     fireClass: "B (flammable liquids)",
     extinguishers: [
-      {
-        type: "DRY_POWDER_ABC",
-        label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
-        correct: true,
-        note: { ar: "تخنق لهب الوقود بسرعة وتمنع إعادة الاشتعال مؤقتًا", en: "Rapidly knocks down fuel flames" },
-      },
       {
         type: "FOAM_AFFF",
         label: { ar: "رغوة AFFF", en: "AFFF foam" },
         correct: true,
-        note: { ar: "تكوّن طبقة على سطح الوقود تمنع تصاعد الأبخرة", en: "Blankets the fuel surface and suppresses vapour" },
+        note: { ar: "تكوّن طبقة على سطح الوقود تمنع تصاعد الأبخرة وإعادة الاشتعال", en: "Blankets the fuel surface and suppresses vapour and re-ignition" },
+      },
+      {
+        type: "DRY_POWDER_ABC",
+        label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
+        correct: true,
+        note: { ar: "تخنق لهب الوقود بسرعة لحريق صغير في بدايته", en: "Rapidly knocks down fuel flames on a small incipient fire" },
+      },
+      {
+        type: "CO2",
+        label: { ar: "ثاني أكسيد الكربون CO₂", en: "Carbon dioxide (CO₂)" },
+        correct: false,
+        note: { ar: "لا يكوّن طبقة على بركة بنزين في الهواء الطلق، فيعيد البخار الاشتعال", en: "No blanket on an outdoor petrol pool; vapour re-ignites" },
       },
       {
         type: "WATER_JET",
         label: { ar: "ماء بتيار مباشر", en: "Water jet" },
         correct: false,
         criticalIfUsed: true,
-        note: { ar: "ينشر الوقود المشتعل ويوسّع بقعة الحريق", en: "Spreads burning fuel and enlarges the fire" },
+        note: { ar: "يدفع البنزين المشتعل تحت المركبة ونحو المضخة المجاورة ويوسّع الحريق", en: "Pushes burning petrol under the vehicle and toward the next dispenser" },
       },
     ],
     preSteps: [
-      { ar: "الضغط على زر إيقاف الطوارئ لعزل المضخات", en: "Press the emergency stop to isolate dispensers" },
-      { ar: "إطلاق الإنذار وإخلاء الزبائن ومنع تشغيل أي مركبة", en: "Raise the alarm, evacuate customers, stop any vehicle starting" },
-      { ar: "الوقوف عكس اتجاه الريح وعلى مسافة آمنة من المركبة", en: "Stand upwind at a safe distance from the vehicle" },
+      { ar: "إخلاء العملاء عكس اتجاه الريح ومنع تشغيل أو تحريك أي مركبة ومنع الدخول", en: "Evacuate customers upwind, stop any vehicle starting/moving, block entry" },
+      { ar: "إطلاق الإنذار اليدوي من المخرج الآمن والاتصال بالإطفاء", en: "Raise the manual alarm from the safe exit and call the fire service" },
+      { ar: "الضغط على زر إيقاف الوقود الطارئ عن بُعد قرب المخرج الآمن إن أمكن بأمان، قبل أي مكافحة", en: "Press the remote fuel emergency stop beside the safe exit if safely reachable, before fighting" },
+      { ar: "الوقوف عكس اتجاه الريح وعلى مسافة آمنة والمخرج خلفك، خارج مجرى الوقود", en: "Stand upwind at a safe distance with the exit behind you, out of the fuel flow path" },
     ],
     passSequence: PASS,
     criticalErrors: [
-      { ar: "بدء الإطفاء قبل عزل مضخات الوقود", en: "Fighting the fire before isolating the fuel dispensers" },
-      { ar: "رش تيار ماء مباشر على البنزين المشتعل", en: "Directing a water jet onto burning petrol" },
-      { ar: "الوقوف في مجرى الوقود المتسرب أو أسفل اتجاه الريح", en: "Standing in the fuel flow path or downwind" },
+      { ar: "رش تيار ماء على البنزين المشتعل (قبل العزل أو بعده)", en: "Directing a water jet onto burning petrol (before or after isolation)" },
+      { ar: "تشغيل مركبة أو قيادتها عبر البركة المشتعلة لإبعادها عن المضخة", en: "Starting a vehicle or driving it through the burning pool to clear the pump" },
+      { ar: "البقاء في مكافحة بركة منتشرة بعرض مترين، أو الوقوف في مجرى الوقود/أسفل الريح بحيث ينقطع الهروب", en: "Staying fighting a spreading two-metre pool, or standing in the fuel path/downwind with escape cut off" },
     ],
     safeWithdrawal: [
-      { ar: "استمرار تسرب الوقود واتساع بقعة الحريق", en: "Fuel still leaking and the pool fire growing" },
-      { ar: "امتداد اللهب لخزان المركبة أو المضخة نفسها", en: "Flames reaching the vehicle tank or the dispenser itself" },
-      { ar: "سماع صفير/انتفاخ خزان أو أسطوانة", en: "Hissing or swelling tank/cylinder" },
+      { ar: "انتشار بركة البنزين أو وصولها لعرض مترين أسفل المضخة — لفرق الإطفاء بالرغوة", en: "Petrol pool spreading or reaching two metres wide below the dispenser — for fire crews with foam" },
+      { ar: "استمرار تسرب الوقود رغم العزل أو امتداد اللهب لخزان المركبة أو المضخة نفسها", en: "Fuel still leaking despite isolation, or flames reaching the vehicle tank or dispenser itself" },
+      { ar: "نفاد الطفاية أو عدم تراجع اللهب بعد محاولة جدية", en: "Extinguisher empty or flames not receding after a serious attempt" },
     ],
     safeDistanceM: 2.5,
     scenarioSeconds: 180,

@@ -19,7 +19,7 @@
 //
 // Banks are keyed by scenarioCode: the kitchen bank is admin-editable
 // (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel,
-// transformer and warehouse rooms use their code banks below. Either
+// transformer, warehouse and gas-station rooms use their code banks below. Either
 // way the bank is frozen into the pending attempt at submit time.
 
 export interface Sim3dQuestion {
@@ -346,11 +346,93 @@ export const SIM3D_WAREHOUSE_QUESTIONS: Sim3dQuestion[] = [
   },
 ];
 
+
+export const SIM3D_GAS_STATION_QUESTIONS: Sim3dQuestion[] = [
+  {
+    id: "gas-vapour-hazard",
+    textEn: "Which hazard makes a petrol pump fire different from a paper fire?",
+    textAr: "أي خطر يجعل حريق مضخة البنزين مختلفًا عن حريق الورق؟",
+    options: [
+      { id: "a", en: "Petrol vapour is heavier than air and can flash back or explode far from the visible flame", ar: "بخار البنزين أثقل من الهواء ويمكن أن يعود باللهب أو ينفجر بعيدًا عن اللهب المرئي" },
+      { id: "b", en: "The station canopy may block the sun", ar: "قد تحجب مظلة المحطة الشمس" },
+      { id: "c", en: "The vehicle may need refuelling later", ar: "قد تحتاج المركبة إلى الوقود لاحقًا" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "gas-first-action",
+    textEn: "A split hose spills petrol at pump 3 and vapour ignites; two customers are at the next pump. What is your first action?",
+    textAr: "خرطوم تالف يسكب البنزين عند المضخة 3 واشتعل البخار؛ وعميلان عند المضخة المجاورة. ما إجراؤك الأول؟",
+    options: [
+      { id: "a", en: "Throw water on the spill to dilute the petrol and wash it into the drain", ar: "ألقي الماء على الانسكاب لتخفيف البنزين ودفعه إلى المصرف" },
+      { id: "b", en: "Raise the manual alarm from the safe exit, press the remote fuel emergency stop only if safely reachable, evacuate upwind and call the fire service", ar: "أطلق الإنذار اليدوي من المخرج الآمن، وأضغط إيقاف الوقود الطارئ عن بُعد فقط إن أمكن بأمان، وأخلي عكس اتجاه الريح وأتصل بالإطفاء" },
+      { id: "c", en: "Drive the customer vehicle away from the pump first", ar: "أقود مركبة العميل بعيدًا عن المضخة أولًا" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "gas-extinguisher-choice",
+    textEn: "A small fuel spill fire is at the pump (Class B). If trained and it is safe, which extinguisher is suitable?",
+    textAr: "حريق وقود صغير عند المضخة (فئة B). إذا كان الشخص مدربًا والظرف آمنًا، ما الطفاية المناسبة؟",
+    options: [
+      { id: "a", en: "Water jet extinguisher", ar: "طفاية ماء بدفق مباشر" },
+      { id: "b", en: "Dry chemical powder (ABC/BC) or foam suitable for flammable liquid fires, only for a small incipient fire", ar: "مسحوق كيميائي جاف (ABC/BC) أو رغوة مناسبة لحرائق السوائل المشتعلة، فقط لحريق صغير في بدايته" },
+      { id: "c", en: "Class K wet chemical extinguisher", ar: "طفاية كيميائية رطبة فئة K" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "gas-pool-two-metres",
+    textEn: "The petrol pool is now two metres wide below the dispenser. What is your role?",
+    textAr: "أصبحت بركة البنزين بعرض مترين أسفل المضخة. ما دورك؟",
+    options: [
+      { id: "a", en: "Keep everyone out, confirm remote fuel isolation and let the fire service handle this pool fire with suitable foam", ar: "أبعد الجميع وأتأكد من عزل الوقود عن بُعد وأترك لفرقة الإطفاء التعامل مع البركة برغوة مناسبة" },
+      { id: "b", en: "Drive the customer vehicle through the flames to clear the pump", ar: "أقود مركبة العميل عبر اللهب لإبعادها عن المضخة" },
+      { id: "c", en: "Approach with any extinguisher from downwind", ar: "أقترب بأي طفاية من أسفل اتجاه الريح" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "gas-vehicle",
+    textEn: "Why must no vehicle be started or moved beside the fuel fire?",
+    textAr: "لماذا لا تُشغَّل أي مركبة أو تُحرَّك قرب حريق الوقود؟",
+    options: [
+      { id: "a", en: "Starting creates an ignition source and driving through the pool splashes burning petrol under the canopy, cutting off the exit", ar: "التشغيل يحدث مصدر اشتعال، والقيادة عبر البركة تنثر البنزين المشتعل تحت المظلة وتقطع طريق الخروج" },
+      { id: "b", en: "It only wastes fuel", ar: "يهدر الوقود فقط" },
+      { id: "c", en: "Moving vehicles is fine if done quickly", ar: "تحريك المركبات مقبول إذا تم بسرعة" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "gas-upwind",
+    textEn: "Where do you stand if you tackle a small incipient fuel fire after isolation?",
+    textAr: "أين تقف إذا عالجت حريق وقود صغيرًا في بدايته بعد العزل؟",
+    options: [
+      { id: "a", en: "In the fuel flow path, close to the dispenser", ar: "في مجرى الوقود المتسرب، قريبًا من المضخة" },
+      { id: "b", en: "Upwind at a safe distance, exit behind you, sweeping foam/ABC across the base of the pool", ar: "عكس اتجاه الريح على مسافة آمنة والمخرج خلفك، مع تحريك الرغوة/ABC على قاعدة البركة" },
+      { id: "c", en: "Downwind so the smoke shows the wind direction", ar: "مع اتجاه الريح ليدلّك الدخان على اتجاهها" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "gas-sequence",
+    textEn: "Which sequence is correct for a petrol fire?",
+    textAr: "أي تسلسل صحيح لحريق بنزين؟",
+    options: [
+      { id: "a", en: "Use a water jet at the dispenser → then send customers to the exit", ar: "استخدم نفاثة ماء على المضخة ← ثم وجّه العملاء إلى المخرج" },
+      { id: "b", en: "Drive through the spill to move the vehicle → then isolate the pumps", ar: "اعبر الانسكاب بالمركبة لإبعادها ← ثم اعزل المضخات" },
+      { id: "c", en: "Raise the manual alarm → remote fuel stop if safe → evacuate upwind and block entry → call the fire service → leave a spreading pool to fire crews with foam", ar: "أطلق الإنذار اليدوي ← إيقاف الوقود عن بُعد إن كان آمنًا ← أخلِ عكس الريح وامنع الدخول ← اتصل بالإطفاء ← اترك البركة المنتشرة لفرق مختصة بالرغوة" },
+    ],
+    correctId: "c",
+  },
+];
+
 /** Question bank for a scenario (kitchen bank is the legacy default). */
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "ELECTRICAL_PANEL_FIRE") return SIM3D_PANEL_QUESTIONS;
   if (scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE") return SIM3D_TRANSFORMER_QUESTIONS;
   if (scenarioCode === "WAREHOUSE_FIRE") return SIM3D_WAREHOUSE_QUESTIONS;
+  if (scenarioCode === "GASOLINE_FIRE") return SIM3D_GAS_STATION_QUESTIONS;
   return SIM3D_QUESTIONS;
 }
 
