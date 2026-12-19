@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { fail, handle, ok, pageParams, requireUser } from "@/lib/api/http";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
 import { passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultStatusFor } from "@/lib/simulations/grading";
+import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simulations/trainer-attribution";
+import { isAdmin } from "@/lib/simulations/ownership";
 
 function csvCell(value: unknown): string {
   const text = value == null ? "" : String(value);
@@ -20,6 +22,17 @@ export async function GET(request: Request) {
     const from = searchParams.get("from");
     const to = searchParams.get("to");
     const format = searchParams.get("format");
+    // Admin-only trainer filter; a trainer's scope already limits them to
+    // their own rows, so the parameter can never widen their view.
+    const trainerId = isAdmin(auth.user) ? searchParams.get("trainerId") : null;
+    // Course section filter: FIRE (all fire rooms) | DRIVING.
+    const course = searchParams.get("course");
+    const courseWhere =
+      course === "DRIVING"
+        ? { scenario: { code: "DEFENSIVE_DRIVING" } }
+        : course === "FIRE"
+          ? { scenario: { code: { not: "DEFENSIVE_DRIVING" } } }
+          : {};
 
     const where = {
       // Admin sees everyone; a trainer only their own trainees.
@@ -27,6 +40,7 @@ export async function GET(request: Request) {
       isPreview: false,
       status: { in: ["SUBMITTED", "GRADED"] as never[] },
       ...(scenarioId ? { scenarioId } : {}),
+      ...courseWhere,
       ...(outcome === "PASS" ? { scorePercent: { gte: 70 } } : {}),
       ...(outcome === "FAIL" ? { scorePercent: { lt: 70 } } : {}),
       ...(from || to
@@ -47,35 +61,60 @@ export async function GET(request: Request) {
         nationalId: true, companyName: true, courseName: true, isPublic: true,
         mode: true, status: true, scorePercent: true, passed: true, answers: true,
         criticalFail: true, timedOut: true, startedAt: true, submittedAt: true,
-        durationSec: true,
-        scenario: { select: { id: true, refNumber: true, title: true, titleAr: true, category: true, passScore: true } },
+        durationSec: true, createdBy: true, assignmentId: true,
+        scenario: { select: { id: true, code: true, refNumber: true, title: true, titleAr: true, category: true, passScore: true } },
         result: { select: { grade: true, scorePercent: true, passed: true, criticalFail: true } },
-        testLink: { select: { refNumber: true } },
+        testLink: { select: { refNumber: true, createdBy: true } },
       },
       orderBy: { submittedAt: "desc" },
-      ...(format === "csv" ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
+      ...(format === "csv" || trainerId ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
 
-    const mapped = rawRows.map(({ answers, ...row }) => {
+    // Resolve which trainer each result belongs to (link creator first).
+    const assignmentIds = [...new Set(rawRows.map((row) => row.assignmentId).filter((id): id is string => Boolean(id)))];
+    const assignments = assignmentIds.length
+      ? await db.simulationAssignment.findMany({ where: { id: { in: assignmentIds } }, select: { id: true, assignedBy: true } })
+      : [];
+    const assignedById = new Map(assignments.map((row) => [row.id, row.assignedBy]));
+    const ownerIds = [...new Set(rawRows.map((row) => trainerOwnerId({
+      createdBy: row.createdBy,
+      testLinkCreatedBy: row.testLink?.createdBy ?? null,
+      assignmentAssignedBy: row.assignmentId ? assignedById.get(row.assignmentId) ?? null : null,
+    })).filter((id): id is string => Boolean(id)))];
+    const owners = ownerIds.length
+      ? await db.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, fullName: true, role: true } })
+      : [];
+    const usersById = new Map(owners.map((user) => [user.id, user]));
+
+    const mapped = rawRows.map(({ answers, createdBy, assignmentId, ...row }) => {
+      const trainer = trainerAttribution({
+        createdBy,
+        testLinkCreatedBy: row.testLink?.createdBy ?? null,
+        assignmentAssignedBy: assignmentId ? assignedById.get(assignmentId) ?? null : null,
+      }, usersById);
       const withdrawn = readWithdrawnStatus(answers);
       const passed = withdrawn ? false : passedForFinalScore(row.scorePercent, row.passed, row.result?.grade);
       return {
       ...row,
+      trainer,
       withdrawn,
       status: resultStatusFor({ passed, grade: row.result?.grade, withdrawn }),
       passed,
       result: row.result ? { ...row.result, passed: withdrawn ? false : passedForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.passed, row.result.grade) ?? row.result.passed, grade: gradeForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.grade) } : null,
       };
     });
-    const rows = outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn) : outcome === "FAIL" ? mapped.filter((row) => !row.withdrawn) : mapped;
+    const byOutcome = outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn) : outcome === "FAIL" ? mapped.filter((row) => !row.withdrawn) : mapped;
+    const rows = trainerId ? byOutcome.filter((row) => trainerFilterKey(row.trainer) === trainerId) : byOutcome;
 
     if (format === "csv") {
       const header = [
         "Attempt",
         "Trainee",
+        "Trainer / المدرب",
         "National ID / Iqama",
         "Company",
         "Course",
+        "Course section / قسم الدورة",
         "Scenario",
         "Reference",
         "Test link",
@@ -92,9 +131,11 @@ export async function GET(request: Request) {
         [
           row.refNumber,
           row.traineeName,
+          row.trainer.id ? row.trainer.name : "Administration / الإدارة",
           row.nationalId ?? row.employeeId,
           row.companyName,
           row.courseName,
+          row.scenario.code === "DEFENSIVE_DRIVING" ? "Defensive Driving / القيادة الوقائية" : "Fire Safety / سلامة الحرائق",
           row.scenario.title,
           row.scenario.refNumber,
           row.testLink?.refNumber ?? "",
@@ -119,6 +160,7 @@ export async function GET(request: Request) {
       }) as never;
     }
 
-    return ok(rows);
+    const { skip, pageSize } = pageParams(request.url);
+    return ok(trainerId ? rows.slice(skip, skip + pageSize) : rows);
   });
 }

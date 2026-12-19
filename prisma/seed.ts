@@ -1096,6 +1096,118 @@ const SCENARIOS: ScenarioSpec[] = [
       ],
     },
   },
+  {
+    code: "DEFENSIVE_DRIVING",
+    title: ["Defensive Driving — one journey, get in to arrive", "القيادة الوقائية — رحلة واحدة من الركوب إلى الوصول"],
+    description: [
+      "One long defensive-driving journey (SAF18): prepare the car, seatbelt and mirrors, then anticipate road hazards — following distance, stop sign, indicators and mirror checks, traffic light, school zone and pedestrian, speed bump, ringing phone, giving way, rain and overtaking blind spot — until you arrive safely. Leaving before arrival is Withdrawn, never a pass.",
+      "رحلة قيادة وقائية واحدة طويلة (SAF18): تجهيز السيارة وحزام الأمان والمرايا، ثم توقّع مخاطر الطريق — مسافة الأمان، علامة قف، الإشارات وفحص المرايا، إشارة المرور، منطقة المدرسة والمشاة، المطب، الجوال الرنان، إفساح الطريق، المطر ونقطة التجاوز العمياء — حتى الوصول بسلام. الخروج قبل الوصول «منسحب» وليس نجاحًا.",
+    ],
+    category: "DEFENSIVE_DRIVING",
+    fireClass: "Defensive driving (SAF18)",
+    difficulty: "MEDIUM",
+    minutes: 7,
+    scene: "DEFENSIVE_DRIVING",
+    published: true,
+    flow: {
+      intro: [
+        "You are about to drive one journey from getting in the car to arriving safely. Defensive driving is skill, caution and vigilance in full compliance with traffic rules: anticipate the risk, know what to do, take the correct action. Safe Driving Equation = Attention + Caution + Rules.",
+        "ستقود رحلة واحدة من ركوب السيارة إلى الوصول بسلام. القيادة الوقائية مهارة وحذر ويقظة مع الالتزام الكامل بقواعد المرور: توقّع الخطر، واعرف ما تفعل، واتخذ الإجراء الصحيح. معادلة القيادة الآمنة = الانتباه + الحذر + الالتزام بالقواعد.",
+      ],
+      hazard: {
+        en: "Before moving off, what is the correct preparation?",
+        ar: "قبل التحرك، ما التجهيز الصحيح؟",
+        correct: [
+          "Adjust the seat and mirrors, fasten the seat belt (all passengers), check gauges and warnings, start the engine, release the handbrake and check the blind spot.",
+          "ضبط المقعد والمرايا، ربط حزام الأمان (لجميع الركاب)، فحص العدادات والتحذيرات، تشغيل المحرك، تحرير فرامل اليد وفحص النقطة العمياء.",
+        ],
+        wrong: [
+          ["Move off first and fasten the belt while driving.", "التحرك أولًا وربط الحزام أثناء القيادة."],
+          ["The airbag replaces the seat belt, so skip it.", "الوسادة الهوائية تغني عن الحزام، فتخطَّه."],
+        ],
+      },
+      action1: {
+        en: "The car ahead brakes suddenly. What keeps you safe?",
+        ar: "فرملت السيارة أمامك فجأة. ما الذي يحميك؟",
+        correct: [
+          "A safe following distance kept in advance (2 seconds normally, 4+ in rain) and early anticipation — ease off before braking is forced.",
+          "مسافة أمان محفوظة مسبقًا (ثانيتان عادة، و4 فأكثر في المطر) وتوقّع مبكر — التخفيف قبل أن تُفرض الفرملة.",
+        ],
+        acceptable: [
+          "Brake firmly in your lane without swerving into the blind spot.",
+          "الفرملة بقوة في مسارك دون انحراف للنقطة العمياء.",
+        ],
+        unsafe: [
+          "Tailgate closely so nobody cuts in, then swerve around.",
+          "الالتصاق بالسيارة أمامك حتى لا يدخل أحد، ثم الانحراف حولها.",
+        ],
+        safeNote: [
+          "Distance bought you time: you stop smoothly with space to spare.",
+          "المسافة منحتك وقتًا: توقفت بسلاسة مع مساحة فائضة.",
+        ],
+        riskNote: [
+          "Reaction time is about 3/4 second — at 120 km/h that is 25 metres before braking even starts.",
+          "زمن رد الفعل نحو 3/4 ثانية — عند 120 كم/ساعة هذا 25 مترًا قبل بدء الفرملة أصلًا.",
+        ],
+      },
+      extinguisher: {
+        en: "Your phone rings while driving. What is correct?",
+        ar: "رنّ جوالك أثناء القيادة. ما الصحيح؟",
+        correct: [
+          "Never answer or text while driving — phone use combines visual, manual and cognitive distraction. Pull over safely if you must take the call.",
+          "لا ترد ولا تراسل أثناء القيادة أبدًا — الجوال يجمع التشتت البصري واليدوي والذهني. توقف بأمان إن لزم الرد.",
+        ],
+        wrong: [
+          ["Answer quickly with one hand.", "الرد بسرعة بيد واحدة."],
+          ["Read the message while moving slowly.", "قراءة الرسالة أثناء التحرك ببطء."],
+        ],
+        note: [
+          "Phone use multiplies accident risk about four times; texting can mean 5 seconds blind.",
+          "استخدام الجوال يضاعف خطر الحادث نحو أربع مرات؛ والمراسلة قد تعني 5 ثوانٍ من العمى.",
+        ],
+      },
+      action2: {
+        en: "You must turn / change lanes with traffic beside you. What is correct?",
+        ar: "يجب أن تنعطف / تغيّر المسار وحركة المرور بجانبك. ما الصحيح؟",
+        correct: [
+          "MSPSL / MSSSM: mirrors, signal about 5 seconds before, position, slow down, look — including a shoulder blind-spot check — then move only on a safe gap.",
+          "MSPSL / MSSSM: المرايا، الإشارة قبلها بنحو 5 ثوانٍ، الموضع، التخفيف، النظر — مع فحص الكتف للنقطة العمياء — ثم التحرك بفجوة آمنة فقط.",
+        ],
+        acceptable: [
+          "Wait for a clearly safe gap rather than forcing the manoeuvre.",
+          "انتظار فجوة آمنة واضحة بدل فرض المناورة.",
+        ],
+        critical: [
+          "Turn or change lanes without mirrors, signal or blind-spot check.",
+          "الانعطاف أو تغيير المسار دون مرايا أو إشارة أو فحص النقطة العمياء.",
+        ],
+        safeEnd: [
+          "You arrive and park safely: anticipation, distance, mirrors and signals carried the whole journey.",
+          "وصلت ووقفت بأمان: التوقّع والمسافة والمرايا والإشارات حملت الرحلة كلها.",
+        ],
+        riskEnd: [
+          "A vehicle in the blind spot is invisible in the mirrors — turning into it is a real accident, and the journey ends there.",
+          "المركبة في النقطة العمياء غير مرئية في المرايا — الانعطاف نحوها حادث حقيقي، وتنتهي الرحلة هناك.",
+        ],
+      },
+      finalCheck: {
+        en: "Which sequence is correct for the whole journey?",
+        ar: "أي تسلسل صحيح للرحلة كلها؟",
+        correct: [
+          "Prepare (seat, mirrors, belt, gauges, blind spot) → anticipate and keep distance → mirrors + signal before every turn → obey signs and lights → arrive safely. Leaving early is Withdrawn.",
+          "التجهيز (المقعد، المرايا، الحزام، العدادات، النقطة العمياء) ← التوقّع وحفظ المسافة ← المرايا والإشارة قبل كل انعطاف ← الالتزام بالعلامات والإشارات ← الوصول بسلام. الخروج المبكر «منسحب».",
+        ],
+        wrong: [
+          ["Drive first, prepare while moving, answer the phone on the way.", "القيادة أولًا، والتجهيز أثناء التحرك، والرد على الجوال في الطريق."],
+          ["Speed up in rain to get home sooner.", "الإسراع في المطر للوصول أبكر."],
+        ],
+      },
+      debrief: [
+        "Defensive driver: Attention + Caution + Rules. Seat belt always, mirrors every 5–8 seconds, 2-second following distance (4+ in rain), signal 5 seconds before turning, MSPSL at intersections and roundabouts, MSSSM for lane changes and overtaking, never the phone while driving, slow for school zones, bumps and rain. Minor accident: Najm; major: 911; never flee the scene.",
+        "السائق الوقائي: الانتباه + الحذر + الالتزام بالقواعد. الحزام دائمًا، المرايا كل 5–8 ثوانٍ، مسافة ثانيتين (4 فأكثر في المطر)، الإشارة قبل الانعطاف بـ5 ثوانٍ، MSPSL عند التقاطعات والدوارات، MSSSM لتغيير المسار والتجاوز، لا جوال أثناء القيادة أبدًا، والتخفيف عند المدارس والمطبات والمطر. حادث بسيط: نجم؛ كبير: 911؛ ولا هروب من موقع الحادث أبدًا.",
+      ],
+    },
+  },
 ];
 
 // Rooms are the units the administrator opens and closes. All start closed;
@@ -1156,6 +1268,14 @@ const ROOMS: Array<{ code: string; name: string; nameAr: string; description: st
     description: "Hydraulic unit line 3 oil-mist fire with workers moving: direct to muster, e-stop, alarm, isolate, call fire service, headcount 5/6 and report the missing worker.",
     descriptionAr: "حريق رذاذ زيت وحدة هيدروليكية خط 3 وعمال يتحركون: توجيه للتجمع، إيقاف طارئ، إنذار، عزل، اتصال بالإطفاء، عدّ حضور 5/6 والإبلاغ عن المفقود.",
     scenario: "INDUSTRIAL_EQUIPMENT_FIRE",
+  },
+  {
+    code: "DEFENSIVE_DRIVING",
+    name: "Defensive Driving — one journey, get in to arrive",
+    nameAr: "القيادة الوقائية — رحلة واحدة من الركوب إلى الوصول",
+    description: "SAF18 defensive-driving journey: seatbelt and mirrors, following distance, indicators, signs and traffic light, pedestrian, speed bump, phone, rain and overtaking — arrive safely; leaving early is Withdrawn.",
+    descriptionAr: "رحلة قيادة وقائية SAF18: الحزام والمرايا، مسافة الأمان، الإشارات، العلامات وإشارة المرور، المشاة، المطب، الجوال، المطر والتجاوز — الوصول بسلام؛ والخروج المبكر «منسحب».",
+    scenario: "DEFENSIVE_DRIVING",
   },
 ];
 
@@ -1651,6 +1771,47 @@ async function ensureBuiltInStagesOnly() {
       select: { id: true },
     });
     if (!scenario) {
+      // Additive creation for newly added built-in courses (Defensive
+      // Driving): create the room + scenario only; no existing rows,
+      // accounts, attempts or results are touched.
+      const admin = await db.user.findFirst({ where: { role: "ADMIN" }, select: { id: true } });
+      const roomSpec = ROOMS.find((room) => room.scenario === spec.code);
+      let roomId: string | null = null;
+      if (roomSpec && admin) {
+        const roomCount = await db.simulationRoom.count();
+        const room = await db.simulationRoom.upsert({
+          where: { code: roomSpec.code },
+          create: {
+            refNumber: `RM-${String(roomCount + 1).padStart(6, "0")}`,
+            code: roomSpec.code,
+            name: roomSpec.name,
+            nameAr: roomSpec.nameAr,
+            description: roomSpec.description,
+            descriptionAr: roomSpec.descriptionAr,
+            isOpen: false,
+            createdBy: admin.id,
+          },
+          update: {},
+        });
+        roomId = room.id;
+      }
+      if (admin) {
+        const scenarioCount = await db.fireScenario.count();
+        const created = await db.fireScenario.create({
+          data: {
+            ...metaData(spec, roomId),
+            refNumber: `SIM-${String(scenarioCount + 1).padStart(6, "0")}`,
+            createdBy: admin.id,
+            updatedBy: admin.id,
+            status: "PUBLISHED",
+            publishedAt: new Date(),
+          },
+        });
+        await syncBuiltInScenarioStages(created.id, spec);
+        synced += 1;
+        console.log(`  + created ${spec.code} (new built-in course)`);
+        continue;
+      }
       absent += 1;
       continue;
     }

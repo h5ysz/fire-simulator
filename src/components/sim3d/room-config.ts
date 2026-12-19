@@ -475,6 +475,39 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     safeDistanceM: 2.5,
     scenarioSeconds: 300,
   },
+  {
+    scenarioCode: "DEFENSIVE_DRIVING",
+    roomCode: "DEFENSIVE_DRIVING",
+    title: { ar: "القيادة الوقائية — رحلة واحدة من الركوب إلى الوصول", en: "Defensive Driving — one journey, get in to arrive" },
+    implemented: true,
+    environment: "defensive-driving",
+    learningObjective: {
+      ar: "رحلة واحدة طويلة: تجهيز السيارة وحزام الأمان والمرايا، ثم قيادة وقائية تتوقع الخطر قبل حدوثه — مسافة أمان، إشارات ومرايا قبل الانعطاف، علامات مرورية، مشاة، مطر وتجاوز — حتى الوصول بسلام. الانسحاب قبل الوصول = منسحب.",
+      en: "One long journey: prepare the car, seatbelt and mirrors, then drive defensively anticipating hazards — following distance, indicators and mirrors before turns, traffic signs, pedestrians, rain and overtaking — until you arrive safely. Leaving before arrival = Withdrawn.",
+    },
+    fireSource: { ar: "لا حريق — مخاطر الطريق في رحلة واحدة (مادة SAF18)", en: "No fire — road hazards in one journey (SAF18 material)" },
+    fireClass: "Defensive driving (SAF18)",
+    extinguishers: [],
+    preSteps: [
+      { ar: "ضبط المقعد والمرايا وربط حزام الأمان قبل التحرك", en: "Adjust seat and mirrors and fasten the seatbelt before moving" },
+      { ar: "فحص العدادات والتحذيرات، تشغيل المحرك، تحرير فرامل اليد، فحص النقطة العمياء", en: "Check gauges and warnings, start the engine, release the handbrake, blind-spot check" },
+    ],
+    passSequence: [
+      { ar: "توقّع الخطر مبكرًا وخفف قبل أن يفرض عليك الفرملة", en: "Anticipate hazards early and ease off before braking is forced" },
+      { ar: "حافظ على مسافة الأمان وافحص المرايا كل 5–8 ثوانٍ", en: "Keep a safe following distance and check mirrors every 5–8 seconds" },
+      { ar: "مرآة ثم إشارة ثم انعطاف (MSPSL / MSSSM)", en: "Mirror, signal, then turn (MSPSL / MSSSM)" },
+    ],
+    criticalErrors: [
+      { ar: "التحرك دون حزام الأمان", en: "Moving off without the seatbelt" },
+      { ar: "قطع الإشارة الحمراء أو صدم مشاة/مركبة", en: "Running a red light or hitting a pedestrian/vehicle" },
+      { ar: "الرد على الجوال أثناء القيادة", en: "Answering the phone while driving" },
+    ],
+    safeWithdrawal: [
+      { ar: "لا انسحاب: إكمال الرحلة والوصول بسلام هو إكمال المهمة", en: "No withdrawal: completing the journey and arriving safely is mission completion" },
+    ],
+    safeDistanceM: 0,
+    scenarioSeconds: 420,
+  },
 ];
 
 export function getSim3dRoom(scenarioCode: string): Sim3dRoomConfig | undefined {

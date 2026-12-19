@@ -13,6 +13,8 @@ interface SessionView {
   companyName: string | null;
   courseName: string | null;
   examNo: string | null;
+  trainerId?: string | null;
+  trainerName?: string | null;
 }
 
 const EMPTY = {
@@ -23,7 +25,17 @@ const EMPTY = {
   examNo: "",
 };
 
-export function RegisterForm() {
+export function RegisterForm({
+  trainerCode = null,
+  trainerName = null,
+  invalidTrainerCode = false,
+  course = null,
+}: {
+  trainerCode?: string | null;
+  trainerName?: string | null;
+  invalidTrainerCode?: boolean;
+  course?: "FIRE" | "DRIVING" | null;
+}) {
   const { t, isAr } = useI18n();
   const router = useRouter();
   const [form, setForm] = useState({ ...EMPTY });
@@ -63,7 +75,7 @@ export function RegisterForm() {
     setBusy(true);
     setError(null);
     try {
-      await api.post("/api/public/session", form);
+      await api.post("/api/public/session", { ...form, trainerCode, course });
       router.push("/simulate/rooms");
       router.refresh();
     } catch (cause) {
@@ -72,6 +84,20 @@ export function RegisterForm() {
           ? cause.message
           : t("Could not save your details. Check the fields and try again.", "تعذر حفظ بياناتك. تحقق من الحقول وحاول مرة أخرى."),
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitRegistered() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post("/api/public/session", { ...form, trainerCode, course });
+      router.push("/simulate/rooms");
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Could not save your details.", "تعذر حفظ بياناتك."));
     } finally {
       setBusy(false);
     }
@@ -111,6 +137,25 @@ export function RegisterForm() {
           )}
         </div>
 
+        {trainerName && (
+          <div className="rounded-xl border border-sky/25 bg-sky/5 p-3 text-sm text-sky">
+            {t(`Trainer course: ${trainerName}`, `دورة المدرب: ${trainerName}`)}
+            {course === "DRIVING"
+              ? t(" — 🚗 Defensive Driving", " — 🚗 القيادة الوقائية")
+              : course === "FIRE"
+                ? t(" — 🔥 Fire Safety", " — 🔥 سلامة الحرائق")
+                : ""}
+          </div>
+        )}
+        {invalidTrainerCode && (
+          <div className="rounded-xl border border-amber/35 bg-amber/10 p-3 text-sm text-amber">
+            {t(
+              "This trainer QR code is no longer valid. You can still register; your result will go to the administration.",
+              "باركود المدرب هذا لم يعد صالحاً. يمكنك التسجيل، وستذهب نتيجتك إلى الإدارة.",
+            )}
+          </div>
+        )}
+
         {registered && !loading && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky/25 bg-sky/5 p-3">
             <div className="text-sm">
@@ -124,6 +169,11 @@ export function RegisterForm() {
                 {t("Continue to rooms", "المتابعة إلى الغرف")}
                 <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
               </Button>
+              {trainerCode && registered.trainerName !== trainerName && (
+                <Button variant="secondary" size="sm" onClick={() => void submitRegistered()} disabled={busy}>
+                  {t(`Register under ${trainerName}`, `التسجيل عند ${trainerName}`)}
+                </Button>
+              )}
               <Button variant="ghost" size="sm" onClick={() => void changeDetails()} disabled={busy}>
                 {t("Change details", "تغيير البيانات")}
               </Button>

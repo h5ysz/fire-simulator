@@ -589,6 +589,127 @@ export const SIM3D_ARCHIVE_QUESTIONS: Sim3dQuestion[] = [
 ];
 
 /** Question bank for a scenario (kitchen bank is the legacy default). */
+
+/**
+ * Defensive Driving question bank, extracted from Yaser's SAF18
+ * course material (Defensive_Driving_SAF18_FINAL__1.pptx): safe
+ * driving equation, seat belt, mirrors/blind spots, following
+ * distance, MSPSL/MSSSM, indicators, phone distraction, rain,
+ * roundabout priority and accident procedure (Najm/911).
+ */
+export const SIM3D_DRIVING_QUESTIONS: Sim3dQuestion[] = [
+  {
+    id: "driving-equation",
+    textEn: "What is the Safe Driving Equation in the SAF18 course?",
+    textAr: "ما معادلة القيادة الآمنة في مادة SAF18؟",
+    options: [
+      { id: "a", en: "Speed + skill + luck", ar: "السرعة + المهارة + الحظ" },
+      { id: "b", en: "Attention + Caution + Rules", ar: "الانتباه + الحذر + الالتزام بالقواعد" },
+      { id: "c", en: "Power + brakes + tyres", ar: "القوة + الفرامل + الإطارات" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "driving-seatbelt",
+    textEn: "Before moving off, what must you do about the seat belt?",
+    textAr: "قبل التحرك، ماذا يجب أن تفعل بخصوص حزام الأمان؟",
+    options: [
+      { id: "a", en: "Fasten it for yourself and all passengers — moving without it is a critical error", ar: "أربطه لي ولجميع الركاب — التحرك بدونه خطأ حرج" },
+      { id: "b", en: "Fasten it only on highways", ar: "أربطه في الطرق السريعة فقط" },
+      { id: "c", en: "The airbag replaces the seat belt", ar: "الوسادة الهوائية تغني عن الحزام" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "driving-following-distance",
+    textEn: "What following distance does the course teach in normal conditions, and in rain?",
+    textAr: "ما مسافة الأمان التي تعلّمها المادة في الظروف العادية، وفي المطر؟",
+    options: [
+      { id: "a", en: "1 second normally, 2 seconds in rain", ar: "ثانية واحدة عادة، وثانيتان في المطر" },
+      { id: "b", en: "2 seconds normally, 4 seconds or more in rain/wet roads", ar: "ثانيتان عادة، و4 ثوانٍ أو أكثر في المطر والطرق المبللة" },
+      { id: "c", en: "As close as possible so nobody cuts in", ar: "أقرب ما يمكن حتى لا يدخل أحد أمامي" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "driving-mirrors",
+    textEn: "How often should you check your mirrors while driving?",
+    textAr: "كل كم تفحص المرايا أثناء القيادة؟",
+    options: [
+      { id: "a", en: "Every 5–8 seconds", ar: "كل 5–8 ثوانٍ" },
+      { id: "b", en: "Only before parking", ar: "قبل الوقوف فقط" },
+      { id: "c", en: "Once at the start of the trip", ar: "مرة واحدة في بداية الرحلة" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "driving-mspsl",
+    textEn: "At intersections, roundabouts and turns, what does MSPSL mean?",
+    textAr: "عند التقاطعات والدوارات والانعطاف، ماذا تعني MSPSL؟",
+    options: [
+      { id: "a", en: "Move, Speed, Pass, Stop, Leave", ar: "تحرك، سرعة، تجاوز، توقف، غادر" },
+      { id: "b", en: "Mirrors, Signal, Position, Slowdown, Look", ar: "المرايا، الإشارة، الموضع، التخفيف، النظر" },
+      { id: "c", en: "Mirror, Speed, Phone, Signal, Lane", ar: "مرآة، سرعة، جوال، إشارة، مسار" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "driving-indicator",
+    textEn: "When do you signal before turning or changing lanes?",
+    textAr: "متى تعطي الإشارة قبل الانعطاف أو تغيير المسار؟",
+    options: [
+      { id: "a", en: "About 5 seconds before, after checking mirrors and blind spot", ar: "قبلها بنحو 5 ثوانٍ، بعد فحص المرايا والنقطة العمياء" },
+      { id: "b", en: "While already turning", ar: "أثناء الانعطاف نفسه" },
+      { id: "c", en: "Only if another car is honking", ar: "فقط إذا أطلق أحد البوق" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "driving-phone",
+    textEn: "Your phone rings while driving. What does the course teach?",
+    textAr: "رنّ جوالك أثناء القيادة. ماذا تعلّم المادة؟",
+    options: [
+      { id: "a", en: "Answer quickly — it only takes a second", ar: "أرد بسرعة — ثانية واحدة فقط" },
+      { id: "b", en: "Never answer or text while driving; pull over safely if you must take the call", ar: "لا أرد ولا أراسل أثناء القيادة أبدًا؛ أتوقف بأمان إن لزم الرد" },
+      { id: "c", en: "Read the message at the next red light while moving slowly", ar: "أقرأ الرسالة عند الإشارة التالية وأنا أتحرك ببطء" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "driving-rain",
+    textEn: "Driving in rain, what should you do?",
+    textAr: "أثناء القيادة في المطر، ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Reduce speed (about 30%), increase following distance, lights on, avoid sudden braking", ar: "أخفف السرعة (نحو 30%)، وأزيد مسافة الأمان، وأشغّل الأنوار، وأتجنب الفرملة المفاجئة" },
+      { id: "b", en: "Keep the same speed — first rain washes the road clean", ar: "أحافظ على السرعة — أول مطر ينظف الطريق" },
+      { id: "c", en: "Follow closer to see the car ahead", ar: "أقترب أكثر لأرى السيارة أمامي" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "driving-roundabout",
+    textEn: "At a roundabout, who has priority?",
+    textAr: "في الدوار، لمن الأولوية؟",
+    options: [
+      { id: "a", en: "Whoever arrives fastest", ar: "لمن يصل أسرع" },
+      { id: "b", en: "Vehicles already inside the roundabout — yield, enter on a safe gap, signal before exit", ar: "للمركبات داخل الدوار — أفسح الطريق، وأدخل بفجوة آمنة، وأعطي إشارة قبل الخروج" },
+      { id: "c", en: "The largest vehicle", ar: "للمركبة الأكبر" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "driving-accident",
+    textEn: "After a minor accident with no injuries, and after a major accident, who do you call in KSA?",
+    textAr: "بعد حادث بسيط دون إصابات، وبعد حادث كبير، بمن تتصل في المملكة؟",
+    options: [
+      { id: "a", en: "Minor: Najm; major: 911 — and never flee the scene", ar: "البسيط: نجم؛ الكبير: 911 — ولا أهرب من موقع الحادث أبدًا" },
+      { id: "b", en: "Drive away if the car still moves", ar: "أغادر إن كانت السيارة ما زالت تتحرك" },
+      { id: "c", en: "Only call if the other driver asks", ar: "أتصل فقط إن طلب السائق الآخر" },
+    ],
+    correctId: "a",
+  },
+];
+
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "ELECTRICAL_PANEL_FIRE") return SIM3D_PANEL_QUESTIONS;
   if (scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE") return SIM3D_TRANSFORMER_QUESTIONS;
@@ -596,6 +717,7 @@ export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "GASOLINE_FIRE") return SIM3D_GAS_STATION_QUESTIONS;
   if (scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE") return SIM3D_INDUSTRIAL_QUESTIONS;
   if (scenarioCode === "WOODEN_ROOM_FIRE") return SIM3D_ARCHIVE_QUESTIONS;
+  if (scenarioCode === "DEFENSIVE_DRIVING") return SIM3D_DRIVING_QUESTIONS;
   return SIM3D_QUESTIONS;
 }
 

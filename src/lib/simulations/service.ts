@@ -24,6 +24,7 @@ import {
 } from "./sim3d-submit";
 import { getSim3dRoom } from "@/components/sim3d/room-config";
 import { isAdmin, ownsAttempt } from "./ownership";
+import { trainerAttribution, trainerOwnerId } from "./trainer-attribution";
 import { loadSimulatorDefaults } from "./settings";
 import { gradeForPercent, passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultStatusFor } from "./grading";
 import {
@@ -615,6 +616,7 @@ export async function startPublicRoomAttempt(params: {
     companyName: string | null;
     courseName: string | null;
     examNo: string | null;
+    trainerId?: string | null;
   };
   roomId: string;
   scenarioId?: string | null;
@@ -702,6 +704,9 @@ export async function startPublicRoomAttempt(params: {
       deadline: attemptDeadline(scenario),
       isPreview: false,
       isPublic: true,
+      // QR attribution: the trainer whose entry code was scanned owns
+      // this attempt (results/report/export/trainer isolation follow).
+      createdBy: params.session.trainerId ?? null,
     },
   });
   return { attempt, room, resumed: false };
@@ -1510,7 +1515,7 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
 export async function getResult(attemptId: string) {
   const attempt = await db.simulationAttempt.findUnique({
     where: { id: attemptId },
-    include: { result: true, scenario: { select: { code: true, title: true, titleAr: true, refNumber: true, category: true } } },
+    include: { result: true, testLink: { select: { createdBy: true } }, scenario: { select: { code: true, title: true, titleAr: true, refNumber: true, category: true } } },
   });
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
   const snapshot = readSnapshot(attempt);
@@ -1534,6 +1539,21 @@ export async function getResult(attemptId: string) {
       };
     } catch { return null; }
   })();
+  // Which trainer this result belongs to (link creator first), for the
+  // printed report; unowned rows belong to the administration.
+  const assignment = attempt.assignmentId
+    ? await db.simulationAssignment.findUnique({ where: { id: attempt.assignmentId }, select: { assignedBy: true } })
+    : null;
+  const attributable = {
+    createdBy: attempt.createdBy,
+    testLinkCreatedBy: attempt.testLink?.createdBy ?? null,
+    assignmentAssignedBy: assignment?.assignedBy ?? null,
+  };
+  const ownerId = trainerOwnerId(attributable);
+  const owner = ownerId
+    ? await db.user.findUnique({ where: { id: ownerId }, select: { id: true, fullName: true, role: true } })
+    : null;
+  const trainer = trainerAttribution(attributable, new Map(owner ? [[owner.id, owner]] : []));
   const displayScore = attempt.scorePercent ?? attempt.result?.scorePercent ?? null;
   const withdrawn = readWithdrawnStatus(attempt.answers);
   const displayPassed = withdrawn ? false : gradingMode === "training" ? attempt.passed : passedForFinalScore(displayScore, attempt.passed, attempt.result?.grade);
@@ -1564,6 +1584,7 @@ export async function getResult(attemptId: string) {
       maxScore: attempt.maxScore,
       scenarioVersion: attempt.scenarioVersion,
       preview: attempt.isPreview,
+      trainer,
     },
     scenario: snapshot.scenario,
     result: attempt.result
