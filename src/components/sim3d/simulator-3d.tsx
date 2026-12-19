@@ -6603,6 +6603,11 @@ export function Simulator3D({
   const [pointerLocked, setPointerLocked] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [lockFailed, setLockFailed] = useState(false);
+  // Portrait phones (بالطول): many trainees will not rotate to
+  // landscape, so portrait gets its own fully playable layout —
+  // bottom action grid, compact top bars, wider vertical FOV —
+  // instead of squeezed landscape buttons. Landscape unchanged.
+  const [isPortrait, setIsPortrait] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Wide-but-controlled FOV for peripheral awareness (fire, extinguisher,
   // alarm, exit): ~80° desktop landscape, ~75° mobile, slider 65-95°.
@@ -8266,6 +8271,31 @@ export function Simulator3D({
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  useEffect(() => {
+    const update = () => {
+      const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 700;
+      setIsPortrait(portrait);
+      // Portrait aspect is narrow, so widen the vertical FOV or the
+      // fire/extinguisher fall outside the horizontal view. Only
+      // while the trainee has not chosen an FOV themselves.
+      if (!fovTouchedRef.current) {
+        const fine = window.matchMedia("(pointer: fine)").matches;
+        const next = portrait ? 92 : fine && window.innerWidth > window.innerHeight ? 80 : 75;
+        if (fovRef.current !== next) {
+          fovRef.current = next;
+          setFov(next);
+        }
+      }
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, []);
+
   // ── Three.js scene + game loop ──
   useEffect(() => {
     const mount = mountRef.current;
@@ -8299,7 +8329,8 @@ export function Simulator3D({
 
     if (!fovTouchedRef.current) {
       const fine = window.matchMedia("(pointer: fine)").matches;
-      fovRef.current = fine && window.innerWidth > window.innerHeight ? 80 : 75;
+      const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 700;
+      fovRef.current = portrait ? 92 : fine && window.innerWidth > window.innerHeight ? 80 : 75;
       setFov(fovRef.current);
     }
     const camera = new THREE.PerspectiveCamera(fovRef.current, 1, 0.05, 60);
@@ -10501,7 +10532,7 @@ export function Simulator3D({
       )}
 
       {isChoiceRoom && hud.started && !hud.finished && hud.arcWarning && (
-        <p className="pointer-events-none absolute left-1/2 top-[22%] z-[22] -translate-x-1/2 whitespace-nowrap border-2 border-[#7dd3fc] bg-[rgba(8,47,73,.94)] px-5 py-2.5 text-center text-lg font-black text-white shadow-[0_0_34px_rgba(56,189,248,.65)]">
+        <p className="pointer-events-none absolute left-1/2 top-[22%] z-[22] w-max max-w-[94vw] -translate-x-1/2 border-2 border-[#7dd3fc] bg-[rgba(8,47,73,.94)] px-4 py-2.5 text-center text-base font-black leading-snug text-white shadow-[0_0_34px_rgba(56,189,248,.65)] sm:whitespace-nowrap sm:px-5 sm:text-lg">
           {isIndustrialRoom
             ? t("OIL MIST / SMOKE ZONE — GET BACK TO THE MUSTER POINT!", "منطقة رذاذ الزيت والدخان — ارجع لنقطة التجمع فورًا!")
             : isGasStationRoom
@@ -10515,12 +10546,12 @@ export function Simulator3D({
       )}
 
       {isArchiveRoom && hud.started && !hud.finished && hud.smokeWarning && (
-        <p className="pointer-events-none absolute left-1/2 top-[22%] z-[22] -translate-x-1/2 whitespace-nowrap border-2 border-[#d6d3cd] bg-[rgba(40,38,36,.94)] px-5 py-2.5 text-center text-lg font-black text-white shadow-[0_0_34px_rgba(180,175,165,.55)]">
+        <p className="pointer-events-none absolute left-1/2 top-[22%] z-[22] w-max max-w-[94vw] -translate-x-1/2 border-2 border-[#d6d3cd] bg-[rgba(40,38,36,.94)] px-4 py-2.5 text-center text-base font-black leading-snug text-white shadow-[0_0_34px_rgba(180,175,165,.55)] sm:whitespace-nowrap sm:px-5 sm:text-lg">
           {t("DENSE SMOKE — GET LOW AND GET OUT!", "دخان كثيف — انخفض واخرج فورًا!")}
         </p>
       )}
       {isArchiveRoom && hud.started && !hud.finished && hud.mainExitCut && (
-        <p className="pointer-events-none absolute left-1/2 top-[30%] z-[21] -translate-x-1/2 whitespace-nowrap border-2 border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-2 text-center text-[15px] font-black text-white">
+        <p className="pointer-events-none absolute left-1/2 top-[30%] z-[21] w-max max-w-[94vw] -translate-x-1/2 border-2 border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-2 text-center text-[15px] font-black leading-snug text-white sm:whitespace-nowrap">
           {t("MAIN EXIT CUT OFF BY SMOKE — USE SIDE EMERGENCY EXIT", "المخرج الرئيسي مقطوع بالدخان — استخدم مخرج الطوارئ الجانبي")}
         </p>
       )}
@@ -10673,14 +10704,14 @@ export function Simulator3D({
         <button
           type="button"
           onClick={() => finish("ended_early")}
-          className="absolute start-2 top-2 z-20 rounded-xl border border-red-200/70 bg-red-700/95 px-4 py-2.5 text-sm font-extrabold text-white shadow-xl backdrop-blur transition hover:bg-red-600 sm:start-3 sm:top-3"
+          className={cn("absolute start-2 top-2 z-20 rounded-xl border border-red-200/70 bg-red-700/95 px-4 py-2.5 text-sm font-extrabold text-white shadow-xl backdrop-blur transition hover:bg-red-600 sm:start-3 sm:top-3", isPortrait && "top-[50px] px-3 py-1.5 text-[12px]")}
         >
           {t("End preview", "إنهاء المعاينة")}
         </button>
       )}
 
       {/* Quality selector */}
-      <div className="absolute end-[10px] top-[10px] z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5 border border-white/40 bg-[rgba(8,8,10,.85)] p-[3px] text-white">
+      <div className={cn("absolute end-[10px] top-[10px] z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5 border border-white/40 bg-[rgba(8,8,10,.85)] p-[3px] text-white", isPortrait && "end-2 top-2 w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] flex-nowrap justify-between gap-0.5 [&_button]:min-h-[32px] [&_button]:whitespace-nowrap [&_button]:px-1 [&_button]:text-[10.5px] [&_input]:w-[28px] [&_label]:gap-0.5 [&_label]:px-0.5 [&_label]:text-[10px]")}>
         <span className="hidden px-1 text-xs font-bold sm:block">{t("Graphics", "الجودة")}</span>
         {(["auto", "high", "balanced", "light"] as QualitySetting[]).map((setting) => (
           <button
@@ -10739,12 +10770,12 @@ export function Simulator3D({
 
       {/* Objective pill + toast (prototype) */}
       {hud.started && !hud.finished && hud.message && (
-        <p className="pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(46vw,340px)] rounded-full bg-black/45 px-3.5 py-1 text-center text-[13px] font-bold leading-normal text-[#ffe9c9]">
+        <p className={cn("pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(46vw,340px)] rounded-full bg-black/45 px-3.5 py-1 text-center text-[13px] font-bold leading-normal text-[#ffe9c9]", isPortrait && "end-auto left-1/2 top-[254px] w-max max-w-[94vw] -translate-x-1/2 text-[12px]", "[@media_(max-height:500px)]:top-[96px] [@media_(max-height:500px)]:max-w-[38vw]")}>
           {hud.message}
         </p>
       )}
       {isIndustrialRoom && hud.started && !hud.finished && (
-        <p className="pointer-events-none absolute start-2 top-[104px] z-[6] max-w-[min(62vw,360px)] sm:top-14 border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white">
+        <p className={cn("pointer-events-none absolute start-2 top-[104px] z-[6] max-w-[min(62vw,360px)] sm:top-14 border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white", isPortrait && "top-[188px] max-w-[calc(100%-1rem)] text-[12px]", "[@media_(max-height:500px)]:bottom-[54px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[46vw]")}>
           {t(
             `Workers at muster: ${hud.workersOut}/5${hud.headcountDone ? " • headcount 5/6" : ""}${hud.missingReported ? " • missing reported ✓" : ""}${hud.estopPressed ? " • line stopped ✓" : ""}`,
             `العمال في التجمع: ${hud.workersOut}/5${hud.headcountDone ? " • العدّ 5/6" : ""}${hud.missingReported ? " • أُبلغ عن المفقود ✓" : ""}${hud.estopPressed ? " • الخط متوقف ✓" : ""}`,
@@ -10752,7 +10783,7 @@ export function Simulator3D({
         </p>
       )}
       {isArchiveRoom && hud.started && !hud.finished && (
-        <p className="pointer-events-none absolute start-2 top-[122px] z-[6] max-w-[min(72vw,430px)] sm:top-14 border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white">
+        <p className={cn("pointer-events-none absolute start-2 top-[122px] z-[6] max-w-[min(72vw,430px)] sm:top-14 border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white", isPortrait && "top-[188px] max-w-[calc(100%-1rem)] text-[12px]", "[@media_(max-height:500px)]:bottom-[54px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[46vw]")}>
           {t(
             `People out: ${hud.workersOut}/${hud.peopleTotal || 9} • Main exit: ${hud.mainExitCut ? "CUT OFF BY SMOKE ⚠" : "open"} • Side exit: open (step-free) • Smoke exposure: ${hud.smokeExposure}%${hud.doorContained ? " • door contained ✓" : ""}${hud.fireServiceCalled ? " • fire service called ✓" : ""}${hud.crouching ? " • crouching" : ""}`,
             `الأشخاص الخارجون: ${hud.workersOut}/${hud.peopleTotal || 9} • المخرج الرئيسي: ${hud.mainExitCut ? "مقطوع بالدخان ⚠" : "مفتوح"} • المخرج الجانبي: مفتوح (بلا درج) • التعرض للدخان: ${hud.smokeExposure}%${hud.doorContained ? " • الباب محصور ✓" : ""}${hud.fireServiceCalled ? " • تم الاتصال بالإطفاء ✓" : ""}${hud.crouching ? " • منخفض" : ""}`,
@@ -10766,13 +10797,13 @@ export function Simulator3D({
         </p>
       )}
       {hud.lastDeduction && hud.started && !hud.finished && (
-        <p className="pointer-events-none absolute left-1/2 top-[14px] z-[21] max-w-[min(92vw,520px)] -translate-x-1/2 border border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-[9px] text-center text-[15px] font-extrabold text-white">
+        <p className={cn("pointer-events-none absolute left-1/2 top-[14px] z-[21] max-w-[min(92vw,520px)] -translate-x-1/2 border border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-[9px] text-center text-[15px] font-extrabold text-white", isPortrait && "top-[316px] text-[13px]")}>
           {hud.lastDeduction}
         </p>
       )}
 
       {hud.started && !hud.finished && (
-        <p className={cn("pointer-events-none absolute left-1/2 top-[118px] z-[30] sm:top-[54px] -translate-x-1/2 whitespace-nowrap border px-4 py-1.5 text-center text-[15px] font-black text-white shadow-[0_8px_24px_rgba(0,0,0,.55)]", room.scenarioSeconds - hud.elapsed <= 30 ? "border-[#ff7a5c] bg-[rgba(120,12,4,.94)]" : "border-white/40 bg-[rgba(8,8,10,.88)]")} dir="ltr">
+        <p className={cn("pointer-events-none absolute left-1/2 top-[118px] z-[30] sm:top-[54px] -translate-x-1/2 whitespace-nowrap border px-4 py-1.5 text-center text-[15px] font-black text-white shadow-[0_8px_24px_rgba(0,0,0,.55)]", room.scenarioSeconds - hud.elapsed <= 30 ? "border-[#ff7a5c] bg-[rgba(120,12,4,.94)]" : "border-white/40 bg-[rgba(8,8,10,.88)]", isPortrait && "left-[40%] top-[50px] px-3 py-1 text-[13px]", "[@media_(max-height:500px)]:top-[50px]")} dir="ltr">
           {t("Time remaining", "الوقت المتبقي")} {formatTime(Math.max(0, room.scenarioSeconds - hud.elapsed))}
         </p>
       )}
@@ -10780,7 +10811,7 @@ export function Simulator3D({
         <button
           type="button"
           onClick={() => finish(hud.objectiveKind!)}
-          className="absolute bottom-[176px] left-1/2 z-[24] min-h-[58px] w-[min(460px,92vw)] -translate-x-1/2 border-2 border-[#bbf7d0] bg-[linear-gradient(180deg,#16a34a,#14532d)] px-5 text-[18px] font-black text-white shadow-[0_14px_36px_rgba(22,163,74,.5)] active:scale-[.985] sm:bottom-[118px]"
+          className={cn("absolute bottom-[176px] left-1/2 z-[24] min-h-[58px] w-[min(460px,92vw)] -translate-x-1/2 border-2 border-[#bbf7d0] bg-[linear-gradient(180deg,#16a34a,#14532d)] px-5 text-[18px] font-black text-white shadow-[0_14px_36px_rgba(22,163,74,.5)] active:scale-[.985] sm:bottom-[118px]", isPortrait && ((isArchiveRoom || isIndustrialRoom) ? "bottom-[272px]" : isChoiceRoom ? "bottom-[204px]" : "bottom-[140px]"))}
         >
           {hud.objectiveKind === "fire_out"
             ? t("Fire extinguished — Finish", "تم الإطفاء — إنهاء المهمة")
@@ -10812,7 +10843,7 @@ export function Simulator3D({
             </div>
           )}
           {!joyBase && (
-            <span className="pointer-events-none absolute bottom-[18px] left-[16px] rounded-full bg-black/45 px-3 py-1 text-[12px] font-bold text-white/85">
+            <span className={cn("pointer-events-none absolute bottom-[18px] left-[16px] rounded-full bg-black/45 px-3 py-1 text-[12px] font-bold text-white/85", isPortrait && ((isArchiveRoom || isIndustrialRoom) ? "bottom-[272px] left-3" : isChoiceRoom ? "bottom-[204px] left-3" : "bottom-[140px] left-3"))}>
               {t("Drag here to walk", "اسحب هنا للمشي")}
             </span>
           )}
@@ -10822,7 +10853,7 @@ export function Simulator3D({
       {/* Extinguisher choice — compact top bar, never covers centre
           view or the move/look zones; hides after a pick. */}
       {isChoiceRoom && hud.started && !hud.finished && hud.nearBracket && !choiceBarHidden && (
-        <div className={`pointer-events-none absolute left-1/2 top-[104px] z-[16] ${isWarehouseRoom || isGasStationRoom || isIndustrialRoom || isArchiveRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
+        <div className={`pointer-events-none absolute left-1/2 z-[16] ${isPortrait ? "top-[92px] w-[calc(100%-1rem)] [&_button]:min-h-11 [&_button]:text-[12px]" : "top-[104px] [@media_(max-height:500px)]:top-[150px]"} ${isWarehouseRoom || isGasStationRoom || isIndustrialRoom || isArchiveRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
           <div className="mb-1 text-[13px] font-black leading-tight">
             {t("Choose extinguisher:", "اختر الطفاية:")}
           </div>
@@ -10855,7 +10886,14 @@ export function Simulator3D({
         <div
           className={cn(
             "absolute bottom-[14px] z-[15] grid touch-none gap-2.5",
-            isArchiveRoom
+            // Portrait: full-width thumb grid along the bottom edge,
+            // large targets, small captions hidden so labels stay
+            // readable; centre view + crosshair stay clear above it.
+            isPortrait
+              ? (isArchiveRoom || isIndustrialRoom
+                  ? "left-2 right-2 bottom-2 grid-cols-4 gap-1.5 [&>button]:min-h-[58px] [&>button]:px-1 [&>button]:text-[12px] [&_small]:hidden"
+                  : "left-2 right-2 bottom-2 grid-cols-3 gap-1.5 [&>button]:min-h-[58px] [&>button]:px-1 [&>button]:text-[13px] [&_small]:hidden")
+              : isArchiveRoom
               ? isDesktop
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(8,118px)] gap-1.5 max-[1050px]:grid-cols-[repeat(8,96px)] [&>button]:min-h-14 [&>button]:text-[13px]"
                 : "right-[6px] grid-cols-[repeat(4,72px)] gap-1 [&>button]:min-h-11 [&>button]:px-0.5 [&>button]:text-[10px] [&_small]:hidden"
@@ -10883,7 +10921,7 @@ export function Simulator3D({
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(5,138px)] gap-3 max-[820px]:grid-cols-[repeat(3,150px)]"
                 : "right-[14px] grid-cols-[repeat(2,92px)]",
           )}
-          style={isDesktop ? undefined : { right: 14, left: "auto" }}
+          style={isDesktop || isPortrait ? undefined : { right: 14, left: "auto" }}
           dir="ltr"
         >
           {isChoiceRoom && (
@@ -11072,7 +11110,7 @@ export function Simulator3D({
           )}
           <button
             type="button"
-            className={cn(actionButton, "border-[#ff9a86] bg-[rgba(120,16,10,.85)]", hud.spraying && "scale-[.97] bg-[#d92c1a]")}
+            className={cn(actionButton, "border-[#ff9a86] bg-[rgba(120,16,10,.85)]", hud.spraying && "scale-[.97] bg-[#d92c1a]", isPortrait && "col-span-2 text-[15px]")}
             onPointerDown={(e) => {
               e.preventDefault();
               // Capture only this pointer: other fingers keep moving/
@@ -11112,8 +11150,13 @@ export function Simulator3D({
       {/* Intro overlay */}
       {!hud.started && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div data-sim-scrollable className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1.25rem)] px-4 pb-5 pt-5")}>
             {languageSwitcher}
+            {isPortrait && (
+              <p className="mx-auto mb-3 w-fit rounded-full bg-white/10 px-3.5 py-1 text-[12.5px] font-bold text-[#d8d3cc]">
+                {t("Portrait works fine — rotate only for a wider view", "الوضع الطولي يعمل تمامًا — أدر الجهاز فقط لرؤية أوسع")}
+              </p>
+            )}
             <div
               className="mx-auto mb-2.5 flex h-[62px] w-[62px] items-center justify-center rounded-full shadow-[0_0_34px_rgba(255,110,20,.55)]"
               style={{ background: "radial-gradient(circle at 50% 72%, #ffd23e 0 18%, #ff7a1a 42%, #c81e1e 72%, #6d0d05 100%)" }}
@@ -11256,7 +11299,7 @@ export function Simulator3D({
       {/* Result overlay */}
       {hud.finished && outcome && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div data-sim-scrollable className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1.25rem)] px-4 pb-5 pt-5")}>
             {languageSwitcher}
             <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("Test result", "نتيجة الاختبار")}</h2>
             <div className="mb-0.5 mt-1.5 text-[64px] font-black leading-none" dir="ltr">
@@ -11348,7 +11391,7 @@ export function Simulator3D({
       {/* Rubric overlay */}
       {showRubric && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div data-sim-scrollable className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1.25rem)] px-4 pb-5 pt-5")}>
             <div className="flex items-center justify-between">
               <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("How scoring works", "طريقة احتساب الدرجات")}</h2>
               <button
