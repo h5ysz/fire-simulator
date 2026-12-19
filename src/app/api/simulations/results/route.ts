@@ -6,11 +6,6 @@ import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simu
 import { isAdmin } from "@/lib/simulations/ownership";
 import { buildCompanyWorkbook, companyQuestionsFromAnswers } from "@/lib/simulations/company-export";
 
-function csvCell(value: unknown): string {
-  const text = value == null ? "" : String(value);
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
 export async function GET(request: Request) {
   return handle(async () => {
     const auth = await requireUser();
@@ -70,7 +65,7 @@ export async function GET(request: Request) {
         trainee: { select: { email: true, company: { select: { name: true, nameAr: true } } } },
       },
       orderBy: { submittedAt: "desc" },
-      ...(format === "csv" || format === "xlsx" || trainerId ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
+      ...(format === "xlsx" || trainerId ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
 
     // Resolve which trainer each result belongs to (link creator first).
@@ -127,60 +122,6 @@ export async function GET(request: Request) {
         headers: {
           "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "content-disposition": `attachment; filename="gcc-lab-company-results-${new Date().toISOString().slice(0, 10)}.xlsx"`,
-        },
-      }) as never;
-    }
-
-    if (format === "csv") {
-      const header = [
-        "Attempt",
-        "Trainee",
-        "Trainer / المدرب",
-        "National ID / Iqama",
-        "Company",
-        "Course",
-        "Course section / قسم الدورة",
-        "Scenario",
-        "Reference",
-        "Test link",
-        "Source",
-        "Score %",
-        "Result",
-        "Grade",
-        "Critical error",
-        "Started",
-        "Submitted",
-        "Duration (s)",
-      ];
-      const lines = rows.map((row) =>
-        [
-          row.refNumber,
-          row.traineeName,
-          row.trainer.id ? row.trainer.name : "Administration / الإدارة",
-          row.nationalId ?? row.employeeId,
-          row.companyName,
-          row.courseName,
-          row.scenario.code === "DEFENSIVE_DRIVING" ? "Defensive Driving / القيادة الوقائية" : "Fire Safety / سلامة الحرائق",
-          row.scenario.title,
-          row.scenario.refNumber,
-          row.testLink?.refNumber ?? "",
-          row.isPublic ? "TEST_LINK" : "STAFF",
-          row.scorePercent ?? "",
-          row.status === "WITHDRAWN" ? "WITHDRAWN / منسحب" : row.result?.grade === "TRAINING" ? "TRAINING" : row.passed ? "PASS" : "FAIL",
-          row.result?.grade ?? "",
-          row.criticalFail ? "YES" : "NO",
-          row.startedAt?.toISOString() ?? "",
-          row.submittedAt?.toISOString() ?? "",
-          row.durationSec ?? "",
-        ]
-          .map(csvCell)
-          .join(","),
-      );
-      const body = `\uFEFF${[header.map(csvCell).join(","), ...lines].join("\r\n")}`;
-      return new Response(body, {
-        headers: {
-          "content-type": "text/csv; charset=utf-8",
-          "content-disposition": `attachment; filename="gcc-lab-results-${new Date().toISOString().slice(0, 10)}.csv"`,
         },
       }) as never;
     }
