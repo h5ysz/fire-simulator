@@ -17,6 +17,8 @@
 // The pending state lives in the attempt's existing answers JSON
 // (no schema change); correct answers never leave the server.
 //
+import { fireBookBankFor } from "./fire-book-questions";
+
 // Banks are keyed by scenarioCode: the kitchen bank is admin-editable
 // (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel,
 // transformer, warehouse, gas-station, industrial and archive rooms use their code banks below. Either
@@ -711,14 +713,21 @@ export const SIM3D_DRIVING_QUESTIONS: Sim3dQuestion[] = [
 ];
 
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
-  if (scenarioCode === "ELECTRICAL_PANEL_FIRE") return SIM3D_PANEL_QUESTIONS;
-  if (scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE") return SIM3D_TRANSFORMER_QUESTIONS;
-  if (scenarioCode === "WAREHOUSE_FIRE") return SIM3D_WAREHOUSE_QUESTIONS;
-  if (scenarioCode === "GASOLINE_FIRE") return SIM3D_GAS_STATION_QUESTIONS;
-  if (scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE") return SIM3D_INDUSTRIAL_QUESTIONS;
-  if (scenarioCode === "WOODEN_ROOM_FIRE") return SIM3D_ARCHIVE_QUESTIONS;
+  // Fire rooms: scenario bank + approved SAF02 fire-book questions
+  // mapped to that room (general questions go to every fire room).
+  // Defensive Driving keeps only its SAF18 bank.
   if (scenarioCode === "DEFENSIVE_DRIVING") return SIM3D_DRIVING_QUESTIONS;
-  return SIM3D_QUESTIONS;
+  const base =
+    scenarioCode === "ELECTRICAL_PANEL_FIRE" ? SIM3D_PANEL_QUESTIONS
+    : scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE" ? SIM3D_TRANSFORMER_QUESTIONS
+    : scenarioCode === "WAREHOUSE_FIRE" ? SIM3D_WAREHOUSE_QUESTIONS
+    : scenarioCode === "GASOLINE_FIRE" ? SIM3D_GAS_STATION_QUESTIONS
+    : scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE" ? SIM3D_INDUSTRIAL_QUESTIONS
+    : scenarioCode === "WOODEN_ROOM_FIRE" ? SIM3D_ARCHIVE_QUESTIONS
+    : SIM3D_QUESTIONS;
+  const book = fireBookBankFor(scenarioCode ?? "KITCHEN_OIL_FIRE");
+  const seen = new Set(base.map((question) => question.id));
+  return [...base, ...book.filter((question) => !seen.has(question.id))];
 }
 
 export const SIM3D_QUESTIONS_MIN = 1;
@@ -765,6 +774,10 @@ export function validateSim3dQuestionImage(
     if (decodedBytes <= 0 || decodedBytes > SIM3D_QUESTION_IMAGE_MAX_BYTES) {
       return { ok: false };
     }
+    return { ok: true, imageUrl: trimmed };
+  }
+  // Built-in fire-book page images shipped in public/fire-book/.
+  if (/^\/fire-book\/page-\d+-\d+\.jpg$/.test(trimmed)) {
     return { ok: true, imageUrl: trimmed };
   }
   if (trimmed.length > 2048) return { ok: false };

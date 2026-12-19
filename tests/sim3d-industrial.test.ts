@@ -337,7 +337,7 @@ describe("industrial rubric parity", () => {
 describe("industrial questions + submit mapping", () => {
   it("has 7 bilingual questions keyed by scenario, answers hidden publicly", () => {
     expect(SIM3D_INDUSTRIAL_QUESTIONS).toHaveLength(7);
-    expect(getSim3dQuestions("INDUSTRIAL_EQUIPMENT_FIRE")).toBe(SIM3D_INDUSTRIAL_QUESTIONS);
+    expect(getSim3dQuestions("INDUSTRIAL_EQUIPMENT_FIRE").slice(0, SIM3D_INDUSTRIAL_QUESTIONS.length)).toEqual(SIM3D_INDUSTRIAL_QUESTIONS);
     for (const q of SIM3D_INDUSTRIAL_QUESTIONS) {
       expect(q.textAr.length).toBeGreaterThan(3);
       expect(q.textEn.length).toBeGreaterThan(3);
