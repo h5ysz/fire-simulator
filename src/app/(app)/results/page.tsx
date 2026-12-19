@@ -198,8 +198,8 @@ export default function ResultsPage() {
     };
   }, [filtered]);
 
-  function exportUrl() {
-    const params = new URLSearchParams({ format: "csv" });
+  function exportUrl(format: "csv" | "xlsx" = "csv") {
+    const params = new URLSearchParams({ format });
     if (scenarioFilter !== "ALL") params.set("scenarioId", scenarioFilter);
     if (outcome === "PASS" || outcome === "FAIL" || outcome === "WITHDRAWN") params.set("outcome", outcome);
     if (trainerFilter !== "ALL") params.set("trainerId", trainerFilter);
@@ -288,7 +288,7 @@ export default function ResultsPage() {
           "راقب التدريبات المكتملة، قارن الأداء، وصدّر السجلات.",
         )}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="danger" onClick={deleteFiltered} loading={bulkBusy} disabled={filtered.length === 0}>
               <Trash2 className="h-4 w-4" />
               {t("Delete shown", "حذف المعروض")}
@@ -299,6 +299,13 @@ export default function ResultsPage() {
             >
               <Download className="h-4 w-4" />
               {t("Export CSV", "تصدير CSV")}
+            </a>
+            <a
+              href={exportUrl("xlsx")}
+              className="inline-flex items-center gap-2 rounded-xl border border-mint/40 px-3.5 py-2.5 text-sm font-semibold text-mint hover:border-mint/70 hover:text-white"
+            >
+              <Download className="h-4 w-4" />
+              {t("Company Excel form", "نموذج الشركة Excel")}
             </a>
             <Button onClick={() => setAssignOpen(true)}>
               <CalendarPlus className="h-4 w-4" />

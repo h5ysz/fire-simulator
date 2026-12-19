@@ -14,6 +14,8 @@ import {
  *   "traineeName": "…",
  *   "nationalId": "…",
  *   "companyName": "…",
+ *   "city": "…",
+ *   "email": "…",
  *   "courseName": "…",
  *   "expiresAt": "2026-12-31T23:59:59Z"
  * }
@@ -36,10 +38,14 @@ export async function POST(request: Request) {
             nationalId?: string;
             id?: string;
             company?: string;
+            city?: string;
+            email?: string;
             course?: string;
           };
           nationalId?: string;
           companyName?: string;
+          city?: string;
+          email?: string;
           courseName?: string;
           mode?: "TRAINING" | "ASSESSMENT";
           expiresAt?: string;
@@ -61,6 +67,8 @@ export async function POST(request: Request) {
         traineeName: body.traineeName ?? body.trainee?.name ?? body.trainee?.fullName ?? "",
         nationalId: body.nationalId ?? body.trainee?.nationalId ?? body.trainee?.id ?? "",
         companyName: body.companyName ?? body.trainee?.company ?? null,
+        city: body.city ?? body.trainee?.city ?? null,
+        email: body.email ?? body.trainee?.email ?? null,
         courseName: body.courseName ?? body.trainee?.course ?? null,
         mode: body.mode,
         expiresAt: body.expiresAt,

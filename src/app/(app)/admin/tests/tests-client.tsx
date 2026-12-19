@@ -7,6 +7,7 @@ import {
   Ban,
   Check,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   KeyRound,
@@ -50,6 +51,8 @@ interface TestLinkRow {
   traineeName: string;
   nationalId: string;
   companyName: string | null;
+  city: string | null;
+  email: string | null;
   courseName: string | null;
   mode: string;
   expiresAt: string | null;
@@ -87,6 +90,8 @@ const EMPTY_FORM = {
   traineeName: "",
   nationalId: "",
   companyName: "",
+  city: "",
+  email: "",
   courseName: "Fire safety practical",
   expiresAt: "",
 };
@@ -170,6 +175,8 @@ export function TestsClient({ scenarios }: { scenarios: ScenarioOption[] }) {
         traineeName: form.traineeName,
         nationalId: form.nationalId,
         companyName: form.companyName || undefined,
+        city: form.city || undefined,
+        email: form.email || undefined,
         courseName: form.courseName || undefined,
         expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : undefined,
       });
@@ -178,6 +185,7 @@ export function TestsClient({ scenarios }: { scenarios: ScenarioOption[] }) {
         ...EMPTY_FORM,
         scenarioId: current.scenarioId,
         companyName: current.companyName,
+        city: current.city,
         courseName: current.courseName,
       }));
       await load();
@@ -341,6 +349,14 @@ export function TestsClient({ scenarios }: { scenarios: ScenarioOption[] }) {
             </div>
 
             <div>
+              <Label>{t("City", "المدينة")}</Label>
+              <Input value={form.city} onChange={(event) => setForm((current) => ({ ...current, city: event.target.value }))} placeholder={t("e.g. Dammam", "مثال: الدمام")} />
+            </div>
+            <div>
+              <Label>{t("Email (optional)", "البريد الإلكتروني (اختياري)")}</Label>
+              <Input type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="name@example.com" dir="ltr" />
+            </div>
+            <div>
               <Label>{t("Course / exam name", "اسم الدورة / الاختبار")}</Label>
               <Input
                 value={form.courseName}
@@ -496,6 +512,13 @@ x-api-key: <key>
         >
           <FileText className="h-3.5 w-3.5" />
           {t("Export results CSV", "تصدير النتائج CSV")}
+        </a>
+        <a
+          href="/api/simulations/results?format=xlsx"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-mint/40 px-3 py-2.5 text-xs font-semibold text-mint hover:border-mint/70"
+        >
+          <Download className="h-4 w-4" />
+          {t("Company Excel form", "نموذج الشركة Excel")}
         </a>
       </div>
 

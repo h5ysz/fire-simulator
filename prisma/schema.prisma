@@ -122,6 +122,8 @@ model PublicTraineeSession {
   traineeName String
   nationalId  String
   companyName String?
+  city        String?
+  email       String?
   courseName  String?
   examNo      String?
   trainerId   String? // trainer whose fixed entry QR the trainee scanned
@@ -349,6 +351,8 @@ model SimulationTestLink {
   traineeName     String
   nationalId      String
   companyName     String?
+  city            String?
+  email           String?
   courseName      String?
   mode            SimulationMode @default(ASSESSMENT)
   status          TestLinkStatus @default(READY)
@@ -408,6 +412,8 @@ model SimulationAttempt {
   employeeId        String?
   nationalId        String? // trainee ID / residency number, from the test link
   companyName       String?
+  city              String?
+  email             String?
   courseName        String?
   examNo            String?
   mode              SimulationMode

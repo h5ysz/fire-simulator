@@ -21,6 +21,8 @@ export interface TestLinkInput {
   traineeName: string;
   nationalId: string;
   companyName?: string | null;
+  city?: string | null;
+  email?: string | null;
   courseName?: string | null;
   mode?: "TRAINING" | "ASSESSMENT";
   expiresAt?: string | Date | null;
@@ -62,6 +64,9 @@ export async function createTestLink(input: TestLinkInput, actor: TestLinkActor)
   }
   const nationalId = normalizeNationalId(input.nationalId);
   const companyName = cleanText(input.companyName, 160) || null;
+  const city = cleanText(input.city, 120) || null;
+  const email = cleanText(input.email, 254).toLowerCase() || null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ServiceError("Enter a valid email address", "INVALID_EMAIL", 400);
   const courseName = cleanText(input.courseName, 160) || null;
 
   const scenario = await db.fireScenario.findFirst({
@@ -96,6 +101,8 @@ export async function createTestLink(input: TestLinkInput, actor: TestLinkActor)
       traineeName,
       nationalId,
       companyName,
+      city,
+      email,
       courseName,
       mode: input.mode === "TRAINING" ? "TRAINING" : "ASSESSMENT",
       expiresAt,

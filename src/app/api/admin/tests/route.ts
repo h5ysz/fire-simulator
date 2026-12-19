@@ -32,6 +32,8 @@ export async function GET(request: Request) {
         traineeName: row.traineeName,
         nationalId: row.nationalId,
         companyName: row.companyName,
+        city: row.city,
+        email: row.email,
         courseName: row.courseName,
         mode: row.mode,
         expiresAt: row.expiresAt,
@@ -55,6 +57,8 @@ export async function POST(request: Request) {
           traineeName?: string;
           nationalId?: string;
           companyName?: string;
+          city?: string;
+          email?: string;
           courseName?: string;
           mode?: "TRAINING" | "ASSESSMENT";
           expiresAt?: string;
@@ -69,6 +73,8 @@ export async function POST(request: Request) {
         traineeName: body.traineeName ?? "",
         nationalId: body.nationalId ?? "",
         companyName: body.companyName ?? null,
+        city: body.city ?? null,
+        email: body.email ?? null,
         courseName: body.courseName ?? null,
         mode: body.mode,
         expiresAt: body.expiresAt,
