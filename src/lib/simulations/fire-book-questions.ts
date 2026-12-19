@@ -5,8 +5,8 @@
 // Company 2020, 84 pages) and approved by him for the question bank.
 // Each question: 5 points, mapped to its simulator room(s), with the
 // source page in the book. Images, where attached, are clean
-// diagram/photo crops only — never full pages, captions or text
-// that reveals the answer (Yaser correction 2026-12-19). "ALL" = general / every fire room
+// diagram/photo crops only — labels on the object itself are kept;
+// only surrounding curriculum explanation text is removed (Yaser correction 2026-12-19). "ALL" = general / every fire room
 // (never the Defensive Driving course). Import is idempotent: ids
 // are stable (fire-book-01…38) and the kitchen settings bank merge
 // (see db-migrate) adds only ids that are not already present.
