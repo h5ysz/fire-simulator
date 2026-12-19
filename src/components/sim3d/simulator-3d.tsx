@@ -3933,7 +3933,7 @@ export function Simulator3D({
     if (onExit) onExit();
     else router.push("/simulations");
   }, [disposeAudio, onExit, router]);
-  const { t, isAr } = useI18n();
+  const { t, isAr, lang, setLang } = useI18n();
   const isArRef = useRef(isAr);
   isArRef.current = isAr;
   const room: Sim3dRoomConfig =
@@ -5951,6 +5951,44 @@ export function Simulator3D({
   const kbdChip =
     "ms-1 hidden rounded-[5px] border border-white/50 border-b-[2.5px] bg-white/[.16] px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold leading-none text-white sm:inline-block";
 
+  // Language choice in the simulator entry menu (owner requirement):
+  // unmistakable segmented «العربية | English» atop the entry card
+  // (and the result card), current language highlighted. Initial
+  // language follows the site; picking here switches the whole
+  // entry menu, simulator and result (RTL <-> LTR) and persists
+  // via the site language cookie/localStorage.
+  const languageSwitcher = (
+    <div
+      className="mx-auto mb-4 flex w-full max-w-[340px] overflow-hidden rounded-xl border-2 border-white/45 bg-black/50 p-1"
+      role="group"
+      aria-label={t("Language", "اللغة")}
+      dir="ltr"
+    >
+      <button
+        type="button"
+        onClick={() => setLang("ar")}
+        aria-pressed={lang === "ar" ? "true" : "false"}
+        className={cn(
+          "min-h-[48px] flex-1 rounded-lg px-4 text-[17px] font-black transition-colors",
+          lang === "ar" ? "bg-[#c81e1e] text-white shadow-[0_4px_14px_rgba(200,30,30,.5)]" : "bg-transparent text-white/75 hover:bg-white/10 hover:text-white",
+        )}
+      >
+        العربية
+      </button>
+      <button
+        type="button"
+        onClick={() => setLang("en")}
+        aria-pressed={lang === "en" ? "true" : "false"}
+        className={cn(
+          "min-h-[48px] flex-1 rounded-lg px-4 text-[17px] font-black transition-colors",
+          lang === "en" ? "bg-[#c81e1e] text-white shadow-[0_4px_14px_rgba(200,30,30,.5)]" : "bg-transparent text-white/75 hover:bg-white/10 hover:text-white",
+        )}
+      >
+        English
+      </button>
+    </div>
+  );
+
   return (
     <div className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", hud.started && !hud.finished && "cursor-none [&_*]:cursor-none")}>
       <div ref={mountRef} className="absolute inset-0" />
@@ -6427,6 +6465,7 @@ export function Simulator3D({
       {!hud.started && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
           <div className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+            {languageSwitcher}
             <div
               className="mx-auto mb-2.5 flex h-[62px] w-[62px] items-center justify-center rounded-full shadow-[0_0_34px_rgba(255,110,20,.55)]"
               style={{ background: "radial-gradient(circle at 50% 72%, #ffd23e 0 18%, #ff7a1a 42%, #c81e1e 72%, #6d0d05 100%)" }}
@@ -6534,6 +6573,7 @@ export function Simulator3D({
       {hud.finished && outcome && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
           <div className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+            {languageSwitcher}
             <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("Test result", "نتيجة الاختبار")}</h2>
             <div className="mb-0.5 mt-1.5 text-[64px] font-black leading-none" dir="ltr">
               {outcome.score}<small className="text-[22px] font-extrabold text-[#b9b2a8]"> / 100</small>
