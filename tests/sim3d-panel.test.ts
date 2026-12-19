@@ -145,7 +145,7 @@ describe("electrical panel scoring", () => {
     expect(safe.criticalFail).toBe(false);
   });
 
-  it("correct withdrawal: empty extinguisher + alarm + isolation passes", () => {
+  it("leaving with empty extinguisher fails: withdrawal is not a solution", () => {
     const result = panel([
       ev("alarm_raised", 4),
       ev("power_isolated", 10),
@@ -157,12 +157,12 @@ describe("electrical panel scoring", () => {
       ev("withdrawn", 62),
     ]);
     expect(result).toMatchObject({
-      passed: true, fireOut: false, withdrawn: true, correctWithdrawal: true, score: 100,
+      passed: false, fireOut: false, withdrawn: true, correctWithdrawal: false, missionComplete: false,
     });
-    expect(result.failReasonsEn).toEqual([]);
+    expect(result.failReasonsEn.join(" ")).toContain("below the pass mark");
   });
 
-  it("correct withdrawal after a reasonable attempt against live arcing", () => {
+  it("leaving after a reasonable attempt still fails", () => {
     const result = panel([
       ev("alarm_raised", 4),
       ev("extinguisher_chosen", 12, { detail: "DRY_POWDER_ABC" }),
@@ -171,14 +171,14 @@ describe("electrical panel scoring", () => {
       ev("agent_on_fire", 30, { detail: "DRY_POWDER_ABC" }),
       ev("withdrawn", 70), // arcing continues, isolation not done (-5)
     ]);
-    expect(result).toMatchObject({ passed: true, correctWithdrawal: true, score: 95 });
+    expect(result).toMatchObject({ passed: false, missionComplete: false });
   });
 
   it("immediate withdrawal with a full extinguisher fails (gave up)", () => {
     const result = panel([ev("withdrawn", 8)]);
-    expect(result).toMatchObject({ passed: true, correctWithdrawal: false });
+    expect(result).toMatchObject({ passed: false, correctWithdrawal: false });
     expect(result.deductions.map((d) => d.code)).toContain("UNJUSTIFIED_WITHDRAWAL");
-    expect(result.score).toBe(70); // 100 -20 -5 alarm -5 isolation, still a fail
+    expect(result.score).toBe(0); // unjustified + mission not completed + no action + missed steps
   });
 
   it("empty then timeout (no withdrawal) deducts -15 and fails", () => {
@@ -189,8 +189,8 @@ describe("electrical panel scoring", () => {
       ev("agent_on_fire", 25, { detail: "CO2" }),
       ev("agent_empty", 55), ev("timeout", 180),
     ]);
-    expect(result.passed).toBe(true);
-    expect(result.deductions).toMatchObject([{ code: "EXTINGUISHER_EMPTY", points: -15 }]);
+    expect(result.passed).toBe(false);
+    expect(result.deductions.map((d) => d.code)).toEqual(expect.arrayContaining(["EXTINGUISHER_EMPTY", "MISSION_NOT_COMPLETED"]));
   });
 
   it("empty, swap to a fresh extinguisher, fire out: passes", () => {
@@ -231,7 +231,7 @@ describe("panel submission validation + result mapping", () => {
 
   it("accepts withdrawn and critical terminals", () => {
     expect(build([...co2Pass.slice(0, 8), ev("agent_empty", 55), ev("withdrawn", 60)], "withdrawn")
-      .attempt.passed).toBe(true);
+      .attempt.passed).toBe(false);
     const critical = build(
       [ev("critical_error", 10, { detail: "ARC_FLASH_ZONE" }), ev("critical", 10, { detail: "ARC_FLASH_ZONE" })],
       "critical",
@@ -256,14 +256,14 @@ describe("panel submission validation + result mapping", () => {
     expect(competencies.find((c) => c.type === "ALARM_AND_ISOLATION")?.correct).toBe(1);
   });
 
-  it("correct withdrawal has no 'fire not extinguished' weakness", () => {
+  it("leaving before extinguishing reports fire-not-extinguished weakness", () => {
     const mapping = build(
       [...co2Pass.slice(0, 8), ev("agent_empty", 55), ev("withdrawn", 62)],
       "withdrawn",
     );
-    expect(mapping.attempt.passed).toBe(true);
+    expect(mapping.attempt.passed).toBe(false);
     const weaknesses = JSON.parse(mapping.result.weaknesses) as Array<{ en: string }>;
-    expect(weaknesses.some((w) => w.en.includes("not extinguished"))).toBe(false);
+    expect(weaknesses.some((w) => w.en.includes("not extinguished"))).toBe(true);
   });
 });
 
@@ -281,7 +281,7 @@ describe("panel question bank", () => {
     expect(JSON.stringify(publicSim3dQuestions(getSim3dQuestions("ELECTRICAL_PANEL_FIRE")))).not.toContain("correctId");
   });
 
-  it("grades against the panel bank and combines with correct withdrawal", () => {
+  it("grades against the panel bank and combines with mission outcome", () => {
     const allRight = Object.fromEntries(SIM3D_PANEL_QUESTIONS.map((q) => [q.id, q.correctId]));
     expect(gradeSim3dQuestions(allRight, getSim3dQuestions("ELECTRICAL_PANEL_FIRE"))).toMatchObject({
       correct: 5, scorePercent: 100,
@@ -290,7 +290,7 @@ describe("panel question bank", () => {
     expect(
       combineSim3dScores({
         simulatorScore: 90, questionsScorePercent: 80,
-        fireOut: false, criticalFail: false, correctWithdrawal: true,
+        fireOut: false, criticalFail: false, correctWithdrawal: false,
       }),
     ).toEqual({ finalScore: 87, passed: true });
   });

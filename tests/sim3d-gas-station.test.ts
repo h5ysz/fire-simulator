@@ -52,7 +52,7 @@ describe("gas station room config (Yaser's site content)", () => {
     expect(room?.roomCode).toBe("GAS_STATION");
     expect(room?.title.ar).toContain("محطة البنزين");
     expect(room?.safeDistanceM).toBe(2.5);
-    expect(room?.scenarioSeconds).toBe(180);
+    expect(room?.scenarioSeconds).toBe(240);
     const byType = Object.fromEntries(room!.extinguishers.map((e) => [e.type, e]));
     expect(byType.FOAM_AFFF.correct).toBe(true);
     expect(byType.DRY_POWDER_ABC.correct).toBe(true);
@@ -172,7 +172,7 @@ describe("gas station scoring", () => {
     expect(result.failReasonsEn.join(" ")).not.toContain("Critical safety error");
   });
 
-  it("spraying on after the pool spreads deducts -15, staying is critical", () => {
+  it("spraying on after the pool spreads is facing the fire: no deduction", () => {
     const base: Sim3dEvent[] = [
       ev("exit_confirmed", 10, { detail: "CUSTOMERS_UPWIND" }),
       ev("alarm_raised", 16),
@@ -182,14 +182,14 @@ describe("gas station scoring", () => {
       ev("agent_on_fire", 90, { detail: "FOAM_AFFF" }),
       ev("withdrawn", 100),
     ];
-    expect(codes(base)).toContain("FIGHTING_FLAMMABLE_LIQUIDS");
-    expect(gas(base).deductions.find((d) => d.code === "FIGHTING_FLAMMABLE_LIQUIDS")?.points).toBe(-15);
-    const stayed = gas([...base.slice(0, -1), ev("agent_on_fire", 95, { detail: "FOAM_AFFF" }), ev("withdrawn", 105)]);
-    expect(stayed.criticalFail).toBe(true);
-    expect(stayed.failReasonsAr.join(" ")).toContain("بركة بنزين منتشرة");
+    expect(codes(base)).not.toContain("FIGHTING_FLAMMABLE_LIQUIDS");
+    expect(gas(base).passed).toBe(false); // left before extinguishing
+    const stayed = gas([...base.slice(0, -1), ev("agent_on_fire", 95, { detail: "FOAM_AFFF" }), ev("fire_out", 105)]);
+    expect(stayed.criticalFail).toBe(false);
+    expect(stayed.passed).toBe(true);
   });
 
-  it("justified withdrawal passes: alarm + fuel isolated + people upwind, >=30s", () => {
+  it("leaving after alarm/isolation/people still fails: must extinguish", () => {
     const events: Sim3dEvent[] = [
       ev("exit_confirmed", 10, { detail: "CUSTOMERS_UPWIND" }),
       ev("alarm_raised", 16),
@@ -197,11 +197,11 @@ describe("gas station scoring", () => {
       ev("withdrawn", 45),
     ];
     expect(gas(events)).toMatchObject({
-      score: 100, passed: true, withdrawn: true, correctWithdrawal: true, fireOut: false,
+      passed: false, withdrawn: true, correctWithdrawal: false, missionComplete: false, fireOut: false,
     });
   });
 
-  it("justified withdrawal passes when the pool is spreading", () => {
+  it("leaving when the pool is spreading still fails: must extinguish", () => {
     const events: Sim3dEvent[] = [
       ev("exit_confirmed", 10, { detail: "CUSTOMERS_UPWIND" }),
       ev("alarm_raised", 16),
@@ -210,7 +210,7 @@ describe("gas station scoring", () => {
       ev("flammables_involved", 85, { detail: "POOL_TWO_METRES" }),
       ev("withdrawn", 95),
     ];
-    expect(gas(events)).toMatchObject({ passed: true, correctWithdrawal: true });
+    expect(gas(events)).toMatchObject({ passed: false, missionComplete: false });
   });
 
   it("early withdrawal without people/alarm/isolation fails", () => {

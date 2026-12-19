@@ -67,6 +67,7 @@ interface TestLinkRow {
     status: string;
     scorePercent: number | null;
     passed: boolean | null;
+    withdrawn?: boolean;
     criticalFail: boolean;
     timedOut: boolean;
     submittedAt: string | null;
@@ -552,8 +553,8 @@ x-api-key: <key>
                         {row.attempt && (row.attempt.status === "SUBMITTED" || row.attempt.status === "GRADED") ? (
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-bold tabular-nums text-white">{row.attempt.scorePercent ?? 0}%</span>
-                            <Badge tone={row.attempt.passed ? "mint" : "rose"}>
-                              {row.attempt.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
+                            <Badge tone={row.attempt.withdrawn ? "amber" : row.attempt.passed ? "mint" : "rose"}>
+                              {row.attempt.withdrawn ? t("WITHDRAWN", "منسحب") : row.attempt.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
                             </Badge>
                             {row.attempt.criticalFail && <Badge tone="rose">{t("Critical", "حرج")}</Badge>}
                             {row.attempt.timedOut && <Badge tone="amber">{t("Timeout", "انتهى الوقت")}</Badge>}

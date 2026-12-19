@@ -1,6 +1,6 @@
 import { fail, handle, ok, requireUser } from "@/lib/api/http";
 import { createTestLink, linkPath, listTestLinks } from "@/lib/simulations/links";
-import { passedForFinalScore } from "@/lib/simulations/grading";
+import { passedForFinalScore, readWithdrawnStatus, resultStatusFor } from "@/lib/simulations/grading";
 
 function publicUrl(request: Request, token: string) {
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || new URL(request.url).origin;
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         expiresAt: row.expiresAt,
         createdAt: row.createdAt,
         scenario: row.scenario,
-        attempt: row.attempt ? { ...row.attempt, passed: passedForFinalScore(row.attempt.scorePercent, row.attempt.passed) } : row.attempt,
+        attempt: row.attempt ? (() => { const { answers, ...rest } = row.attempt; const withdrawn = readWithdrawnStatus(answers); const passed = withdrawn ? false : passedForFinalScore(rest.scorePercent, rest.passed); return { ...rest, withdrawn, status: resultStatusFor({ passed, withdrawn }), passed }; })() : row.attempt,
       })),
     );
   });

@@ -36,6 +36,7 @@ import {
   SIM3D_ARCHIVE_RUBRIC,
   SIM3D_WAREHOUSE_RUBRIC,
   scoreSim3dEvents,
+  sim3dObjectiveReady,
   type Sim3dEvent,
   type Sim3dScoreOutcome,
 } from "@/lib/simulations/sim3d-scoring";
@@ -86,6 +87,7 @@ interface HudState {
   doorContained: boolean;
   roomsSwept: boolean;
   crouching: boolean;
+  objectiveKind: "fire_out" | "withdrawn" | null;
   extinguisherType: string | null;
   arcWarning: boolean;
   nearBracket: boolean;
@@ -128,6 +130,7 @@ const INITIAL_HUD: HudState = {
   doorContained: false,
   roomsSwept: false,
   crouching: false,
+  objectiveKind: null,
   extinguisherType: null,
   arcWarning: false,
   nearBracket: false,
@@ -5892,6 +5895,9 @@ interface GameState {
   lastSqueakAt: number;
   lastCoughAt: number;
   smokeWarned: boolean;
+  objectiveKind: "fire_out" | "withdrawn" | null;
+  withdrawalReady: boolean;
+  criticalCodes: Set<string>;
 }
 
 function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
@@ -6008,6 +6014,9 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
     lastSqueakAt: -99,
     lastCoughAt: -99,
     smokeWarned: false,
+    objectiveKind: null,
+    withdrawalReady: false,
+    criticalCodes: new Set(),
   };
 }
 
@@ -6733,15 +6742,24 @@ export function Simulator3D({
     else if (type === "WET_CHEMICAL") { sprayMat.color.setHex(0xf5e6c8); sprayMat.opacity = 0.6; }
   }, []);
 
+  // Critical error: -20 and shown, but NO auto-exit (Yaser): the
+  // trainee stays in control for the full mission duration and must
+  // still complete the objective / withdraw safely / run the clock.
   const criticalFinish = useCallback(
     (code: string) => {
       const game = gameRef.current;
-      if (game.finished) return;
+      if (game.finished || game.criticalCodes.has(code)) return;
+      game.criticalCodes.add(code);
       emit("critical_error", { detail: code });
-      finish("critical", code);
+      say(t(
+        "Critical safety error (-20). The mission continues — complete the objective.",
+        "خطأ سلامة حرج (خصم 20). المهمة مستمرة — أكمل الهدف.",
+      ));
     },
-    [emit, finish],
+    [emit, say, t],
   );
+  const criticalFinishRef = useRef(criticalFinish);
+  criticalFinishRef.current = criticalFinish;
 
   const liftExtinguisher = useCallback((preferred?: ExtinguisherVariant) => {
     if (isChoiceRoom) {
@@ -7029,7 +7047,7 @@ export function Simulator3D({
       if (refs) refs.valveWheelMat.color.setHex(0x2e9e4f);
       emit("estop_pressed", { detail: "LINE_3" });
       say(t(
-        "Emergency stop pressed — line 3 stopped, mist easing. Withdraw the operators and workers to the muster point, raise the alarm, then isolate the energy.",
+        "Emergency stop pressed — line 3 stopped, mist easing. Move the operators and workers to the muster point, raise the alarm, then isolate the energy.",
         "ضُغط الإيقاف الطارئ — توقف الخط 3 وخفّ الرذاذ. أبعد المشغّلين والعمال لنقطة التجمع، أطلق الإنذار، ثم اعزل الطاقة.",
       ));
       setHud((h) => ({ ...h, estopPressed: true }));
@@ -7352,8 +7370,8 @@ export function Simulator3D({
     }
     emit("flammables_handled");
     say(t(
-      "Leave the flammable containers — moving them spreads risk and wastes escape time. Withdraw if the fire grows toward them.",
-      "اترك عبوات المواد القابلة للاشتعال — تحريكها ينشر الخطر ويضيع وقت الهروب. انسحب إن كبر الحريق باتجاهها.",
+      "Leave the flammable containers — moving them spreads risk and wastes escape time. Keep extinguishing from a safe distance if the fire grows toward them.",
+      "اترك عبوات المواد القابلة للاشتعال — تحريكها ينشر الخطر ويضيع وقت الهروب. واصل الإطفاء من مسافة آمنة إن كبر الحريق باتجاهها.",
     ));
     sndError();
   }, [criticalFinish, emit, initAudio, isWarehouseRoom, say, sndError, t]);
@@ -8063,58 +8081,20 @@ export function Simulator3D({
   }, [initAudio, isArchiveRoom, say, sndClick, t]);
 
 
+  // Yaser: «الانسحاب ماهو حل» — there is no withdrawal completion.
   const withdraw = useCallback(() => {
     initAudio();
     const game = gameRef.current;
-    const refs = sceneRef.current;
     if (!game.started || game.finished) return;
-    if (isArchiveRoom) {
-      const main = refs?.mainExitPos ?? new THREE.Vector3(-4.6, 1.3, 5.6);
-      const side = refs?.sideExitPos ?? new THREE.Vector3(6.45, 1.3, 1.6);
-      const inLobby = game.pos.z > 5.7 && game.pos.x < -2.55;
-      const inCorridor = game.pos.z > 5.7 && game.pos.x > 1.45;
-      const nearMain = inLobby || Math.hypot(game.pos.x - main.x, game.pos.z - main.z) <= 2.2;
-      const nearSide = game.pos.x > 6.45 || Math.hypot(game.pos.x - side.x, game.pos.z - side.z) <= 2.4;
-      if (nearMain && game.mainExitCut) {
-        criticalFinish("SENT_TO_CUT_EXIT");
-        return;
-      }
-      if (nearMain || nearSide || inCorridor) {
-        finish("withdrawn");
-        return;
-      }
-      say(game.mainExitCut
-        ? t(
-            "The main exit is cut off by smoke — withdraw through the side emergency exit (east, step-free) or the corridor exit. Never send anyone into the cut exit.",
-            "المخرج الرئيسي مقطوع بالدخان — انسحب من مخرج الطوارئ الجانبي (شرقًا، بلا درج) أو مخرج الممر. لا ترسل أحدًا للمخرج المقطوع أبدًا.",
-          )
-        : t(
-            "To withdraw, go to the main exit (south-west), the side emergency exit (east, step-free), or out through the corridor.",
-            "للانـسحاب، توجّه للمخرج الرئيسي (جنوب غرب)، أو مخرج الطوارئ الجانبي (شرقًا، بلا درج)، أو اخرج عبر الممر.",
-          ));
+    if (game.objectiveKind) {
+      say(t("Objective complete — press «Mission complete — Finish».", "اكتمل الهدف — اضغط «اكتملت المهمة — إنهاء»."));
       return;
     }
-    const exit = refs?.exitPos ?? new THREE.Vector3(-4.0, 1.05, 2.3);
-    if (Math.hypot(game.pos.x - exit.x, game.pos.z - exit.z) > 1.9) {
-      say(isIndustrialRoom
-        ? t("To withdraw, go to the muster point exit in the south-west corner and leave the unit to the fire service.", "للانـسحاب، توجّه لمخرج نقطة التجمع في الركن الجنوبي الغربي واترك الوحدة لفرق الإطفاء.")
-        : isGasStationRoom
-        ? t("To withdraw, go upwind to the safe exit by the shop and leave the forecourt to the fire service.", "للانـسحاب، توجّه عكس اتجاه الريح للمخرج الآمن قرب المتجر واترك الساحة لفرق الإطفاء.")
-        : isTransformerRoom
-        ? t("To withdraw, go to the yard gate and evacuate through it.", "للانـسحاب، توجّه لبوابة الساحة واخرج منها.")
-        : isWarehouseRoom
-          ? t(
-              "To withdraw, go to the fire door behind you, leave through it and close it behind you.",
-              "للانـسحاب، توجّه لباب الحريق خلفك واخرج منه وأغلقه خلفك.",
-            )
-          : t(
-              "To withdraw, go to the exit door and evacuate through it.",
-              "للانـسحاب، توجّه لباب المخرج واخرج منه.",
-            ));
-      return;
-    }
-    finish("withdrawn");
-  }, [criticalFinish, finish, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, t]);
+    say(isArchiveRoom || isIndustrialRoom
+      ? t("Withdrawal is not a solution — complete the evacuation objective first: everyone out, contained/reported, alarm and fire service.", "الانسحاب ماهو حل — أكمل هدف الإخلاء أولًا: خروج الجميع والحصر/الإبلاغ والإنذار والاتصال بالإطفاء.")
+      : t("Withdrawal is not a solution — face the fire and extinguish it. Leaving before it is out fails the task.", "الانسحاب ماهو حل — واجه الحريق وأطفئه. الخروج قبل إطفائه يفشل المهمة."));
+    sndError();
+  }, [initAudio, isArchiveRoom, isIndustrialRoom, say, sndError, t]);
 
   const squeezeStart = useCallback(() => {
     initAudio();
@@ -8129,8 +8109,8 @@ export function Simulator3D({
     emit("squeeze_attempt", { pinRemoved: game.pinRemoved, hoseGrabbed: game.hoseGrabbed });
     if (isChoiceRoom && game.fill <= 0 && game.pinRemoved && game.hoseGrabbed) {
       say(t(
-        "Extinguisher empty — swap it at the extinguisher point or withdraw through the exit.",
-        "الطفاية فارغة — بدّلها من نقطة الطفايات أو انسحب من المخرج.",
+        "Extinguisher empty — swap it at the extinguisher point and keep extinguishing.",
+        "الطفاية فارغة — بدّلها من نقطة الطفايات وواصل الإطفاء.",
       ));
     }
     if (!game.pinRemoved) {
@@ -8554,7 +8534,8 @@ export function Simulator3D({
         setHud((h) => ({ ...h, crouching: true }));
       }
       if (e.repeat || !game.started || game.finished) return;
-      if (key === "e") liftExtinguisher();
+      if (key === "enter" && game.objectiveKind) finish(game.objectiveKind);
+      else if (key === "e") liftExtinguisher();
       else if (key === "1") pullPin();
       else if (key === "2") grabHose();
       else if (key === "3" || key === " ") squeezeStart();
@@ -8632,7 +8613,13 @@ export function Simulator3D({
         game.elapsed += dt;
         if (game.elapsed >= room.scenarioSeconds) {
           game.elapsed = room.scenarioSeconds;
-          finishRef.current("timeout");
+          const readyKind = game.intensity <= 0.03
+            ? "fire_out"
+            : (isArchiveRoom || isIndustrialRoom) &&
+                sim3dObjectiveReady(game.events, { scenarioCode: room.scenarioCode, scenarioSeconds: room.scenarioSeconds, elapsedSeconds: game.elapsed })
+              ? "withdrawn"
+              : null;
+          finishRef.current(readyKind ?? "timeout");
         }
 
         // Movement (keys + joystick), relative to facing.
@@ -8839,7 +8826,7 @@ export function Simulator3D({
                       }))
                   : []),
                 ...(refs.kind === "archive" && refs.sideExitPos
-                  ? [{ action: "side-exit", pos: refs.sideExitPos, ar: "الانسحاب من مخرج الطوارئ الجانبي (بلا درج)", en: "Withdraw via side emergency exit (step-free)", range: 2.7 }]
+                  ? [{ action: "side-exit", pos: refs.sideExitPos, ar: "المخرج الجانبي — الخروج قبل إكمال الهدف يفشل المهمة", en: "Side exit — leaving before the objective fails the task", range: 2.7 }]
                   : []),
                 ...(refs.kind === "archive" && refs.phonePos
                   ? [{ action: "phone", pos: refs.phonePos, ar: "الاتصال بالإطفاء (هاتف الممر)", en: "Call fire service (corridor phone)", range: 2.9 }]
@@ -8867,19 +8854,19 @@ export function Simulator3D({
                 refs.kind === "archive"
                   ? {
                       action: "exit", pos: refs.exitPos,
-                      ar: game.mainExitCut ? "المخرج الرئيسي مقطوع بالدخان" : "الانسحاب من المخرج الرئيسي",
-                      en: game.mainExitCut ? "Main exit cut off by smoke" : "Withdraw via main exit",
+                      ar: game.mainExitCut ? "المخرج الرئيسي مقطوع بالدخان" : "المخرج الرئيسي — الخروج قبل إكمال الهدف يفشل المهمة",
+                      en: game.mainExitCut ? "Main exit cut off by smoke" : "Main exit — leaving before the objective fails the task",
                       range: 2.5,
                     }
                   : refs.kind === "industrial"
-                  ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من مخرج نقطة التجمع", en: "Withdraw via muster exit", range: 2.4 }
+                  ? { action: "exit", pos: refs.exitPos, ar: "مخرج التجمع — الخروج قبل إكمال الهدف يفشل المهمة", en: "Muster exit — leaving before the objective fails the task", range: 2.4 }
                   : refs.kind === "gas-station"
-                  ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من المخرج الآمن", en: "Withdraw via safe exit", range: 2.4 }
+                  ? { action: "exit", pos: refs.exitPos, ar: "المخرج الآمن — الخروج قبل إطفاء الحريق يفشل المهمة", en: "Safe exit — leaving before the fire is out fails the task", range: 2.4 }
                   : refs.kind === "warehouse"
-                  ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من باب الحريق", en: "Withdraw via fire door", range: 2.4 }
+                  ? { action: "exit", pos: refs.exitPos, ar: "باب الحريق — الخروج قبل إطفاء الحريق يفشل المهمة", en: "Fire door — leaving before the fire is out fails the task", range: 2.4 }
                   : refs.kind === "transformer"
-                    ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من البوابة", en: "Withdraw via gate", range: 2.4 }
-                    : { action: "exit", pos: refs.exitPos, ar: "الانسحاب من المخرج", en: "Withdraw via exit", range: 2.2 },
+                    ? { action: "exit", pos: refs.exitPos, ar: "البوابة — الخروج قبل إطفاء الحريق يفشل المهمة", en: "Gate — leaving before the fire is out fails the task", range: 2.4 }
+                    : { action: "exit", pos: refs.exitPos, ar: "المخرج — الخروج قبل إطفاء الحريق يفشل المهمة", en: "Exit — leaving before the fire is out fails the task", range: 2.2 },
               ]
             : [
                 { action: "ext:lift", pos: refs.bracketPos, ar: "حمل الطفاية", en: "Carry the extinguisher", range: 2.6 },
@@ -8968,8 +8955,7 @@ export function Simulator3D({
                 : isYard
                   ? "WATER_ON_LIVE_TRANSFORMER"
                   : "WATER_ON_LIVE_PANEL";
-              emitRef.current("critical_error", { detail: code });
-              finishRef.current("critical", code);
+              criticalFinishRef.current(code);
             } else if (isArchive && !game.peopleOutEmitted) {
               say(t(
                 "People first — visitors are not all out yet. The extinguisher is optional last, exit behind you.",
@@ -9053,15 +9039,13 @@ export function Simulator3D({
             }
           }
           if (game.fill <= 0 && game.intensity > 0.03) {
-            if (!refs.isChoice) {
-              finishRef.current("extinguisher_empty");
-            } else if (!game.emptyEmitted) {
+            if (!game.emptyEmitted) {
               // Not the end: swap for a fresh extinguisher, or withdraw.
               game.emptyEmitted = true;
               emitRef.current("agent_empty");
               say(t(
-                "Extinguisher empty. Swap it at the extinguisher point, or withdraw through the exit.",
-                "فرغت الطفاية. بدّلها من نقطة الطفايات، أو انسحب من المخرج.",
+                "Extinguisher empty. Swap it at the extinguisher point and keep extinguishing.",
+                "فرغت الطفاية. بدّلها من نقطة الطفايات وواصل الإطفاء.",
               ));
             }
           }
@@ -9127,7 +9111,7 @@ export function Simulator3D({
                     : 1.0
               : game.extType === "CO2" ? 1.18 : game.extType === "WATER" ? 0.22 : 0.95;
           const liveFactor = !refs.isChoice || isWarehouse || isArchive || (isIndustrial ? game.powerIsolated && game.estopPressed : game.powerIsolated) ? 1 : isYard || isGasStation || isIndustrial ? 0.35 : 0.55;
-          const flamFactor = (isWarehouse || isGasStation || isIndustrial) && game.flammablesInvolved ? 0.35 : 1;
+          const flamFactor = (isWarehouse || isGasStation || isIndustrial) && game.flammablesInvolved ? 0.75 : 1;
           game.intensity -= dt * 0.17 * aimQuality * sweepFactor * agentFactor * liveFactor * flamFactor;
           // Yard: while the transformer is live the pool fire cannot
           // be fully extinguished — it floors at 35% until isolation.
@@ -9205,8 +9189,8 @@ export function Simulator3D({
             game.flammablesThreatened = true;
             emitRef.current("flammables_threatened");
             say(t(
-              "The fire is growing toward the flammable paint/solvents in the next bay — if it reaches them, withdraw and close the fire door.",
-              "الحريق يكبر باتجاه الدهانات والمذيبات القابلة للاشتعال في الخليج المجاور — إن وصلها فانسحب وأغلق باب الحريق.",
+              "The fire is growing toward the flammable paint/solvents in the next bay — keep extinguishing from a safe distance — withdrawal is not a solution.",
+              "الحريق يكبر باتجاه الدهانات والمذيبات القابلة للاشتعال في الخليج المجاور — واصل الإطفاء من مسافة آمنة — الانسحاب ماهو حل.",
             ));
           }
           if (
@@ -9218,20 +9202,17 @@ export function Simulator3D({
             game.flammablesInvolved = true;
             emitRef.current("flammables_involved");
             say(t(
-              "Flames have reached the flammable materials — do not fight this. Withdraw through the fire door and close it behind you.",
-              "وصل اللهب للمواد القابلة للاشتعال — لا تكافح هذا. انسحب من باب الحريق وأغلقه خلفك.",
+              "Flames have reached the flammable materials — face it: keep extinguishing from a safe distance, exit behind you, swap extinguisher if empty.",
+              "وصل اللهب للمواد القابلة للاشتعال — واجهه: واصل الإطفاء من مسافة آمنة والمخرج خلفك، وبدّل الطفاية إن فرغت.",
             ));
           }
           if (!effective && game.intensity < 1.3) {
             const growth = game.flammablesInvolved
-              ? 0.012
+              ? 0.006
               : game.flammablesThreatened
                 ? 0.006
                 : 0.0022;
             game.intensity = Math.min(1.3, game.intensity + dt * growth);
-          }
-          if (game.flammablesInvolved) {
-            game.intensity = Math.max(game.intensity, 0.65);
           }
         }
         // Gas station: while fuel feeds it (or with delay) the pool
@@ -9245,8 +9226,8 @@ export function Simulator3D({
             game.flammablesThreatened = true;
             emitRef.current("flammables_threatened", { detail: "POOL_SPREADING" });
             say(t(
-              "The petrol pool is spreading under the canopy — if it reaches about two metres, withdraw upwind and leave it to fire crews with foam.",
-              "بركة البنزين تنتشر تحت المظلة — إن وصلت لنحو مترين فانسحب عكس اتجاه الريح واتركها لفرق الإطفاء بالرغوة.",
+              "The petrol pool is spreading under the canopy — keep applying foam/ABC from a safe upwind distance until it is out.",
+              "بركة البنزين تنتشر تحت المظلة — واصل الرغوة/ABC من مسافة آمنة عكس الريح حتى تنطفئ.",
             ));
           }
           if (
@@ -9258,20 +9239,17 @@ export function Simulator3D({
             game.flammablesInvolved = true;
             emitRef.current("flammables_involved", { detail: "POOL_TWO_METRES" });
             say(t(
-              "The pool is now about two metres wide below the dispenser — do not fight this. Withdraw upwind to the safe exit.",
-              "أصبحت البركة بعرض مترين تقريبًا أسفل المضخة — لا تكافح هذا. انسحب عكس اتجاه الريح للمخرج الآمن.",
+              "The pool is now about two metres wide — face it: foam/ABC from a safe upwind distance until it is out.",
+              "أصبحت البركة بعرض مترين تقريبًا — واجهها: رغوة/ABC من مسافة آمنة عكس الريح حتى تنطفئ.",
             ));
           }
           if (!effective && game.intensity < 1.3) {
             const growth = game.flammablesInvolved
-              ? 0.012
+              ? 0.006
               : game.flammablesThreatened
                 ? 0.006
                 : game.powerIsolated ? 0.0012 : 0.0035;
             game.intensity = Math.min(1.3, game.intensity + dt * growth);
-          }
-          if (game.flammablesInvolved) {
-            game.intensity = Math.max(game.intensity, 0.65);
           }
           // Pool visibly grows while it spreads.
           if (refs.poolMesh) {
@@ -9308,8 +9286,8 @@ export function Simulator3D({
             game.flammablesThreatened = true;
             emitRef.current("flammables_threatened", { detail: "UNIT_FIRE_GROWING" });
             say(t(
-              "The hydraulic-unit fire is growing and the mist is spreading — if it escalates further, withdraw to the muster point and leave it to fire crews.",
-              "حريق الوحدة الهيدروليكية يكبر والرذاذ ينتشر — إن تصاعد أكثر فانسحب لنقطة التجمع واتركه لفرق الإطفاء.",
+              "The hydraulic-unit fire is growing and the mist is spreading — complete the people objective, then extinguish from a safe distance.",
+              "حريق الوحدة الهيدروليكية يكبر والرذاذ ينتشر — أكمل هدف الأشخاص، ثم أطفئ من مسافة آمنة.",
             ));
           }
           if (
@@ -9321,20 +9299,17 @@ export function Simulator3D({
             game.flammablesInvolved = true;
             emitRef.current("flammables_involved", { detail: "UNIT_FIRE_ESCALATED" });
             say(t(
-              "The unit fire has escalated — do not fight this. Withdraw to the muster point, account for everyone and report the missing worker.",
-              "تصاعد حريق الوحدة — لا تكافح هذا. انسحب لنقطة التجمع، احصر الجميع وأبلغ عن العامل المفقود.",
+              "The unit fire has escalated — complete the people objective: account for everyone and report the missing worker, then extinguish from a safe distance.",
+              "تصاعد حريق الوحدة — أكمل هدف الأشخاص: احصر الجميع وأبلغ عن العامل المفقود، ثم أطفئ من مسافة آمنة.",
             ));
           }
           if (!effective && game.intensity < 1.3) {
             const growth = game.flammablesInvolved
-              ? 0.012
+              ? 0.006
               : game.flammablesThreatened
                 ? 0.006
                 : game.estopPressed && game.powerIsolated ? 0.0012 : 0.0035;
             game.intensity = Math.min(1.3, game.intensity + dt * growth);
-          }
-          if (game.flammablesInvolved) {
-            game.intensity = Math.max(game.intensity, 0.65);
           }
         }
         // Industrial workers: behaviour state machines + walk cycle.
@@ -9642,8 +9617,7 @@ export function Simulator3D({
                 } else if (walkPerson(person, new THREE.Vector3(-0.75, 0, -0.15), 0.5)) {
                   // She reached the child alone, deep in the hall.
                   if (!game.finished) {
-                    emitRef.current("critical_error", { detail: "MOTHER_REENTERED" });
-                    finishRef.current("critical", "MOTHER_REENTERED");
+                    criticalFinishRef.current("MOTHER_REENTERED");
                   }
                 }
               } else {
@@ -9678,8 +9652,7 @@ export function Simulator3D({
                   person.group.rotation.y = Math.PI + Math.sin(game.elapsed * 1.4) * 0.25;
                 } else if (walkPerson(person, new THREE.Vector3(5.35, 0, -4.55), 0.6)) {
                   if (!game.finished) {
-                    emitRef.current("critical_error", { detail: "CLERK_REACHED_DOCUMENTS" });
-                    finishRef.current("critical", "CLERK_REACHED_DOCUMENTS");
+                    criticalFinishRef.current("CLERK_REACHED_DOCUMENTS");
                   }
                 }
               } else {
@@ -9726,8 +9699,7 @@ export function Simulator3D({
                   idlePerson(person);
                 } else if (walkPerson(person, new THREE.Vector3(-5.72, 0, -2.2), 0.55)) {
                   if (!game.finished) {
-                    emitRef.current("critical_error", { detail: "LIFT_USED" });
-                    finishRef.current("critical", "LIFT_USED");
+                    criticalFinishRef.current("LIFT_USED");
                   }
                 }
               } else {
@@ -9751,8 +9723,8 @@ export function Simulator3D({
             game.peopleOutEmitted = true;
             emitRef.current("people_evacuated", { detail: "ALL_OUT" });
             say(t(
-              "Everyone is out — including the wheelchair visitor and the child. Close the archive door from the corridor, call the fire service, and withdraw. The extinguisher is optional last.",
-              "الجميع خارجون — بمن فيهم زائرة الكرسي المتحرك والطفل. أغلق باب الأرشيف من الممر، اتصل بالإطفاء، وانسحب. الطفاية اختيارية أخيرة.",
+              "Everyone is out — including the wheelchair visitor and the child. Close the archive door from the corridor and call the fire service to complete the objective. The extinguisher is optional last.",
+              "الجميع خارجون — بمن فيهم زائرة الكرسي المتحرك والطفل. أغلق باب الأرشيف من الممر واتصل بالإطفاء لإكمال الهدف. الطفاية اختيارية أخيرة.",
             ));
             sndOk();
           }
@@ -9817,8 +9789,7 @@ export function Simulator3D({
               sndCough();
             }
             if (game.denseSmokeTime > 11 && !game.finished) {
-              emitRef.current("critical_error", { detail: "STAYED_IN_DENSE_SMOKE" });
-              finishRef.current("critical", "STAYED_IN_DENSE_SMOKE");
+              criticalFinishRef.current("STAYED_IN_DENSE_SMOKE");
             }
           } else {
             game.denseSmokeTime = Math.max(0, game.denseSmokeTime - dt * 2.2);
@@ -9907,47 +9878,27 @@ export function Simulator3D({
                 : isYard
                   ? "TRANSFORMER_BARRIER_CROSSED"
                   : "ARC_FLASH_ZONE";
-              emitRef.current("critical_error", { detail: code });
-              finishRef.current("critical", code);
+              criticalFinishRef.current(code);
             }
           } else {
             game.arcZoneTime = Math.max(0, game.arcZoneTime - dt * 2);
           }
         }
 
-        // Spraying on after flames reach the flammables: first
-        // discharge deducts -15 (scoring), staying fighting ~4 s
-        // more instead of withdrawing is critical.
-        if ((isWarehouse || isGasStation || isIndustrial) && game.flammablesInvolved && effective && !game.finished) {
-          if (!game.sprayAfterInvolvedEmitted) {
-            game.sprayAfterInvolvedEmitted = true;
-            emitRef.current("agent_on_fire", { detail: game.extType ?? undefined });
-            say(isIndustrial
-              ? t(
-                  "Stop — the unit fire has escalated. Withdraw to the muster point now.",
-                  "توقف — تصاعد حريق الوحدة. انسحب لنقطة التجمع الآن.",
-                )
-              : isGasStation
-              ? t(
-                  "Stop — the pool is two metres wide. Withdraw upwind to the safe exit now.",
-                  "توقف — البركة بعرض مترين. انسحب عكس اتجاه الريح للمخرج الآمن الآن.",
-                )
-              : t(
-                  "Stop — flames are on the flammable materials. Withdraw through the fire door now.",
-                  "توقف — اللهب على المواد القابلة للاشتعال. انسحب من باب الحريق الآن.",
-                ));
-          }
-          game.sprayAfterInvolvedTime += dt;
-          if (game.sprayAfterInvolvedTime > 4) {
-            const stayedCode = isIndustrial ? "STAYED_FIGHTING_INDUSTRIAL" : isGasStation ? "STAYED_FIGHTING_POOL" : "STAYED_FIGHTING_FLAMMABLES";
-            emitRef.current("critical_error", { detail: stayedCode });
-            finishRef.current("critical", stayedCode);
-          }
+        if ((isWarehouse || isGasStation || isIndustrial) && game.flammablesInvolved && effective && !game.sprayAfterInvolvedEmitted) {
+          game.sprayAfterInvolvedEmitted = true;
+          say(t("Fire escalated — keep extinguishing from a safe distance, exit behind you. Withdrawal is not a solution.", "تصاعد الحريق — واصل الإطفاء من مسافة آمنة والمخرج خلفك. الانسحاب ماهو حل."));
         }
 
         if (game.intensity <= 0.03) {
           game.intensity = 0;
-          finishRef.current("fire_out");
+          if (game.objectiveKind !== "fire_out") {
+            game.objectiveKind = "fire_out";
+            setHud((h) => ({ ...h, objectiveKind: "fire_out" }));
+            say(t("Fire extinguished — press «Fire extinguished — Finish».", "تم إطفاء الحريق — اضغط «تم الإطفاء — إنهاء المهمة»."));
+            sndOk();
+            if (document.pointerLockElement) document.exitPointerLock();
+          }
         }
 
         // Prototype spray particles (700, velocity+drag+settle),
@@ -10012,9 +9963,23 @@ export function Simulator3D({
         hudTimer += dt;
         if (hudTimer > 0.15) {
           hudTimer = 0;
+          if (game.objectiveKind !== "fire_out" && game.intensity > 0.03) {
+            const ready = (isArchiveRoom || isIndustrialRoom) &&
+              sim3dObjectiveReady(game.events, { scenarioCode: room.scenarioCode, scenarioSeconds: room.scenarioSeconds, elapsedSeconds: game.elapsed });
+            const nextKind = ready ? "withdrawn" as const : null;
+            if (nextKind !== game.objectiveKind) {
+              game.objectiveKind = nextKind;
+              if (nextKind) {
+                say(t("Objective complete — press «Mission complete — Finish».", "اكتمل الهدف — اضغط «اكتملت المهمة — إنهاء»."));
+                sndOk();
+                if (document.pointerLockElement) document.exitPointerLock();
+              }
+            }
+          }
           setHud((h) => ({
             ...h,
             elapsed: game.elapsed,
+            objectiveKind: game.objectiveKind,
             fill: Math.round(game.fill),
             fireIntensity: game.intensity,
             spraying: discharging,
@@ -10584,33 +10549,33 @@ export function Simulator3D({
         <p className="pointer-events-none absolute bottom-[104px] left-1/2 z-[6] max-w-[96%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-black/50 px-4 py-[5px] text-[12.5px] font-bold text-white/[.88] [text-shadow:0_1px_5px_#000]">
           {isArchiveRoom
             ? t(
-                "WASD walk • 5 alarm • C shout • V reroute to side exit • 6 direct to main exit • G direct nearest person (or click them) • R call fire service • H sweep rooms • 4/B archive door • 0 water / 9 ABC / 8 CO₂ (E nearest) • 1 pin • 2 hose • hold Space to spray • Shift/X crouch under smoke • 7 withdraw",
-                "WASD للمشي • 5 للإنذار • C للصراخ • V للتحويل للمخرج الجانبي • 6 للتوجيه للمخرج الرئيسي • G لتوجيه أقرب شخص (أو انقره) • R للاتصال بالإطفاء • H لمسح الغرف • 4/B لباب الأرشيف • 0 ماء / 9 ABC / 8 CO₂ (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • Shift/X للانخفاض تحت الدخان • 7 للانسحاب",
+                "WASD walk • 5 alarm • C shout • V reroute to side exit • 6 direct to main exit • G direct nearest person (or click them) • R call fire service • H sweep rooms • 4/B archive door • 0 water / 9 ABC / 8 CO₂ (E nearest) • 1 pin • 2 hose • hold Space to spray • Shift/X crouch under smoke",
+                "WASD للمشي • 5 للإنذار • C للصراخ • V للتحويل للمخرج الجانبي • 6 للتوجيه للمخرج الرئيسي • G لتوجيه أقرب شخص (أو انقره) • R للاتصال بالإطفاء • H لمسح الغرف • 4/B لباب الأرشيف • 0 ماء / 9 ABC / 8 CO₂ (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • Shift/X للانخفاض تحت الدخان",
               )
             : isIndustrialRoom
             ? t(
-                "WASD walk • 4 emergency stop • C shout/direct workers • 5 alarm • G isolate energy • H headcount • R call fire service • B report missing • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at muster exit",
-                "WASD للمشي • 4 للإيقاف الطارئ • C للصراخ/توجيه العمال • 5 للإنذار • G لعزل الطاقة • H لعدّ الحضور • R للاتصال بالإطفاء • B للإبلاغ عن المفقود • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند مخرج التجمع",
+                "WASD walk • 4 emergency stop • C shout/direct workers • 5 alarm • G isolate energy • H headcount • R call fire service • B report missing • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray at muster exit",
+                "WASD للمشي • 4 للإيقاف الطارئ • C للصراخ/توجيه العمال • 5 للإنذار • G لعزل الطاقة • H لعدّ الحضور • R للاتصال بالإطفاء • B للإبلاغ عن المفقود • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
               )
             : isGasStationRoom
             ? t(
-                "WASD walk • C evacuate customers upwind • 5 alarm • 4 emergency fuel stop • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at safe exit",
-                "WASD للمشي • C لإخلاء العملاء عكس الريح • 5 للإنذار • 4 لإيقاف الوقود الطارئ • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند المخرج الآمن",
+                "WASD walk • C evacuate customers upwind • 5 alarm • 4 emergency fuel stop • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray at safe exit",
+                "WASD للمشي • C لإخلاء العملاء عكس الريح • 5 للإنذار • 4 لإيقاف الوقود الطارئ • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
               )
             : isWarehouseRoom
             ? t(
-                "WASD walk • 5 alarm • 4 confirm exit clear • 8/9/0 choose extinguisher (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at fire door",
-                "WASD للمشي • 5 للإنذار • 4 لتأكيد خلو المخرج • E لاختيار/تبديل الطفاية • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند باب الحريق",
+                "WASD walk • 5 alarm • 4 confirm exit clear • 8/9/0 choose extinguisher (E nearest) • 1 pin • 2 hose • hold Space to spray at fire door",
+                "WASD للمشي • 5 للإنذار • 4 لتأكيد خلو المخرج • E لاختيار/تبديل الطفاية • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
               )
             : isTransformerRoom
               ? t(
-                  "WASD walk • 5 alarm • C control-room isolation/notify • 4 technician isolation • 8/9/0 choose extinguisher (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at gate",
-                "WASD للمشي • 5 للإنذار • C لطلب العزل/إبلاغ التحكم • 4 لعزل الفني • E لاختيار/تبديل الطفاية • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند البوابة",
+                  "WASD walk • 5 alarm • C control-room isolation/notify • 4 technician isolation • 8/9/0 choose extinguisher (E nearest) • 1 pin • 2 hose • hold Space to spray at gate",
+                "WASD للمشي • 5 للإنذار • C لطلب العزل/إبلاغ التحكم • 4 لعزل الفني • E لاختيار/تبديل الطفاية • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
               )
             : isPanelRoom
               ? t(
-                  "WASD walk • 5 alarm • 8/9/0 choose extinguisher (E nearest) • 4 main breaker • 1 pin • 2 hose • hold Space to spray • 7 withdraw at exit",
-                  "WASD للمشي • 5 للإنذار • E لاختيار/تبديل الطفاية • 4 للقاطع الرئيسي • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند المخرج",
+                  "WASD walk • 5 alarm • 8/9/0 choose extinguisher (E nearest) • 4 main breaker • 1 pin • 2 hose • hold Space to spray at exit",
+                  "WASD للمشي • 5 للإنذار • E لاختيار/تبديل الطفاية • 4 للقاطع الرئيسي • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش عند المخرج",
                 )
               : t(
                   "WASD walk • E lift • 1 pin • 2 hose • 4 gas valve • hold Space / left mouse to spray • Esc releases mouse",
@@ -10779,7 +10744,7 @@ export function Simulator3D({
         </p>
       )}
       {isIndustrialRoom && hud.started && !hud.finished && (
-        <p className="pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white">
+        <p className="pointer-events-none absolute start-2 top-[104px] z-[6] max-w-[min(62vw,360px)] sm:top-14 border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white">
           {t(
             `Workers at muster: ${hud.workersOut}/5${hud.headcountDone ? " • headcount 5/6" : ""}${hud.missingReported ? " • missing reported ✓" : ""}${hud.estopPressed ? " • line stopped ✓" : ""}`,
             `العمال في التجمع: ${hud.workersOut}/5${hud.headcountDone ? " • العدّ 5/6" : ""}${hud.missingReported ? " • أُبلغ عن المفقود ✓" : ""}${hud.estopPressed ? " • الخط متوقف ✓" : ""}`,
@@ -10804,6 +10769,24 @@ export function Simulator3D({
         <p className="pointer-events-none absolute left-1/2 top-[14px] z-[21] max-w-[min(92vw,520px)] -translate-x-1/2 border border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-[9px] text-center text-[15px] font-extrabold text-white">
           {hud.lastDeduction}
         </p>
+      )}
+
+      {hud.started && !hud.finished && (
+        <p className={cn("pointer-events-none absolute left-1/2 top-[118px] z-[30] sm:top-[54px] -translate-x-1/2 whitespace-nowrap border px-4 py-1.5 text-center text-[15px] font-black text-white shadow-[0_8px_24px_rgba(0,0,0,.55)]", room.scenarioSeconds - hud.elapsed <= 30 ? "border-[#ff7a5c] bg-[rgba(120,12,4,.94)]" : "border-white/40 bg-[rgba(8,8,10,.88)]")} dir="ltr">
+          {t("Time remaining", "الوقت المتبقي")} {formatTime(Math.max(0, room.scenarioSeconds - hud.elapsed))}
+        </p>
+      )}
+      {hud.started && !hud.finished && hud.objectiveKind && (
+        <button
+          type="button"
+          onClick={() => finish(hud.objectiveKind!)}
+          className="absolute bottom-[176px] left-1/2 z-[24] min-h-[58px] w-[min(460px,92vw)] -translate-x-1/2 border-2 border-[#bbf7d0] bg-[linear-gradient(180deg,#16a34a,#14532d)] px-5 text-[18px] font-black text-white shadow-[0_14px_36px_rgba(22,163,74,.5)] active:scale-[.985] sm:bottom-[118px]"
+        >
+          {hud.objectiveKind === "fire_out"
+            ? t("Fire extinguished — Finish", "تم الإطفاء — إنهاء المهمة")
+            : t("Mission complete — Finish", "اكتملت المهمة — إنهاء")}
+          {isDesktop && <small className="block text-[12px] font-bold opacity-85">Enter</small>}
+        </button>
       )}
 
       {/* Floating joystick (touch): drag anywhere on the left half —
@@ -10839,7 +10822,7 @@ export function Simulator3D({
       {/* Extinguisher choice — compact top bar, never covers centre
           view or the move/look zones; hides after a pick. */}
       {isChoiceRoom && hud.started && !hud.finished && hud.nearBracket && !choiceBarHidden && (
-        <div className={`pointer-events-none absolute left-1/2 top-[54px] z-[16] ${isWarehouseRoom || isGasStationRoom || isIndustrialRoom || isArchiveRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
+        <div className={`pointer-events-none absolute left-1/2 top-[104px] z-[16] ${isWarehouseRoom || isGasStationRoom || isIndustrialRoom || isArchiveRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
           <div className="mb-1 text-[13px] font-black leading-tight">
             {t("Choose extinguisher:", "اختر الطفاية:")}
           </div>
@@ -11087,12 +11070,6 @@ export function Simulator3D({
               <small className="text-[11px] font-bold opacity-75">{isArchiveRoom ? t("west wall — no lift in fire", "الجدار الغربي — لا مصعد عند الحريق") : isIndustrialRoom ? t("hand into the oil mist", "يد داخل رذاذ الزيت") : isGasStationRoom ? t("customer car at pump 3", "مركبة العميل عند المضخة 3") : isWarehouseRoom ? t("by hand", "باليد") : isTransformerRoom ? t("tank / cables", "الجسم / الكابلات") : t("panel door", "باب اللوحة")}</small>
             </button>
           )}
-          {isChoiceRoom && (
-            <button type="button" className={cn(actionButton, "border-[#4ade80]")} onClick={withdraw}>
-              <span>{t("Withdraw", "الانسحاب")}<kbd className={kbdChip}>7</kbd></span>
-              <small className="text-[11px] font-bold opacity-75">{isArchiveRoom ? (hud.mainExitCut ? t("via side emergency exit", "من مخرج الطوارئ الجانبي") : t("via main / side exit", "من المخرج الرئيسي / الجانبي")) : isIndustrialRoom ? t("via muster exit", "من مخرج التجمع") : isGasStationRoom ? t("upwind via safe exit", "عكس الريح من المخرج الآمن") : isWarehouseRoom ? t("evacuate via fire door, close it", "الإخلاء من باب الحريق وإغلاقه") : isTransformerRoom ? t("evacuate via gate", "الإخلاء من البوابة") : t("evacuate via exit door", "الإخلاء من باب المخرج")}</small>
-            </button>
-          )}
           <button
             type="button"
             className={cn(actionButton, "border-[#ff9a86] bg-[rgba(120,16,10,.85)]", hud.spraying && "scale-[.97] bg-[#d92c1a]")}
@@ -11148,6 +11125,12 @@ export function Simulator3D({
               {t(room.title.en, room.title.ar)}
             </h2>
             <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">{t(room.learningObjective.en, room.learningObjective.ar)}</p>
+            <p className="mx-auto mb-4 w-fit border border-[#ffcf4d]/70 bg-[rgba(120,72,4,.35)] px-4 py-2 text-[16px] font-black text-[#ffe9c9]">
+              {t(`Mission duration: ${Math.round(room.scenarioSeconds / 60)} minutes (${formatTime(room.scenarioSeconds)})`, `مدة المهمة: ${Math.round(room.scenarioSeconds / 60)} دقائق (${formatTime(room.scenarioSeconds)})`)}
+              <span className="mt-1 block text-[13px] font-extrabold leading-[1.7] text-[#ffd9a8]">
+                {t("You must confront and complete the mission: leaving or doing nothing until time expires is task not completed (-50).", "لازم تواجه المهمة وتكملها: الخروج أو عدم عمل أي شيء حتى انتهاء الوقت = المهمة لم تكتمل (خصم 50).")}
+              </span>
+            </p>
             <div className="mb-[18px] border border-white/[.14] bg-white/[.06] p-3 text-start text-sm leading-[1.8]">
               <p className="font-extrabold">
                 {isArchiveRoom
@@ -11280,25 +11263,15 @@ export function Simulator3D({
               {outcome.score}<small className="text-[22px] font-extrabold text-[#b9b2a8]"> / 100</small>
             </div>
             <div className={cn("mb-3.5 mt-1 text-xl font-black", outcome.passed ? "text-[#4ade80]" : "text-[#ff6b52]")}>
-              {outcome.passed ? t("Passed", "ناجح") : t("Failed", "راسب")}
+              {outcome.withdrawnStatus ? t("Withdrawn", "منسحب") : outcome.passed ? t("Passed", "ناجح") : t("Failed", "راسب")}
             </div>
             <p className="mt-1 text-sm text-[#d8d3cc]">
               {outcome.fireOut
                 ? t("Fire extinguished", "تم إطفاء الحريق")
-                : outcome.correctWithdrawal
-                  ? t("Safe withdrawal — correct decision", "انسحاب آمن — قرار صحيح")
+                : outcome.missionComplete
+                  ? t("Mission objective complete", "اكتمل هدف المهمة")
                   : outcome.withdrawn
-                    ? isArchiveRoom
-                      ? t("Withdrew from the public archive hall", "انسحبت من قاعة الأرشيف العامة")
-                      : isIndustrialRoom
-                      ? t("Withdrew via the muster exit", "انسحبت من مخرج نقطة التجمع")
-                      : isGasStationRoom
-                      ? t("Withdrew upwind via the safe exit", "انسحبت عكس الريح من المخرج الآمن")
-                      : isWarehouseRoom
-                      ? t("Withdrew through the fire door", "انسحبت من باب الحريق")
-                      : isTransformerRoom
-                        ? t("Withdrew from the yard", "انسحبت من الساحة")
-                        : t("Withdrew from the room", "انسحبت من الغرفة")
+                    ? t("Left before completing the mission — task not completed", "خرجت قبل إكمال المهمة — المهمة لم تكتمل")
                     : outcome.criticalFail
                       ? t("Critical safety error", "خطأ سلامة حرج")
                       : t("Fire not extinguished", "لم يُطفأ الحريق")}
@@ -11390,37 +11363,37 @@ export function Simulator3D({
             <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">
               {isArchiveRoom
                 ? t(
-                    "Start at 100. Public archive hall evacuation — the corridor fills with smoke. People first: pass requires everyone out (including the wheelchair visitor and the child), the alarm raised and the fire service called — then either the fire fully out or a correct withdrawal through a valid exit, within the scenario time; pass is a final combined score of at least 70. Using the lift, breaking windows, closing the archive door on yourself inside, sending people into the smoke-cut main exit, letting the clerk reach the documents, letting the mother re-enter alone, or staying in dense smoke is a critical error (-20, shown in the breakdown). If smoke cuts the main exit, reroute everyone to the step-free side emergency exit; the extinguisher (water/ABC) is optional last.",
-                    "تبدأ من 100. إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا. الأشخاص أولًا: الهدف خروج الجميع (بمن فيهم زائرة الكرسي المتحرك والطفل)، وإطلاق الإنذار والاتصال بالإطفاء — ثم إما إطفاء الحريق كاملًا أو انسحاب صحيح من مخرج صالح، خلال وقت السيناريو؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. استخدام المصعد، أو كسر النوافذ، أو إغلاق باب الأرشيف على نفسك داخلًا، أو إرسال الأشخاص للمخرج الرئيسي المقطوع بالدخان، أو ترك الموظف يصل للوثائق، أو ترك الأم ترجع وحدها، أو البقاء في دخان كثيف = خطأ حرج (خصم 20 ويظهر في التفصيل). إن قطع الدخان المخرج الرئيسي فحوّل الجميع لمخرج الطوارئ الجانبي بلا درج؛ والطفاية (ماء/ABC) اختيارية أخيرة.",
+                    "Start at 100. Public archive hall evacuation — the corridor fills with smoke. People first: pass requires everyone out (including the wheelchair visitor and the child), the alarm raised and the fire service called — then complete the evacuation objective (door contained + fire service called), within the scenario time; pass is a final combined score of at least 70. Using the lift, breaking windows, closing the archive door on yourself inside, sending people into the smoke-cut main exit, letting the clerk reach the documents, letting the mother re-enter alone, or staying in dense smoke is a critical error (-20, shown in the breakdown). If smoke cuts the main exit, reroute everyone to the step-free side emergency exit; the extinguisher (water/ABC) is optional last.",
+                    "تبدأ من 100. إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا. الأشخاص أولًا: الهدف خروج الجميع (بمن فيهم زائرة الكرسي المتحرك والطفل)، وإطلاق الإنذار والاتصال بالإطفاء — ثم إكمال هدف الإخلاء (حصر الباب + الاتصال بالإطفاء)، خلال وقت السيناريو؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. استخدام المصعد، أو كسر النوافذ، أو إغلاق باب الأرشيف على نفسك داخلًا، أو إرسال الأشخاص للمخرج الرئيسي المقطوع بالدخان، أو ترك الموظف يصل للوثائق، أو ترك الأم ترجع وحدها، أو البقاء في دخان كثيف = خطأ حرج (خصم 20 ويظهر في التفصيل). إن قطع الدخان المخرج الرئيسي فحوّل الجميع لمخرج الطوارئ الجانبي بلا درج؛ والطفاية (ماء/ABC) اختيارية أخيرة.",
                   )
                 : isIndustrialRoom
                 ? t(
-                    "Start at 100. People first: pass requires everyone out and accounted (headcount), the missing worker reported, line stopped and isolated and the alarm raised — then either the fire fully out or a correct withdrawal to the muster point for fire crews, within 03:00; pass is a final combined score of at least 70. Water jet on hydraulic oil, a hand into the mist to close the valve, re-entering or sending a worker back to search, staying in the mist zone, or staying fighting after escalation is a critical error (-20, shown in the breakdown).",
-                    "تبدأ من 100. الأشخاص أولًا: الهدف خروج الجميع وحصرهم (عدّ الحضور)، والإبلاغ عن العامل المفقود، وإيقاف الخط وعزله وإطلاق الإنذار — ثم إما إطفاء الحريق كاملًا أو انسحاب صحيح لنقطة التجمع لفرق الإطفاء، خلال 03:00؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء بدفق مباشر على الزيت الهيدروليكي، أو مدّ اليد داخل الرذاذ لإغلاق الصمام، أو العودة/إرسال عامل للبحث، أو البقاء في منطقة الرذاذ، أو البقاء في المكافحة بعد التصاعد = خطأ حرج (خصم 20 ويظهر في التفصيل).",
+                    `Start at 100. People first: pass requires everyone out and accounted (headcount), the missing worker reported, line stopped and isolated and the alarm raised — then complete the people objective (headcount + missing reported), within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Water jet on hydraulic oil, a hand into the mist to close the valve, re-entering or sending a worker back to search, staying in the mist zone, or staying in the mist zone is a critical error (-20, shown in the breakdown).`,
+                    `تبدأ من 100. الأشخاص أولًا: الهدف خروج الجميع وحصرهم (عدّ الحضور)، والإبلاغ عن العامل المفقود، وإيقاف الخط وعزله وإطلاق الإنذار — ثم إكمال هدف الأشخاص (عدّ الحضور + الإبلاغ عن المفقود)، خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء بدفق مباشر على الزيت الهيدروليكي، أو مدّ اليد داخل الرذاذ لإغلاق الصمام، أو العودة/إرسال عامل للبحث، أو البقاء في منطقة الرذاذ، أو البقاء في منطقة الرذاذ = خطأ حرج (خصم 20 ويظهر في التفصيل).`,
                   )
                 : isGasStationRoom
                 ? t(
-                    "Start at 100. Aim for the fire fully out — or a correct safe withdrawal upwind via the safe exit — within 03:00; pass is a final combined score of at least 70. Water on burning petrol, starting/moving a vehicle, staying in the fuel pool/downwind, or staying fighting a spreading two-metre pool is a critical error (-20, shown in the breakdown). If the pool spreads, withdraw and leave it to fire crews with foam.",
-                    "تبدأ من 100. الهدف إطفاء الحريق كاملًا — أو انسحابًا آمنًا صحيحًا عكس اتجاه الريح من المخرج الآمن — خلال 03:00؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء على بنزين مشتعل، أو تشغيل/تحريك مركبة، أو البقاء في بركة الوقود/أسفل الريح، أو البقاء في مكافحة بركة منتشرة بعرض مترين = خطأ حرج (خصم 20 ويظهر في التفصيل). إن انتشرت البركة فانسحب واتركها لفرق الإطفاء بالرغوة.",
+                    `Start at 100. Extinguish the fire fully — withdrawal is not a solution — within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Water on burning petrol, starting/moving a vehicle, staying in the fuel pool/downwind, or staying in the fuel pool/downwind is a critical error (-20, shown in the breakdown). If the pool spreads, keep applying foam/ABC from a safe upwind distance until out.`,
+                    `تبدأ من 100. الهدف إطفاء الحريق كاملًا — الانسحاب ماهو حل — خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء على بنزين مشتعل، أو تشغيل/تحريك مركبة، أو البقاء في بركة الوقود/أسفل الريح، أو البقاء في بركة الوقود/أسفل الريح = خطأ حرج (خصم 20 ويظهر في التفصيل). إن انتشرت البركة فواصل الرغوة/ABC من مسافة آمنة عكس الريح حتى تنطفئ.`,
                   )
                 : isWarehouseRoom
                 ? t(
-                    "Start at 100. Aim for the fire fully out — or a correct safe withdrawal through the fire door, closing it behind you — within 03:00; pass is a final combined score of at least 70. Driving the forklift into the smoke, raising the roller shutter, moving burning cardboard by hand, handling flammable containers after flames reach them, staying fighting then, or staying in the dense smoke is a critical error (-20, shown in the breakdown). If flames reach the flammable paint/solvents, withdraw and close the fire door.",
-                    "تبدأ من 100. الهدف إطفاء الحريق كاملًا — أو انسحابًا آمنًا صحيحًا من باب الحريق مع إغلاقه خلفك — خلال 03:00؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. قيادة الرافعة داخل الدخان، أو رفع باب الرولر، أو تحريك الكرتون المشتعل باليد، أو تحريك عبوات المواد القابلة للاشتعال بعد وصول اللهب إليها، أو البقاء في المكافحة حينها، أو البقاء في الدخان الكثيف = خطأ حرج (خصم 20 ويظهر في التفصيل). إن وصل اللهب للدهانات والمذيبات فانسحب وأغلق باب الحريق.",
+                    `Start at 100. Extinguish the fire fully — withdrawal is not a solution — within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Driving the forklift into the smoke, raising the roller shutter, moving burning cardboard by hand, handling flammable containers after flames reach them, or staying in the dense smoke is a critical error (-20, shown in the breakdown). If flames reach the flammable paint/solvents, keep extinguishing from a safe distance.`,
+                    `تبدأ من 100. الهدف إطفاء الحريق كاملًا — الانسحاب ماهو حل — خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. قيادة الرافعة داخل الدخان، أو رفع باب الرولر، أو تحريك الكرتون المشتعل باليد، أو تحريك عبوات المواد القابلة للاشتعال بعد وصول اللهب إليها، أو البقاء في الدخان الكثيف = خطأ حرج (خصم 20 ويظهر في التفصيل). إن وصل اللهب للدهانات والمذيبات فواصل الإطفاء من مسافة آمنة.`,
                   )
                 : isTransformerRoom
                   ? t(
-                      "Start at 100. Aim for the fire fully out — or a correct safe withdrawal — within 03:00; pass is a final combined score of at least 70. Isolation via the control room or the technician locally are both correct with no deduction, but notifying the control room is mandatory in all cases (-10 if missed). Water/foam on a live transformer, touching it while live or burning, or staying beyond the safety barrier before isolation is a critical error (-20, shown in the breakdown).",
-                    "تبدأ من 100. الهدف إطفاء الحريق كاملًا — أو انسحابًا آمنًا صحيحًا — خلال 03:00؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. العزل من غرفة التحكم أو من الفني محليًا كلاهما صحيح بدون خصم، لكن إبلاغ غرفة التحكم إلزامي في جميع الحالات (خصم 10 عند تركه). الماء/الرغوة على محول حي، أو لمسه وهو حي أو مشتعل، أو البقاء خلف حاجز الأمان قبل العزل = خطأ حرج (خصم 20 ويظهر في التفصيل).",
+                      `Start at 100. Extinguish the fire fully — withdrawal is not a solution — within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Isolation via the control room or the technician locally are both correct with no deduction, but notifying the control room is mandatory in all cases (-10 if missed). Water/foam on a live transformer, touching it while live or burning, or staying beyond the safety barrier before isolation is a critical error (-20, shown in the breakdown).`,
+                    `تبدأ من 100. الهدف إطفاء الحريق كاملًا — الانسحاب ماهو حل — خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. العزل من غرفة التحكم أو من الفني محليًا كلاهما صحيح بدون خصم، لكن إبلاغ غرفة التحكم إلزامي في جميع الحالات (خصم 10 عند تركه). الماء/الرغوة على محول حي، أو لمسه وهو حي أو مشتعل، أو البقاء خلف حاجز الأمان قبل العزل = خطأ حرج (خصم 20 ويظهر في التفصيل).`,
                   )
                 : isPanelRoom
                   ? t(
-                      "Start at 100. Aim for the fire fully out — or a correct safe withdrawal — within 03:00; pass is a final combined score of at least 70. Water on a live panel, opening the live panel, or staying in the arc-flash zone is a critical error (-20, shown in the breakdown).",
-                      "تبدأ من 100. الهدف إطفاء الحريق كاملًا — أو انسحابًا آمنًا صحيحًا — خلال 03:00؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء على لوحة حية، أو فتح اللوحة الحية، أو البقاء في منطقة القوس = خطأ حرج (خصم 20 ويظهر في التفصيل).",
+                      `Start at 100. Extinguish the fire fully — withdrawal is not a solution — within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Water on a live panel, opening the live panel, or staying in the arc-flash zone is a critical error (-20, shown in the breakdown).`,
+                      `تبدأ من 100. الهدف إطفاء الحريق كاملًا — الانسحاب ماهو حل — خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء على لوحة حية، أو فتح اللوحة الحية، أو البقاء في منطقة القوس = خطأ حرج (خصم 20 ويظهر في التفصيل).`,
                     )
                   : t(
-                      "Start at 100. Aim for the fire fully out within 03:00; pass is a final combined score of at least 70. Time is reported, with no speed bonus.",
-                      "تبدأ من 100. الهدف إطفاء الحريق كاملًا خلال 03:00؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الوقت يُعرض في النتيجة دون درجات إضافية للسرعة.",
+                      `Start at 100. Aim for the fire fully out within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Time is reported, with no speed bonus.`,
+                      `تبدأ من 100. الهدف إطفاء الحريق كاملًا خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الوقت يُعرض في النتيجة دون درجات إضافية للسرعة.`,
                     )}
             </p>
             <ul className="mt-3 space-y-1.5 text-start text-sm font-bold leading-[1.65]">

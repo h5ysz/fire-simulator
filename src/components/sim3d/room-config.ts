@@ -172,7 +172,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       { ar: "عدم تأكيد العزل الكهربائي", en: "Electrical isolation not confirmed" },
     ],
     safeDistanceM: 3,
-    scenarioSeconds: 180,
+    scenarioSeconds: 240,
   },
   {
     scenarioCode: "WAREHOUSE_FIRE",
@@ -216,22 +216,22 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       { ar: "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج ← اتصل بفرقة الحريق", en: "Raise the alarm → evacuate along the wall → confirm exits → call the fire team" },
       { ar: "الموظفون المدربون فقط يتعاملون مع حريق صغير مع إبقاء الممر والمخرج خاليين؛ وإلا فأخلِ", en: "Only trained staff tackle a small fire while keeping the aisle and exit clear; otherwise evacuate" },
       { ar: "أغلق أقرب باب حريق وابقَ بعيدًا ودع فرقة الحريق تتولى المهمة إن كبر الحريق", en: "Close the nearest fire door, keep away and let the fire team take over if the fire grows" },
-      { ar: "إن اقترب اللهب من الدهانات والمذيبات القابلة للاشتعال في الخليج المجاور فانسحب وأغلق باب الحريق — لا تحرّك العبوات أبدًا", en: "If flames approach the flammable paint/solvents in the adjacent bay, withdraw and close the fire door — never move the containers" },
+      { ar: "إن اقترب اللهب من الدهانات والمذيبات القابلة للاشتعال فواصل الإطفاء من مسافة آمنة — لا تحرّك العبوات أبدًا، والانسحاب ماهو حل", en: "If flames approach the flammable paint/solvents, keep extinguishing from a safe distance — never move the containers; withdrawal is not a solution" },
     ],
     passSequence: PASS,
     criticalErrors: [
       { ar: "قيادة الرافعة الشوكية داخل الدخان لسحب المنصات المشتعلة بعيدًا عن الأرفف", en: "Driving the forklift into the smoke to pull the burning pallets away from the racking" },
       { ar: "رفع باب الرولر لتصريف الدخان — يهب الهواء ويعبر الحريق الممر وتنخفض طبقة الدخان", en: "Raising the roller shutter to let the smoke out — air rushes in, the fire crosses the aisle and the smoke layer descends" },
       { ar: "تحريك الكرتون أو المنصات المشتعلة باليد، أو البقاء في الدخان الكثيف بحيث يقطع الحريق طريق الهروب", en: "Moving burning cardboard or pallets by hand, or staying in dense smoke with the fire cutting off the escape route" },
-      { ar: "تحريك عبوات أو براميل المواد القابلة للاشتعال بعد وصول اللهب إليها، أو البقاء في المكافحة حينها بدل الانسحاب (تحريكها قبل ذلك خصم -15)", en: "Moving flammable-material containers after flames reach them, or staying fighting then instead of withdrawing (handling them before that deducts -15)" },
+      { ar: "تحريك عبوات أو براميل المواد القابلة للاشتعال بعد وصول اللهب إليها (تحريكها قبل ذلك خصم -15)", en: "Moving flammable-material containers after flames reach them (handling them before that deducts -15)" },
     ],
     safeWithdrawal: [
       { ar: "إغلاق أقرب باب حريق والبقاء بعيدًا وترك فرقة الحريق تتولى المهمة", en: "Closing the nearest fire door, keeping away and letting the fire team take over" },
       { ar: "نفاد الطفاية أو كبر الحريق أو انخفاض طبقة الدخان رغم محاولة جدية", en: "Extinguisher empty, fire growing, or the smoke layer dropping despite a serious attempt" },
-      { ar: "اقتراب الحريق من مخزن الدهانات والمذيبات القابلة للاشتعال — الانسحاب وإغلاق باب الحريق لفرقة الحريق", en: "Fire threatening the flammable paint/solvent store — withdraw and close the fire door for the fire team" },
+      { ar: "اقتراب الحريق من مخزن الدهانات والمذيبات — واصل الإطفاء من مسافة آمنة، الانسحاب ماهو حل", en: "Fire threatening the flammable paint/solvent store — keep extinguishing from a safe distance; withdrawal is not a solution" },
     ],
     safeDistanceM: 2,
-    scenarioSeconds: 180,
+    scenarioSeconds: 240,
   },
   {
     scenarioCode: "GASOLINE_FIRE",
@@ -290,7 +290,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       { ar: "نفاد الطفاية أو عدم تراجع اللهب بعد محاولة جدية", en: "Extinguisher empty or flames not receding after a serious attempt" },
     ],
     safeDistanceM: 2.5,
-    scenarioSeconds: 180,
+    scenarioSeconds: 240,
   },
   {
     scenarioCode: "WOODEN_ROOM_FIRE",
@@ -355,7 +355,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       { ar: "نفاد الطفاية أو امتداد الحريق لأكثر من رف بعد إخلاء الجميع وحصر الباب", en: "Extinguisher empty or fire across more than one shelf after evacuating everyone and containing the door" },
     ],
     safeDistanceM: 2,
-    scenarioSeconds: 240,
+    scenarioSeconds: 300,
   },
   {
     scenarioCode: "ELECTRICAL_PANEL_FIRE",
@@ -417,7 +417,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     environment: "industrial-area",
     learningObjective: {
       ar: "وحدة الطاقة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت ناعم واللهب حول غلاف المضخة، والخط ما زال يعمل وزر الإيقاف الطارئ على بعد 8 أمتار ومشغّلان يحاولان الوصول للوحة التحكم عبر الرذاذ. الأشخاص أولًا: أوقف الخط، أبعد المشغّلين والعمال لنقطة التجمع، أطلق الإنذار، اعزل الطاقة، اتصل بالإطفاء، احصر العمال وأبلغ عن المفقود وآخر موقع — والإطفاء بالبودرة/الرغوة ثانوي فقط إن كنت مدربًا والمخرج واضح.",
-      en: "The hydraulic power unit at the end of line 3 is spraying a fine oil mist with flames around the pump housing; the line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist. People first: stop the line, withdraw the operators and workers to the muster point, raise the alarm, isolate energy, call the fire service, account for everyone and report the missing worker and last location — powder/foam extinguishing is secondary, only if trained with a clear exit.",
+      en: "The hydraulic power unit at the end of line 3 is spraying a fine oil mist with flames around the pump housing; the line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist. People first: stop the line, move the operators and workers to the muster point, raise the alarm, isolate energy, call the fire service, account for everyone and report the missing worker and last location — powder/foam extinguishing is secondary, only if trained with a clear exit.",
     },
     fireSource: { ar: "وحدة هيدروليكية في نهاية الخط 3: رذاذ زيت مضغوط مشتعل ولهب حول غلاف المضخة والخراطيم", en: "Hydraulic unit at the end of line 3: burning pressurised oil mist and flames around the pump housing and hoses" },
     fireClass: "B (hydraulic oil) + machinery energy",
@@ -455,25 +455,25 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       },
     ],
     preSteps: [
-      { ar: "الإيقاف الطارئ ← انسحاب المشغّلين والعمال لنقطة التجمع ← إطلاق الإنذار", en: "Emergency stop → withdraw operators and workers to the muster point → raise the alarm" },
+      { ar: "الإيقاف الطارئ ← إخراج المشغّلين والعمال لنقطة التجمع ← إطلاق الإنذار", en: "Emergency stop → withdraw operators and workers to the muster point → raise the alarm" },
       { ar: "عزل الطاقة (كهرباء/هيدروليك) ← الاتصال بخدمة الإطفاء", en: "Isolate energy (electrical/hydraulic) → call the fire service" },
       { ar: "عدّ الحضور في نقطة التجمع: واحد مفقود — أبلغ عنه وعن آخر موقع شوهد فيه، ولا تعد للداخل ولا ترسل أحدًا", en: "Muster headcount: one missing — report the missing worker and last location; never re-enter or send anyone back" },
-      { ar: "بودرة ABC/BC أو رغوة فقط إن كنت مدربًا والمخرج واضح خلفك؛ وإلا انسحب لنقطة التجمع", en: "ABC/BC powder or foam only if trained with a clear exit behind you; otherwise withdraw to the muster point" },
+      { ar: "بودرة ABC/BC أو رغوة من مسافة آمنة والمخرج واضح خلفك بعد إكمال هدف الأشخاص", en: "ABC/BC powder or foam from a safe distance with a clear exit behind you, after the people objective" },
     ],
     passSequence: PASS,
     criticalErrors: [
       { ar: "رش الماء بدفق مباشر على الزيت الهيدروليكي المشتعل", en: "Directing a water jet onto burning hydraulic oil" },
       { ar: "مدّ اليد داخل رذاذ الزيت لإغلاق الصمام الهيدروليكي يدويًا", en: "Reaching into the oil mist to close the hydraulic valve by hand" },
       { ar: "العودة لداخل الدخان للبحث عن المفقود أو إرسال عامل للعودة", en: "Re-entering the smoke to search for the missing worker, or sending a worker back" },
-      { ar: "البقاء في منطقة رذاذ الزيت والدخان، أو البقاء في مكافحة حريق متصاعد بدل الانسحاب لنقطة التجمع", en: "Staying in the oil-mist/smoke zone, or staying fighting an escalating fire instead of withdrawing to the muster point" },
+      { ar: "البقاء في منطقة رذاذ الزيت والدخان", en: "Staying in the oil-mist/smoke zone" },
     ],
     safeWithdrawal: [
-      { ar: "العمال محصورون والمفقود مُبلَّغ عنه والخط متوقف ومعزول والإنذار مُطلق والإطفاء مُتصل به — الانسحاب لنقطة التجمع لفرق الإطفاء نجاح", en: "Workers accounted, missing reported, line stopped and isolated, alarm raised, fire service called — withdrawing to the muster point for fire crews is a pass" },
+      { ar: "اكتمل هدف الأشخاص: العمال محصورون والمفقود مُبلَّغ عنه والخط متوقف ومعزول والإنذار مُطلق والإطفاء مُتصل به", en: "People objective complete: workers accounted, missing reported, line stopped and isolated, alarm raised, fire service called" },
       { ar: "تصاعد حريق الوحدة أو استمرار رذاذ الزيت رغم العزل", en: "Unit fire escalating or oil mist continuing despite isolation" },
       { ar: "نفاد الطفاية أو عدم تراجع اللهب بعد محاولة جدية، مع توقع إعادة الاشتعال", en: "Extinguisher empty or flames not receding after a serious attempt; expect re-ignition" },
     ],
     safeDistanceM: 2.5,
-    scenarioSeconds: 180,
+    scenarioSeconds: 300,
   },
 ];
 

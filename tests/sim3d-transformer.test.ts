@@ -56,7 +56,7 @@ describe("transformer yard scoring", () => {
     expect(room?.implemented).toBe(true);
     expect(room?.environment).toBe("transformer-yard");
     expect(room?.safeDistanceM).toBe(3);
-    expect(room?.scenarioSeconds).toBe(180);
+    expect(room?.scenarioSeconds).toBe(240);
     const byType = Object.fromEntries(room!.extinguishers.map((e) => [e.type, e]));
     expect(byType.CO2.correct).toBe(true);
     expect(byType.DRY_POWDER_ABC.correct).toBe(true);
@@ -195,7 +195,7 @@ describe("transformer yard scoring", () => {
     ).toContain("control room");
   });
 
-  it("correct withdrawal: empty extinguisher after alarm + isolation passes", () => {
+  it("leaving with empty extinguisher fails: withdrawal is not a solution", () => {
     const result = yard([
       ev("alarm_raised", 5),
       ev("power_isolated", 14, { detail: "TECHNICIAN" }),
@@ -208,7 +208,7 @@ describe("transformer yard scoring", () => {
       ev("withdrawn", 74),
     ]);
     expect(result).toMatchObject({
-      passed: true, fireOut: false, withdrawn: true, correctWithdrawal: true, score: 100,
+      passed: false, fireOut: false, withdrawn: true, correctWithdrawal: false, missionComplete: false,
     });
   });
 
@@ -302,8 +302,9 @@ describe("transformer yard scoring", () => {
       ev("agent_empty", 66),
       ev("withdrawn", 74),
     ]);
-    expect(withdrew.deductions).toMatchObject([{ code: "CONTROL_NOT_NOTIFIED", points: -10 }]);
-    expect(withdrew.score).toBe(90);
+    expect(withdrew.deductions.filter((d) => d.code === "CONTROL_NOT_NOTIFIED")).toMatchObject([{ code: "CONTROL_NOT_NOTIFIED", points: -10 }]);
+    expect(withdrew.withdrawnStatus).toBe(true);
+    expect(withdrew.score).toBeLessThan(70);
   });
 
   it("water on live transformer stays critical whichever isolation path follows", () => {

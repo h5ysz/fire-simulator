@@ -161,6 +161,7 @@ const LINK_INCLUDE = {
       criticalFail: true,
       timedOut: true,
       submittedAt: true,
+      answers: true,
     },
   },
 } as const;
