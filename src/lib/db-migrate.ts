@@ -65,6 +65,10 @@ export async function ensureAdditiveSchema(): Promise<{
     // (marker flag), adding only ids not already present. Other fire
     // rooms read their book questions from code banks. Accounts,
     // attempts and results are never touched; reruns are no-ops.
+    // Image sync (Yaser correction): stored fire-book questions must
+    // never keep full-page images that reveal the answer, so their
+    // imageUrl is aligned to the clean crop (or null) from code,
+    // preserving every other admin edit.
     try {
       const row = await client.execute({
         sql: `SELECT "value" FROM "SystemSetting" WHERE "key" = ? LIMIT 1`,
@@ -72,18 +76,35 @@ export async function ensureAdditiveSchema(): Promise<{
       });
       if (row.rows.length > 0) {
         const parsed = JSON.parse(String(row.rows[0].value)) as Record<string, unknown>;
-        if (parsed.fireBookQuestionsImported !== true && Array.isArray(parsed.sim3dQuestions)) {
-          const existing = parsed.sim3dQuestions as Array<Record<string, unknown>>;
-          const seen = new Set(existing.map((question) => String(question.id)));
-          const additions = fireBookBankFor("KITCHEN_OIL_FIRE").filter(
-            (question) => !seen.has(question.id),
+        if (Array.isArray(parsed.sim3dQuestions)) {
+          const kitchenBank = fireBookBankFor("KITCHEN_OIL_FIRE");
+          const cleanImageById = new Map(kitchenBank.map((q) => [q.id, q.imageUrl ?? null]));
+          let changed = false;
+          const existing = (parsed.sim3dQuestions as Array<Record<string, unknown>>).map(
+            (question) => {
+              const id = String(question.id);
+              if (cleanImageById.has(id) && question.imageUrl !== cleanImageById.get(id)) {
+                changed = true;
+                return { ...question, imageUrl: cleanImageById.get(id) };
+              }
+              return question;
+            },
           );
-          parsed.sim3dQuestions = [...existing, ...additions];
-          parsed.fireBookQuestionsImported = true;
-          await client.execute({
-            sql: `UPDATE "SystemSetting" SET "value" = ? WHERE "key" = ?`,
-            args: [JSON.stringify(parsed), "simulator.defaults"],
-          });
+          if (parsed.fireBookQuestionsImported !== true) {
+            const seen = new Set(existing.map((question) => String(question.id)));
+            const additions = kitchenBank.filter((question) => !seen.has(question.id));
+            parsed.sim3dQuestions = [...existing, ...additions];
+            parsed.fireBookQuestionsImported = true;
+            changed = true;
+          } else {
+            parsed.sim3dQuestions = existing;
+          }
+          if (changed) {
+            await client.execute({
+              sql: `UPDATE "SystemSetting" SET "value" = ? WHERE "key" = ?`,
+              args: [JSON.stringify(parsed), "simulator.defaults"],
+            });
+          }
         }
       }
     } catch {

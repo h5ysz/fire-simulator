@@ -1,6 +1,6 @@
 import { DRIVING_QUESTION_IMAGES } from "@/lib/simulations/driving-question-images";
 
-/** Serves approved SAF18 slide images at /driving-questions/image*.jpg */
+/** Serves clean SAF18 diagram/photo crops at /driving-questions/clean-*.jpg */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ file: string }> },

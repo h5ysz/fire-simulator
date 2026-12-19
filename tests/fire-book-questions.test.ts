@@ -29,12 +29,18 @@ describe("SAF02 fire-book question bank", () => {
     }
   });
 
-  it("every question image is bundled and validates", () => {
-    for (const question of FIRE_BOOK_QUESTIONS) {
-      expect(question.imageUrl).toMatch(/^\/fire-book\/page-\d+-\d+\.jpg$/);
+  it("attached images are clean crops only — never full pages with answers", () => {
+    const attached = FIRE_BOOK_QUESTIONS.filter((q) => q.imageUrl);
+    expect(attached.length).toBeGreaterThan(0);
+    expect(attached.length).toBeLessThan(FIRE_BOOK_QUESTIONS.length);
+    for (const question of attached) {
+      expect(question.imageUrl).toMatch(/^\/fire-book\/clean-[a-z0-9-]+\.jpg$/);
       expect(validateSim3dQuestionImage(question.imageUrl).ok).toBe(true);
       expect(FIRE_BOOK_IMAGES[question.imageUrl!.split("/").pop()!]).toBeTruthy();
     }
+    // No full-page asset may remain bundled.
+    expect(Object.keys(FIRE_BOOK_IMAGES).every((name) => name.startsWith("clean-"))).toBe(true);
+    expect(validateSim3dQuestionImage("/fire-book/page-13-13.jpg").ok).toBe(false);
   });
 
   it("maps questions to rooms; general questions reach every fire room, never driving", () => {

@@ -29,15 +29,16 @@ describe("SAF18 defensive-driving question bank", () => {
     }
   });
 
-  it("all 24 slide images are bundled; attached images validate", () => {
-    expect(Object.keys(DRIVING_QUESTION_IMAGES)).toHaveLength(24);
+  it("attached images are clean crops only — no slide text or answer tables", () => {
     const attached = DRIVING_SAF18_QUESTIONS.filter((q) => q.imageUrl);
-    expect(attached.length).toBeGreaterThanOrEqual(8);
+    expect(attached.length).toBeGreaterThan(0);
     for (const question of attached) {
-      expect(question.imageUrl).toMatch(/^\/driving-questions\/image\d+\.jpg$/);
+      expect(question.imageUrl).toMatch(/^\/driving-questions\/clean-[a-z0-9-]+\.jpg$/);
       expect(validateSim3dQuestionImage(question.imageUrl).ok).toBe(true);
       expect(DRIVING_QUESTION_IMAGES[question.imageUrl!.split("/").pop()!]).toBeTruthy();
     }
+    expect(Object.keys(DRIVING_QUESTION_IMAGES).every((name) => name.startsWith("clean-"))).toBe(true);
+    expect(validateSim3dQuestionImage("/driving-questions/image12.jpg").ok).toBe(false);
   });
 
   it("driving bank totals 50 (10 original preserved + 40), no duplicates, validates", () => {

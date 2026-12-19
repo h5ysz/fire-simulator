@@ -1,6 +1,6 @@
 import { FIRE_BOOK_IMAGES } from "@/lib/simulations/fire-book-images";
 
-/** Serves approved SAF02 fire-book page images at /fire-book/page-*.jpg */
+/** Serves clean SAF02 diagram/photo crops at /fire-book/clean-*.jpg */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ file: string }> },

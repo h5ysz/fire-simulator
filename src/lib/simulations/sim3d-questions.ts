@@ -875,12 +875,12 @@ export function validateSim3dQuestionImage(
     }
     return { ok: true, imageUrl: trimmed };
   }
-  // Built-in fire-book page images shipped in public/fire-book/.
-  if (/^\/fire-book\/page-\d+-\d+\.jpg$/.test(trimmed)) {
+  // Built-in clean fire-book diagram/photo crops (no page text).
+  if (/^\/fire-book\/clean-[a-z0-9-]+\.jpg$/.test(trimmed)) {
     return { ok: true, imageUrl: trimmed };
   }
-  // Built-in SAF18 slide images served by the driving-questions route.
-  if (/^\/driving-questions\/image\d+\.jpg$/.test(trimmed)) {
+  // Built-in clean SAF18 diagram/photo crops (no slide text).
+  if (/^\/driving-questions\/clean-[a-z0-9-]+\.jpg$/.test(trimmed)) {
     return { ok: true, imageUrl: trimmed };
   }
   if (trimmed.length > 2048) return { ok: false };
