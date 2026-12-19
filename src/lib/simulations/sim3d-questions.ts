@@ -18,6 +18,7 @@
 // (no schema change); correct answers never leave the server.
 //
 import { fireBookBankFor } from "./fire-book-questions";
+import { drivingSaf18Bank } from "./driving-questions";
 
 // Banks are keyed by scenarioCode: the kitchen bank is admin-editable
 // (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel,
@@ -715,8 +716,15 @@ export const SIM3D_DRIVING_QUESTIONS: Sim3dQuestion[] = [
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   // Fire rooms: scenario bank + approved SAF02 fire-book questions
   // mapped to that room (general questions go to every fire room).
-  // Defensive Driving keeps only its SAF18 bank.
-  if (scenarioCode === "DEFENSIVE_DRIVING") return SIM3D_DRIVING_QUESTIONS;
+  // Defensive Driving: original 10 SAF18 questions + approved
+  // 40-question SAF18 bank (stable ids, deduplicated = 50 total).
+  if (scenarioCode === "DEFENSIVE_DRIVING") {
+    const seenDriving = new Set(SIM3D_DRIVING_QUESTIONS.map((question) => question.id));
+    return [
+      ...SIM3D_DRIVING_QUESTIONS,
+      ...drivingSaf18Bank().filter((question) => !seenDriving.has(question.id)),
+    ];
+  }
   const base =
     scenarioCode === "ELECTRICAL_PANEL_FIRE" ? SIM3D_PANEL_QUESTIONS
     : scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE" ? SIM3D_TRANSFORMER_QUESTIONS
@@ -778,6 +786,10 @@ export function validateSim3dQuestionImage(
   }
   // Built-in fire-book page images shipped in public/fire-book/.
   if (/^\/fire-book\/page-\d+-\d+\.jpg$/.test(trimmed)) {
+    return { ok: true, imageUrl: trimmed };
+  }
+  // Built-in SAF18 slide images served by the driving-questions route.
+  if (/^\/driving-questions\/image\d+\.jpg$/.test(trimmed)) {
     return { ok: true, imageUrl: trimmed };
   }
   if (trimmed.length > 2048) return { ok: false };
