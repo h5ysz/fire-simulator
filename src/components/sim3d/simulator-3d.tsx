@@ -6493,6 +6493,7 @@ export function Simulator3D({
   const handleExit = useCallback(() => {
     disposeAudio();
     if (document.pointerLockElement) document.exitPointerLock();
+    try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); } catch { /* noop */ }
     if (onExit) onExit();
     else router.push("/simulations");
   }, [disposeAudio, onExit, router]);
@@ -6502,6 +6503,7 @@ export function Simulator3D({
   const room: Sim3dRoomConfig =
     getSim3dRoom(scenarioCode) ?? (getSim3dRoom("KITCHEN_OIL_FIRE") as Sim3dRoomConfig);
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<GameState>(freshGame(roomKind));
   const sceneRef = useRef<SceneRefs | null>(null);
   const applyQualityRef = useRef<((tier: QualityTier) => void) | null>(null);
@@ -6518,6 +6520,70 @@ export function Simulator3D({
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const [joyBase, setJoyBase] = useState<{ x: number; y: number } | null>(null);
   const joyTouchRef = useRef<{ id: number; startX: number; startY: number; at: number } | null>(null);
+
+  // Mobile fullscreen/scroll-lock: on some phones the page around the
+  // simulator is taller than the viewport, so the page scrolls under
+  // the trainee's thumbs while the timer runs. During play the
+  // simulator becomes a fixed full-viewport layer, body scroll is
+  // locked, and (where supported, e.g. Android Chrome) real
+  // fullscreen is requested from the Start tap. iOS Safari has no
+  // element fullscreen on iPhone — the fixed 100dvh layer + scroll
+  // lock is the fallback there.
+  const exitFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    } catch { /* unsupported */ }
+  }, []);
+
+  const enterFullscreen = useCallback(() => {
+    const el = rootRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null;
+    if (!el) return;
+    // Desktop keeps pointer-lock only; fullscreen is for touch/small screens.
+    const touchLike = window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth < 1024;
+    if (!touchLike || document.fullscreenElement) return;
+    try {
+      if (el.requestFullscreen) {
+        void el.requestFullscreen({ navigationUI: "hide" } as FullscreenOptions).catch(() => {
+          try { void el.requestFullscreen().catch(() => {}); } catch { /* fallback layer */ }
+        });
+      } else if (el.webkitRequestFullscreen) {
+        void el.webkitRequestFullscreen();
+      }
+    } catch { /* fixed-layer fallback still applies */ }
+  }, []);
+
+  const playing = hud.started && !hud.finished;
+  useEffect(() => {
+    if (!playing) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prev = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: body.style.overflow,
+      bodyOverscroll: body.style.overscrollBehavior,
+      bodyTouchAction: body.style.touchAction,
+      scrollY: window.scrollY,
+    };
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+    body.style.touchAction = "none";
+    window.scrollTo(0, 0);
+    const preventScroll = (e: TouchEvent) => {
+      // Block page drag / pull-to-refresh outside scrollable cards.
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-sim-scrollable]")) e.preventDefault();
+    };
+    document.addEventListener("touchmove", preventScroll, { passive: false });
+    return () => {
+      document.removeEventListener("touchmove", preventScroll);
+      html.style.overflow = prev.htmlOverflow;
+      body.style.overflow = prev.bodyOverflow;
+      body.style.overscrollBehavior = prev.bodyOverscroll;
+      body.style.touchAction = prev.bodyTouchAction;
+    };
+  }, [playing]);
+
+
   // Compact choice bar hides after a pick; reappears on re-entering range.
   const [choiceBarHidden, setChoiceBarHidden] = useState(false);
   // Spray-button pointer tracked separately so holding spray never
@@ -6571,6 +6637,7 @@ export function Simulator3D({
       game.squeezing = false;
       game.keys.clear();
       if (document.pointerLockElement) document.exitPointerLock();
+      exitFullscreen();
       const scored = emit(type, detail ? { detail } : {});
       setOutcome(scored);
       setHud((h) => ({ ...h, finished: true, spraying: false, score: scored.score }));
@@ -6616,7 +6683,7 @@ export function Simulator3D({
         });
       }
     },
-    [delaySnd, disposeAudio, emit, mode, room.scenarioCode, sndError, sndOk],
+    [delaySnd, disposeAudio, emit, exitFullscreen, mode, room.scenarioCode, sndError, sndOk],
   );
   const finishRef = useRef(finish);
   finishRef.current = finish;
@@ -8134,6 +8201,7 @@ export function Simulator3D({
   }, [breakWindow, callFireService, driveForklift, evacuateCustomers, handleFlammables, headcount, isolateEnergy, isolateHeat, isolatePower, liftExtinguisher, moveVehicle, openPanel, raiseAlarm, raiseShutter, reportMissing, requestControl, shoutArchive, shoutWorkers, squeezeStart, sweepArchiveRooms, toggleArchiveDoor, useLift, withdraw]);
 
   const startRun = useCallback(() => {
+    enterFullscreen();
     initAudio();
     // Audible confirmation inside the start gesture itself, so the
     // trainee immediately knows sound is on before the fire bed.
@@ -8178,7 +8246,7 @@ export function Simulator3D({
               "تم إطلاق الإنذار. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
             ),
     }));
-  }, [initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, sndClick, t]);
+  }, [enterFullscreen, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, sndClick, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
@@ -10434,7 +10502,7 @@ export function Simulator3D({
   );
 
   return (
-    <div className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[560px] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", hud.started && !hud.finished && "cursor-none [&_*]:cursor-none")}>
+    <div ref={rootRef} data-sim-root className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[min(560px,100dvh)] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", playing && "fixed inset-0 z-[70] h-[100dvh] min-h-0 w-full touch-none overscroll-none rounded-none cursor-none [&_*]:cursor-none")}>
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Heat vignette when too close (prototype #heat) */}
@@ -11067,7 +11135,7 @@ export function Simulator3D({
       {/* Intro overlay */}
       {!hud.started && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <div data-sim-scrollable className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
             {languageSwitcher}
             <div
               className="mx-auto mb-2.5 flex h-[62px] w-[62px] items-center justify-center rounded-full shadow-[0_0_34px_rgba(255,110,20,.55)]"
@@ -11205,7 +11273,7 @@ export function Simulator3D({
       {/* Result overlay */}
       {hud.finished && outcome && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <div data-sim-scrollable className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
             {languageSwitcher}
             <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("Test result", "نتيجة الاختبار")}</h2>
             <div className="mb-0.5 mt-1.5 text-[64px] font-black leading-none" dir="ltr">
@@ -11307,7 +11375,7 @@ export function Simulator3D({
       {/* Rubric overlay */}
       {showRubric && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
+          <div data-sim-scrollable className="max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]">
             <div className="flex items-center justify-between">
               <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("How scoring works", "طريقة احتساب الدرجات")}</h2>
               <button

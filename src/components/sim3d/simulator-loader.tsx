@@ -17,7 +17,7 @@ const Simulator3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="dark-scene-ui flex h-[calc(100dvh-8.5rem)] min-h-[560px] w-full items-center justify-center rounded-2xl bg-black font-bold text-white">
+      <div className="dark-scene-ui flex h-[calc(100dvh-8.5rem)] min-h-[min(560px,100dvh)] w-full items-center justify-center rounded-2xl bg-black font-bold text-white">
         جارٍ تحميل المحاكي ثلاثي الأبعاد… · Loading the 3D simulator…
       </div>
     ),
