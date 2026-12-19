@@ -275,6 +275,8 @@ export type DeductionCode =
   | "PEOPLE_NOT_EVACUATED"
   | "PERSON_IN_HAZARD"
   | "CRITICAL_ERROR"
+  | "MISSION_NOT_COMPLETED"
+  | "NO_MISSION_ACTION"
   | "ENDED_EARLY";
 
 export interface Sim3dDeduction {
@@ -295,8 +297,12 @@ export interface Sim3dScoreOutcome {
   criticalFail: boolean;
   /** Panel room: trainee withdrew through the exit door. */
   withdrawn: boolean;
+  /** Left before completing the mission: «منسحب / Withdrawn», never pass. */
+  withdrawnStatus: boolean;
   /** Withdrawal met the safe-withdrawal conditions (can pass). */
   correctWithdrawal: boolean;
+  /** Fire out or the room objective (evacuation/withdrawal) complete. */
+  missionComplete: boolean;
   alarmRaised: boolean;
   powerIsolated: boolean;
   /** Transformer yard: control room notified (mandatory step). */
@@ -415,8 +421,8 @@ const RULES: Record<
   UNJUSTIFIED_WITHDRAWAL: {
     points: -20,
     cap: -20,
-    reasonAr: "الانسحاب دون محاولة جدية رغم إمكانية التعامل مع الحريق",
-    reasonEn: "Withdrew without a serious attempt although the fire was fightable",
+    reasonAr: "الخروج/الانسحاب قبل إكمال المهمة — الانسحاب ليس حلًا، لازم تواجه وتكمل",
+    reasonEn: "Left/withdrew before completing the mission — withdrawal is not a solution; face and complete the task",
   },
   CONTROL_NOT_NOTIFIED: {
     points: -10,
@@ -550,6 +556,18 @@ const RULES: Record<
     reasonAr: "خطأ سلامة حرج — خصم كبير يظهر في التفصيل، والنجاح بالدرجة النهائية فقط",
     reasonEn: "Critical safety error — a large deduction shown in the breakdown; pass is by final score only",
   },
+  MISSION_NOT_COMPLETED: {
+    points: -50,
+    cap: -50,
+    reasonAr: "انتهت مدة المهمة قبل إطفاء الحريق أو إكمال هدف الغرفة (إخلاء الجميع والحصر/الإبلاغ)",
+    reasonEn: "Mission time expired before the fire was extinguished or the room objective (everyone evacuated, headcount/report) was completed",
+  },
+  NO_MISSION_ACTION: {
+    points: -25,
+    cap: -25,
+    reasonAr: "لم يواجه المهمة أصلًا — لا إنذار ولا عزل ولا إخلاء ولا محاولة إطفاء قبل انتهاء الوقت/الخروج",
+    reasonEn: "Did not confront the task at all — no alarm, isolation, evacuation or extinguishing attempt before time expired / leaving",
+  },
   ENDED_EARLY: {
     points: -40,
     cap: -40,
@@ -578,7 +596,6 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "CO2_DEEP_SEATED",
   "EXIT_NOT_CONFIRMED",
   "WRONG_EXTINGUISHER_WET_CHEMICAL",
-  "FIGHTING_FLAMMABLE_LIQUIDS",
   "HANDLING_FLAMMABLES",
   "ESTOP_NOT_PRESSED",
   "WORKERS_NOT_ACCOUNTED",
@@ -592,6 +609,7 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "SMOKE_EXPOSURE",
   "PEOPLE_NOT_EVACUATED",
   "PERSON_IN_HAZARD",
+  "FIGHTING_FLAMMABLE_LIQUIDS",
 ];
 
 export type Sim3dRubricRow = {
@@ -732,12 +750,13 @@ export const SIM3D_WAREHOUSE_DEDUCTION_CODES: DeductionCode[] = [
   "EXIT_NOT_CONFIRMED",
   "CO2_DEEP_SEATED",
   "WRONG_EXTINGUISHER_WET_CHEMICAL",
-  "FIGHTING_FLAMMABLE_LIQUIDS",
   "HANDLING_FLAMMABLES",
   "SWAP_AFTER_PIN",
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "MISSION_NOT_COMPLETED",
+  "NO_MISSION_ACTION",
 ];
 
 /** Rubric rows for the warehouse (shared rules, own wording). */
@@ -804,11 +823,12 @@ export const SIM3D_GAS_STATION_DEDUCTION_CODES: DeductionCode[] = [
   "POWER_NOT_ISOLATED",
   "SPRAY_BEFORE_ISOLATION",
   "CO2_DEEP_SEATED",
-  "FIGHTING_FLAMMABLE_LIQUIDS",
   "SWAP_AFTER_PIN",
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "MISSION_NOT_COMPLETED",
+  "NO_MISSION_ACTION",
 ];
 
 /** Rubric rows for the gas station (shared rules, own wording). */
@@ -891,11 +911,12 @@ export const SIM3D_INDUSTRIAL_DEDUCTION_CODES: DeductionCode[] = [
   "FIRE_SERVICE_NOT_CALLED",
   "CO2_DEEP_SEATED",
   "WRONG_EXTINGUISHER_WET_CHEMICAL",
-  "FIGHTING_FLAMMABLE_LIQUIDS",
   "SWAP_AFTER_PIN",
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "MISSION_NOT_COMPLETED",
+  "NO_MISSION_ACTION",
 ];
 
 /** Rubric rows for the industrial area (shared rules, own wording). */
@@ -980,6 +1001,8 @@ export const SIM3D_ARCHIVE_DEDUCTION_CODES: DeductionCode[] = [
   "SWAP_AFTER_PIN",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "MISSION_NOT_COMPLETED",
+  "NO_MISSION_ACTION",
 ];
 
 /** Rubric rows for the wooden archive room (shared rules, own wording). */
@@ -1375,11 +1398,6 @@ export function scoreSim3dEvents(
             }
             // ABC/BC powder or foam are correct on hydraulic oil.
           }
-          if (flammablesInvolved && agent !== "WATER" && agent !== "WATER_JET") {
-            sprayAfterInvolved += 1;
-            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_INDUSTRIAL", event.atSeconds);
-            else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
-          }
         } else if (isGasStation) {
           if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
           if (!exitConfirmed) deduct("FIGHT_BEFORE_EVACUATION", event.atSeconds);
@@ -1391,22 +1409,12 @@ export function scoreSim3dEvents(
             if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
             // Foam AFFF / ABC are correct on a small Class B fire.
           }
-          if (flammablesInvolved && agent !== "WATER" && agent !== "WATER_JET") {
-            sprayAfterInvolved += 1;
-            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_POOL", event.atSeconds);
-            else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
-          }
         } else if (isWarehouse) {
           if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
           // Water / ABC are correct on the small Class A fire.
           if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
           if (agent === "WET_CHEMICAL") {
             deduct("WRONG_EXTINGUISHER_WET_CHEMICAL", event.atSeconds);
-          }
-          if (flammablesInvolved) {
-            sprayAfterInvolved += 1;
-            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_FLAMMABLES", event.atSeconds);
-            else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
           }
         } else if (agent === "WATER") {
           if (!powerIsolated) {
@@ -1494,71 +1502,22 @@ export function scoreSim3dEvents(
   }
 
   const endAt = durationSeconds ?? scenarioSeconds;
-  // Safe withdrawal: agent exhausted with nothing fresh taken, or a
-  // reasonable discharge attempt against continuing arcing (longer if
-  // power was never isolated), or a prolonged incident. Withdrawing
-  // immediately with a full extinguisher is giving up.
-  const correctWithdrawal =
-    withdrawn &&
-    !criticalFail &&
-    (isArchive
-      ? // Evacuation-leader success: every public member out, alarm
-        // raised, archive door closed from outside to contain the
-        // fire, fire service called — passes with the fire burning.
-        peopleEvacuated && alarmRaised && doorContained && fireServiceCalled
-      : isIndustrial
-      ? // People-first success: everyone out + accounted + missing
-        // reported, line stopped and isolated, alarm raised and the
-        // fire service called — withdrawing to the muster point for
-        // fire crews passes even with the fire still burning.
-        // Escalation / empty / serious attempt also justify it once
-        // people are out and the line is stopped.
-        (exitConfirmed &&
-          headcountDone &&
-          missingReported &&
-          estopPressed &&
-          powerIsolated &&
-          alarmRaised &&
-          fireServiceCalled) ||
-        (exitConfirmed && estopPressed && alarmRaised &&
-          (flammablesThreatened || emptyOutstanding ||
-            (dischargedOnFire && endAt >= 40) || endAt >= 90))
-      : isGasStation
-      ? // Pool spreading/large (leave to fire crews), or empty, or a
-        // serious attempt, or alarm + fuel isolated + people upwind
-        // then withdrawing to the safe exit for the fire service.
-        emptyOutstanding ||
-        flammablesThreatened ||
-        (dischargedOnFire && endAt >= 40) ||
-        endAt >= 90 ||
-        (alarmRaised && powerIsolated && exitConfirmed && endAt >= 30)
-      : isWarehouse
-      ? // Empty, or a serious attempt as the fire grows / smoke layer
-        // drops, or a prolonged incident, or alarm raised + exit
-        // confirmed then closing the fire door for the fire team.
-        // Early withdrawal without that is giving up and fails.
-        emptyOutstanding ||
-        flammablesThreatened ||
-        (dischargedOnFire && endAt >= 40) ||
-        endAt >= 90 ||
-        (alarmRaised && exitConfirmed && endAt >= 30)
-      : emptyOutstanding ||
-        (dischargedOnFire && endAt >= 45) ||
-        (dischargedOnFire && powerIsolated && endAt >= 30) ||
-        endAt >= 120);
-  // Archive: withdrawing while people are still inside is the
-  // unjustified act; with everyone out but alarm/door/call missing
-  // the withdrawal simply does not pass and those rows deduct.
-  const unjustifiedWithdrawal =
-    withdrawn &&
-    !correctWithdrawal &&
-    !criticalFail &&
-    (!isArchive || !peopleEvacuated);
+  // Yaser: «الانسحاب ماهو حل» — withdrawal/leaving is NEVER a
+  // successful completion. Fire rooms: extinguish the fire. People
+  // rooms: complete the evacuation + containment/report objective
+  // (that completion is the mission, not leaving). correctWithdrawal
+  // is kept in the outcome shape for compatibility and is always
+  // false now.
+  const peopleObjectiveComplete =
+    (isArchive && peopleEvacuated && alarmRaised && doorContained && fireServiceCalled) ||
+    (isIndustrial && exitConfirmed && headcountDone && missingReported && estopPressed && powerIsolated && alarmRaised && fireServiceCalled);
+  const correctWithdrawal = false;
+  const unjustifiedWithdrawal = withdrawn && !fireOut && !peopleObjectiveComplete;
 
-  if (options.requiresHeatIsolation && fireOut && !heatIsolated) {
+  if (options.requiresHeatIsolation && (fireOut || timedOut) && !heatIsolated) {
     deduct("HEAT_NOT_ISOLATED", endAt);
   }
-  if (isPanel && (fireOut || withdrawn)) {
+  if (isPanel && (fireOut || withdrawn || timedOut)) {
     if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
     if (isIndustrial) {
       if (!estopPressed) deduct("ESTOP_NOT_PRESSED", endAt);
@@ -1595,15 +1554,26 @@ export function scoreSim3dEvents(
   if (isTransformer && (fireOut || withdrawn || timedOut) && !controlNotified) {
     deduct("CONTROL_NOT_NOTIFIED", endAt);
   }
+  const missionComplete = fireOut || peopleObjectiveComplete;
+  if ((timedOut || unjustifiedWithdrawal || endedEarly) && !missionComplete) {
+    deduct("MISSION_NOT_COMPLETED", endAt);
+    const confronted = ordered.some((e) =>
+      ["alarm_raised", "power_isolated", "heat_isolated", "control_notified", "exit_confirmed",
+       "estop_pressed", "headcount_done", "missing_reported", "fire_service_called",
+       "people_evacuated", "people_directed", "workers_directed", "door_contained",
+       "extinguisher_chosen", "extinguisher_lifted", "agent_on_fire"].includes(e.type),
+    );
+    if (!confronted) deduct("NO_MISSION_ACTION", endAt);
+  }
   if (unjustifiedWithdrawal) deduct("UNJUSTIFIED_WITHDRAWAL", endAt);
   if (endedEarly) deduct("ENDED_EARLY", endAt);
-  if (isPanel && emptyOutstanding && !fireOut && !correctWithdrawal) {
+  if (isPanel && emptyOutstanding && !missionComplete) {
     deduct("EXTINGUISHER_EMPTY", emptyAtSeconds);
   }
   // Keep deductions in time order for the result breakdown.
   deductions.sort((a, b) => a.atSeconds - b.atSeconds);
 
-  if (emptyOutstanding && !fireOut && !correctWithdrawal) {
+  if (emptyOutstanding && !missionComplete) {
     failReasonsAr.push("نفدت الطفاية والحريق ما زال مشتعلًا");
     failReasonsEn.push("The extinguisher ran empty with the fire still burning");
   }
@@ -1647,7 +1617,7 @@ export function scoreSim3dEvents(
       failReasonsAr.push("الطفل لم يُلمّ مع أمه");
       failReasonsEn.push("The child was not reunited with his mother");
     }
-    if (withdrawn && peopleEvacuated && !correctWithdrawal) {
+    if (withdrawn && peopleEvacuated && !peopleObjectiveComplete) {
       if (!alarmRaised) {
         failReasonsAr.push("الإنذار لم يُطلق قبل الانسحاب");
         failReasonsEn.push("The alarm was not raised before withdrawing");
@@ -1662,7 +1632,7 @@ export function scoreSim3dEvents(
       }
     }
   }
-  if (!fireOut && !correctWithdrawal && !timedOut && !emptyBeforeOut && !criticalFail && !withdrawn) {
+  if (!missionComplete && !timedOut && !emptyBeforeOut && !criticalFail && !withdrawn) {
     failReasonsAr.push("انتهى التدريب والحريق ما زال مشتعلًا");
     failReasonsEn.push("Training ended with the fire still burning");
   }
@@ -1687,7 +1657,9 @@ export function scoreSim3dEvents(
     timedOut,
     criticalFail,
     withdrawn,
+    withdrawnStatus: withdrawn && !missionComplete,
     correctWithdrawal,
+    missionComplete,
     alarmRaised,
     powerIsolated,
     controlNotified,
@@ -1706,4 +1678,37 @@ export function scoreSim3dEvents(
     deductions,
     durationSeconds,
   };
+}
+
+/**
+ * Whether the room objective is genuinely complete, for showing the
+ * trainee's «تم الإطفاء / اكتملت المهمة — إنهاء» button. Fire-out is
+ * client state (intensity), so this covers the evacuation/withdrawal
+ * objective: it scores a provisional withdrawal (critical errors
+ * stripped — they deduct, they do not trap the trainee) and requires
+ * the full people sequence in archive/industrial. Callers gate the
+ * other rooms on the trainee actually reaching the exit/withdrawal
+ * point, so this never becomes an early end-test button.
+ */
+export function sim3dObjectiveReady(
+  events: Sim3dEvent[],
+  options: { scenarioCode?: string; scenarioSeconds?: number; elapsedSeconds: number },
+): boolean {
+  const clean = events.filter(
+    (e) => e.type !== "critical_error" && e.type !== "critical" &&
+      e.type !== "fire_out" && e.type !== "timeout" && e.type !== "withdrawn" &&
+      e.type !== "ended_early" && e.type !== "extinguisher_empty",
+  );
+  const outcome = scoreSim3dEvents(
+    [...clean, { type: "withdrawn", atSeconds: options.elapsedSeconds }],
+    { scenarioCode: options.scenarioCode, scenarioSeconds: options.scenarioSeconds },
+  );
+  if (options.scenarioCode === SIM3D_ARCHIVE_SCENARIO_CODE) {
+    return outcome.peopleEvacuated && outcome.alarmRaised && outcome.doorContained && outcome.fireServiceCalled;
+  }
+  if (options.scenarioCode === SIM3D_INDUSTRIAL_SCENARIO_CODE) {
+    return outcome.exitConfirmed && outcome.headcountDone && outcome.missingReported &&
+      outcome.estopPressed && outcome.powerIsolated && outcome.alarmRaised && outcome.fireServiceCalled;
+  }
+  return false; // fire rooms: only extinguishing completes the mission
 }

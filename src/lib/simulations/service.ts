@@ -25,7 +25,7 @@ import {
 import { getSim3dRoom } from "@/components/sim3d/room-config";
 import { isAdmin, ownsAttempt } from "./ownership";
 import { loadSimulatorDefaults } from "./settings";
-import { gradeForPercent, passedForFinalScore, gradeForFinalScore } from "./grading";
+import { gradeForPercent, passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultStatusFor } from "./grading";
 import {
   buildPendingQuestionsAnswers,
   getSim3dQuestions,
@@ -1535,7 +1535,8 @@ export async function getResult(attemptId: string) {
     } catch { return null; }
   })();
   const displayScore = attempt.scorePercent ?? attempt.result?.scorePercent ?? null;
-  const displayPassed = gradingMode === "training" ? attempt.passed : passedForFinalScore(displayScore, attempt.passed, attempt.result?.grade);
+  const withdrawn = readWithdrawnStatus(attempt.answers);
+  const displayPassed = withdrawn ? false : gradingMode === "training" ? attempt.passed : passedForFinalScore(displayScore, attempt.passed, attempt.result?.grade);
   return {
     combined,
     gradingMode,
@@ -1557,6 +1558,8 @@ export async function getResult(attemptId: string) {
       criticalFail: attempt.criticalFail,
       scorePercent: attempt.scorePercent,
       passed: displayPassed,
+      withdrawn,
+      status: resultStatusFor({ passed: displayPassed, grade: attempt.result?.grade, withdrawn }),
       score: attempt.score,
       maxScore: attempt.maxScore,
       scenarioVersion: attempt.scenarioVersion,

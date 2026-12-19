@@ -47,7 +47,7 @@ describe("warehouse room config (Yaser's site content)", () => {
     expect(room?.environment).toBe("warehouse");
     expect(room?.title.ar).toContain("حريق كرتون في مستودع تخزين");
     expect(room?.safeDistanceM).toBe(2);
-    expect(room?.scenarioSeconds).toBe(180);
+    expect(room?.scenarioSeconds).toBe(240);
     const byType = Object.fromEntries(room!.extinguishers.map((e) => [e.type, e]));
     expect(byType.WATER.correct).toBe(true);
     expect(byType.DRY_POWDER_ABC.correct).toBe(true);
@@ -173,14 +173,14 @@ describe("warehouse scoring", () => {
     expect(wh(events).score).toBe(95);
   });
 
-  it("justified withdrawal: alarm + exit confirmed + 30s, close fire door", () => {
+  it("leaving after alarm/exit fails: withdrawal is not a solution", () => {
     const result = wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18), ev("withdrawn", 35),
     ]);
-    expect(result).toMatchObject({ correctWithdrawal: true, passed: true, score: 100 });
+    expect(result).toMatchObject({ correctWithdrawal: false, missionComplete: false, passed: false });
   });
 
-  it("justified withdrawal: empty extinguisher", () => {
+  it("leaving with empty extinguisher fails: swap and extinguish", () => {
     const events: Sim3dEvent[] = [
       ev("alarm_raised", 8), ev("exit_confirmed", 18),
       ev("extinguisher_chosen", 25, { detail: "WATER" }),
@@ -188,44 +188,43 @@ describe("warehouse scoring", () => {
       ev("agent_empty", 65), ev("withdrawn", 75),
     ];
     const result = wh(events);
-    expect(result.correctWithdrawal).toBe(true);
-    expect(result.passed).toBe(true);
-    expect(codes(events)).not.toContain("EXTINGUISHER_EMPTY");
+    expect(result.missionComplete).toBe(false);
+    expect(result.passed).toBe(false);
+    expect(codes(events)).toContain("EXTINGUISHER_EMPTY");
   });
 
-  it("justified withdrawal: serious attempt >=40s and prolonged >=90s", () => {
+  it("leaving after serious attempt/prolonged still fails", () => {
     expect(wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18),
       ev("agent_on_fire", 30, { detail: "DRY_POWDER_ABC" }), ev("withdrawn", 45),
-    ]).correctWithdrawal).toBe(true);
+    ]).missionComplete).toBe(false);
     expect(wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18), ev("withdrawn", 95),
-    ]).correctWithdrawal).toBe(true);
+    ]).missionComplete).toBe(false);
   });
 
   it("early withdrawal without alarm/exit/attempt fails", () => {
     const result = wh([ev("withdrawn", 12)]);
-    expect(result.passed).toBe(true);
+    expect(result.passed).toBe(false);
     expect(result.correctWithdrawal).toBe(false);
     expect(result.deductions.map((d) => d.code)).toEqual(
       expect.arrayContaining(["ALARM_NOT_RAISED", "EXIT_NOT_CONFIRMED", "UNJUSTIFIED_WITHDRAWAL"]),
     );
   });
 
-  it("flammables threatened makes withdrawal justified; involved + fighting -15", () => {
+  it("flammables threatened/involved: leaving fails, fighting on is facing it", () => {
     const threatened = wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18),
       ev("flammables_threatened", 72), ev("withdrawn", 80),
     ]);
-    expect(threatened).toMatchObject({ correctWithdrawal: true, passed: true, score: 100 });
+    expect(threatened).toMatchObject({ missionComplete: false, passed: false });
     const foughtOn = wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18),
       ev("flammables_threatened", 72), ev("flammables_involved", 102),
       ev("agent_on_fire", 110, { detail: "WATER" }), ev("withdrawn", 120),
     ]);
-    expect(foughtOn.deductions.map((d) => d.code)).toEqual(["FIGHTING_FLAMMABLE_LIQUIDS"]);
-    expect(foughtOn.score).toBe(85);
-    expect(foughtOn.correctWithdrawal).toBe(true);
+    expect(foughtOn.deductions.map((d) => d.code)).not.toContain("FIGHTING_FLAMMABLE_LIQUIDS");
+    expect(foughtOn.passed).toBe(false); // left before extinguishing
   });
 
   it("handling flammables before flames reach them deducts -15, not critical", () => {
@@ -235,7 +234,7 @@ describe("warehouse scoring", () => {
     ]);
     expect(result.criticalFail).toBe(false);
     expect(result.deductions.map((d) => d.code)).toContain("HANDLING_FLAMMABLES");
-    expect(result.score).toBe(85);
+    expect(result.deductions.map((d) => d.code)).toContain("MISSION_NOT_COMPLETED");
   });
 
   it("handling flammables after flames reach them is critical", () => {
@@ -247,25 +246,25 @@ describe("warehouse scoring", () => {
     expect(result.failReasonsAr.join(" ")).toContain("قابلة للاشتعال");
   });
 
-  it("spraying after involved -15 once; staying fighting again is critical", () => {
+  it("spraying after involved is facing the fire: no deduction, not critical", () => {
     const stayed = wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18),
       ev("flammables_involved", 102),
       ev("agent_on_fire", 105, { detail: "WATER" }),
       ev("agent_on_fire", 112, { detail: "WATER" }),
     ]);
-    expect(stayed.criticalFail).toBe(true);
-    expect(stayed.deductions.map((d) => d.code)).toContain("FIGHTING_FLAMMABLE_LIQUIDS");
+    expect(stayed.criticalFail).toBe(false);
+    expect(stayed.deductions.map((d) => d.code)).not.toContain("FIGHTING_FLAMMABLE_LIQUIDS");
   });
 
   it("timeout and empty without withdrawal fail", () => {
-    expect(wh([ev("alarm_raised", 8), ev("timeout", 180)]).passed).toBe(true);
+    expect(wh([ev("alarm_raised", 8), ev("timeout", 240)]).passed).toBe(false);
     const empty = wh([
       ev("alarm_raised", 8), ev("exit_confirmed", 18),
       ev("agent_on_fire", 40, { detail: "CO2" }),
       ev("agent_empty", 60), ev("timeout", 180),
     ]);
-    expect(empty.passed).toBe(true);
+    expect(empty.passed).toBe(false);
     expect(empty.deductions.map((d) => d.code)).toContain("EXTINGUISHER_EMPTY");
   });
 });

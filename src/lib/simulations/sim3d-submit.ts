@@ -313,7 +313,7 @@ export function buildSim3dResult(
   }));
   // Archive: with everyone out, leaving the fire contained for the
   // fire service is the job done — not a weakness.
-  if (!outcome.fireOut && !outcome.correctWithdrawal && !(isArchive && outcome.peopleEvacuated)) {
+  if (!outcome.missionComplete) {
     weaknesses.push({
       en: "The fire was not extinguished",
       ar: "لم يتم إطفاء الحريق",
@@ -527,14 +527,14 @@ export function buildSim3dResult(
       ar: "اختار بودرة ABC — صحيحة لحريق ورق وخشب صغير فئة A",
     });
   }
-  if (outcome.correctWithdrawal) {
+  if (outcome.missionComplete && !outcome.fireOut) {
     strengths.push({
       en: isArchive
-        ? "Withdrew correctly: everyone out, door contained, fire service called — the burning archive left to fire crews"
-        : "Withdrew safely when conditions exceeded a portable extinguisher",
+        ? "Completed the evacuation objective: everyone out, door contained, fire service called"
+        : "Completed the people objective: everyone accounted for and the missing worker reported",
       ar: isArchive
-        ? "انسحب انسحابًا صحيحًا: الجميع برا، الباب محصور، والإطفاء مُتصل به — وترك الأرشيف المشتعل لفرق الإطفاء"
-        : "انسحب بأمان عندما تجاوزت الظروف قدرة طفاية محمولة",
+        ? "أكمل هدف الإخلاء: الجميع برا، الباب محصور، والإطفاء مُتصل به"
+        : "أكمل هدف الأشخاص: حصر الجميع والإبلاغ عن العامل المفقود",
     });
   }
   const sequenceCodes = new Set(COMPETENCY_BUCKETS[0].deductionCodes);
@@ -695,6 +695,8 @@ export function buildSim3dResult(
           scenarioCode: options.scenarioCode,
           startClaimedAt: options.startClaimedAt ?? null,
           endedBy: submission.endedBy,
+          withdrawnStatus: outcome.withdrawnStatus,
+          missionComplete: outcome.missionComplete,
           events: submission.events,
           deductions: outcome.deductions,
           failReasonsEn: outcome.failReasonsEn,

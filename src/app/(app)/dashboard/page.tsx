@@ -18,7 +18,7 @@ import { getServerLang, pick } from "@/lib/i18n/server";
 import { SectionTitle, Stat, Badge, EmptyState } from "@/components/ui";
 import { ProgressBar } from "@/components/bits";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
-import { passedForFinalScore } from "@/lib/simulations/grading";
+import { passedForFinalScore, readWithdrawnStatus } from "@/lib/simulations/grading";
 
 function gradeTone(grade: string | null | undefined) {
   if (!grade || grade === "FAIL") return "rose" as const;
@@ -196,7 +196,7 @@ export default async function DashboardPage() {
                           {attempt.scorePercent ?? 0}%
                         </span>
                         <Badge tone={attempt.passed ? "mint" : "rose"}>
-                          {attempt.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
+                          {readWithdrawnStatus(attempt.answers) ? t("WITHDRAWN", "منسحب") : attempt.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
                         </Badge>
                       </>
                     ) : (

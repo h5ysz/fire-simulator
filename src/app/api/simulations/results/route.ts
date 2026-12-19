@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { fail, handle, ok, pageParams, requireUser } from "@/lib/api/http";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
-import { passedForFinalScore, gradeForFinalScore } from "@/lib/simulations/grading";
+import { passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultStatusFor } from "@/lib/simulations/grading";
 
 function csvCell(value: unknown): string {
   const text = value == null ? "" : String(value);
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
       select: {
         id: true, refNumber: true, traineeName: true, employeeId: true,
         nationalId: true, companyName: true, courseName: true, isPublic: true,
-        mode: true, status: true, scorePercent: true, passed: true,
+        mode: true, status: true, scorePercent: true, passed: true, answers: true,
         criticalFail: true, timedOut: true, startedAt: true, submittedAt: true,
         durationSec: true,
         scenario: { select: { id: true, refNumber: true, title: true, titleAr: true, category: true, passScore: true } },
@@ -56,11 +56,18 @@ export async function GET(request: Request) {
       ...(format === "csv" ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
 
-    const rows = rawRows.map((row) => ({
+    const mapped = rawRows.map(({ answers, ...row }) => {
+      const withdrawn = readWithdrawnStatus(answers);
+      const passed = withdrawn ? false : passedForFinalScore(row.scorePercent, row.passed, row.result?.grade);
+      return {
       ...row,
-      passed: passedForFinalScore(row.scorePercent, row.passed, row.result?.grade),
-      result: row.result ? { ...row.result, passed: passedForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.passed, row.result.grade) ?? row.result.passed, grade: gradeForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.grade) } : null,
-    }));
+      withdrawn,
+      status: resultStatusFor({ passed, grade: row.result?.grade, withdrawn }),
+      passed,
+      result: row.result ? { ...row.result, passed: withdrawn ? false : passedForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.passed, row.result.grade) ?? row.result.passed, grade: gradeForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.grade) } : null,
+      };
+    });
+    const rows = outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn) : outcome === "FAIL" ? mapped.filter((row) => !row.withdrawn) : mapped;
 
     if (format === "csv") {
       const header = [
@@ -93,7 +100,7 @@ export async function GET(request: Request) {
           row.testLink?.refNumber ?? "",
           row.isPublic ? "TEST_LINK" : "STAFF",
           row.scorePercent ?? "",
-          row.result?.grade === "TRAINING" ? "TRAINING" : row.passed ? "PASS" : "FAIL",
+          row.status === "WITHDRAWN" ? "WITHDRAWN / منسحب" : row.result?.grade === "TRAINING" ? "TRAINING" : row.passed ? "PASS" : "FAIL",
           row.result?.grade ?? "",
           row.criticalFail ? "YES" : "NO",
           row.startedAt?.toISOString() ?? "",

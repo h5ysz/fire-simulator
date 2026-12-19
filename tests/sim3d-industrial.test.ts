@@ -63,7 +63,7 @@ describe("industrial room config (Yaser's site content)", () => {
     expect(room?.roomCode).toBe("INDUSTRIAL_AREA");
     expect(room?.title.ar).toContain("المنطقة الصناعية");
     expect(room?.safeDistanceM).toBe(2.5);
-    expect(room?.scenarioSeconds).toBe(180);
+    expect(room?.scenarioSeconds).toBe(300);
     const byType = Object.fromEntries(room!.extinguishers.map((e) => [e.type, e]));
     expect(byType.DRY_POWDER_ABC.correct).toBe(true);
     expect(byType.FOAM_AFFF.correct).toBe(true);
@@ -97,11 +97,11 @@ describe("industrial scoring — people first", () => {
     });
   });
 
-  it("people-first withdrawal to muster passes with the fire still burning", () => {
+  it("people-first objective completion passes with the fire still burning", () => {
     const result = ind([...peopleFirst(), ev("withdrawn", 70)]);
     expect(result).toMatchObject({
       score: 100, passed: true, fireOut: false,
-      withdrawn: true, correctWithdrawal: true,
+      withdrawn: true, correctWithdrawal: false, missionComplete: true,
     });
     expect(result.deductions).toEqual([]);
   });
@@ -232,7 +232,7 @@ describe("industrial scoring — people first", () => {
     expect(result.failReasonsEn.join(" ")).not.toContain("Critical safety error");
   });
 
-  it("spraying on after escalation deducts -15, staying is critical", () => {
+  it("spraying on after escalation is facing the fire: no deduction", () => {
     const base: Sim3dEvent[] = [
       ...peopleFirst(),
       ev("flammables_threatened", 65, { detail: "UNIT_FIRE_GROWING" }),
@@ -243,19 +243,19 @@ describe("industrial scoring — people first", () => {
       ev("agent_on_fire", 108, { detail: "DRY_POWDER_ABC" }),
     ];
     const once = ind([...base, ev("withdrawn", 115)]);
-    expect(codes([...base, ev("withdrawn", 115)])).toContain("FIGHTING_FLAMMABLE_LIQUIDS");
-    expect(once.score).toBe(85);
-    expect(once.correctWithdrawal).toBe(true);
+    expect(codes([...base, ev("withdrawn", 115)])).not.toContain("FIGHTING_FLAMMABLE_LIQUIDS");
+    expect(once.missionComplete).toBe(true);
+    expect(once.passed).toBe(true);
     const stayed = ind([
       ...base,
       ev("agent_on_fire", 112, { detail: "DRY_POWDER_ABC" }),
       ev("critical", 112, { detail: "STAYED_FIGHTING_INDUSTRIAL" }),
     ]);
     expect(stayed.criticalFail).toBe(true);
-    expect(stayed.passed).toBe(false);
+    expect(stayed.passed).toBe(true); // critical -20 only; combined-score rule
   });
 
-  it("escalation withdrawal with people out + stopped + alarm passes", () => {
+  it("escalation leaving without headcount/report fails: withdrawal is not a solution", () => {
     const result = ind([
       ev("estop_pressed", 6),
       ev("alarm_raised", 12),
@@ -263,13 +263,11 @@ describe("industrial scoring — people first", () => {
       ev("flammables_threatened", 65, { detail: "UNIT_FIRE_GROWING" }),
       ev("withdrawn", 72),
     ]);
-    expect(result.correctWithdrawal).toBe(true);
-    // Missing isolation/headcount/report/call rows still deduct.
-    expect(result.score).toBe(70);
-    expect(result.passed).toBe(true);
+    expect(result.missionComplete).toBe(false);
+    expect(result.passed).toBe(false);
   });
 
-  it("timeout fails; empty extinguisher then people-first withdrawal can pass", () => {
+  it("timeout fails; empty extinguisher then completed people objective can pass", () => {
     const timeout = ind([...peopleFirst(), ev("timeout", 180)]);
     expect(timeout.passed).toBe(true);
     expect(timeout.timedOut).toBe(true);
@@ -282,7 +280,7 @@ describe("industrial scoring — people first", () => {
       ev("agent_empty", 100),
       ev("withdrawn", 112),
     ]);
-    expect(empty.correctWithdrawal).toBe(true);
+    expect(empty.missionComplete).toBe(true);
     expect(empty.passed).toBe(true);
     expect(codes([
       ...peopleFirst(),

@@ -42,6 +42,7 @@ interface AttemptRow {
   status: string;
   scorePercent: number | null;
   passed: boolean | null;
+  withdrawn?: boolean;
   criticalFail: boolean;
   timedOut: boolean;
   submittedAt: string | null;
@@ -86,6 +87,7 @@ const GRADE_LABEL: Record<string, { en: string; ar: string }> = {
   PASS: { en: "Pass", ar: "ناجح" },
   FAIL: { en: "Fail", ar: "راسب" },
   TRAINING: { en: "Training", ar: "تدريب" },
+  WITHDRAWN: { en: "Withdrawn", ar: "منسحب" },
 };
 
 function fmtDate(value: string | null, lang: string) {
@@ -151,7 +153,8 @@ export default function ResultsPage() {
     return rows.filter((row) => {
       if (scenarioFilter !== "ALL" && row.scenario.id !== scenarioFilter) return false;
       if (outcome === "PASS" && !row.passed) return false;
-      if (outcome === "FAIL" && (row.passed || row.result?.grade === "TRAINING")) return false;
+      if (outcome === "FAIL" && (row.passed || row.withdrawn || row.result?.grade === "TRAINING")) return false;
+      if (outcome === "WITHDRAWN" && !row.withdrawn) return false;
       if (outcome === "CRITICAL" && !row.criticalFail) return false;
       if (!needle) return true;
       return (
@@ -183,7 +186,7 @@ export default function ResultsPage() {
   function exportUrl() {
     const params = new URLSearchParams({ format: "csv" });
     if (scenarioFilter !== "ALL") params.set("scenarioId", scenarioFilter);
-    if (outcome === "PASS" || outcome === "FAIL") params.set("outcome", outcome);
+    if (outcome === "PASS" || outcome === "FAIL" || outcome === "WITHDRAWN") params.set("outcome", outcome);
     return `/api/simulations/results?${params.toString()}`;
   }
 
@@ -358,6 +361,7 @@ export default function ResultsPage() {
               <option value="ALL">{t("All outcomes", "كل النتائج")}</option>
               <option value="PASS">{t("Passed", "ناجح")}</option>
               <option value="FAIL">{t("Failed", "راسب")}</option>
+              <option value="WITHDRAWN">{t("Withdrawn", "منسحب")}</option>
               <option value="CRITICAL">{t("Critical error", "خطأ حرج")}</option>
             </Select>
           </>
@@ -431,7 +435,7 @@ export default function ResultsPage() {
                           {row.result?.grade === "TRAINING" ? (
                             <Badge tone="sky">{t("TRAINING — no grade", "تدريب — بدون درجة")}</Badge>
                           ) : (
-                            <Badge tone={row.passed ? "mint" : "rose"}>{row.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}</Badge>
+                            <Badge tone={row.withdrawn ? "amber" : row.passed ? "mint" : "rose"}>{row.withdrawn ? t("WITHDRAWN", "منسحب") : row.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}</Badge>
                           )}
                           {row.result && row.result.grade !== "TRAINING" && (
                             <Badge tone="slate">

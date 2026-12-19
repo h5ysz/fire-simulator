@@ -90,12 +90,13 @@ describe("scoreSim3dEvents", () => {
 
   it("fails on timeout and on a fire put out after the scenario time", () => {
     expect(scoreSim3dEvents([ev("timeout", 180)])).toMatchObject({
-      passed: true,
+      score: 25,
+      passed: false,
       timedOut: true,
       fireOut: false,
     });
     expect(scoreSim3dEvents([ev("fire_out", 181)])).toMatchObject({
-      passed: true,
+      passed: false,
       timedOut: true,
       fireOut: false,
     });

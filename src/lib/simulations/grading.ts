@@ -42,6 +42,26 @@ export function passedForFinalScore(scorePercent: number | null | undefined, sto
   if (typeof scorePercent === "number") return scorePercent >= FINAL_PASS_SCORE;
   return storedPassed ?? null;
 }
+export type ResultStatus = "PASS" | "FAIL" | "WITHDRAWN" | "TRAINING";
+/** «منسحب / Withdrawn»: left before completing the mission — distinct
+ * from fail, never a pass. Derived from the stored sim3d record. */
+export function readWithdrawnStatus(answers: string | null | undefined): boolean {
+  if (!answers) return false;
+  try {
+    const parsed = JSON.parse(answers) as { sim3d?: { withdrawnStatus?: unknown; endedBy?: unknown; missionComplete?: unknown; deductions?: Array<{ code?: string }> } };
+    const sim = parsed.sim3d;
+    if (!sim) return false;
+    if (sim.withdrawnStatus === true) return true;
+    if (sim.endedBy !== "withdrawn") return false;
+    if (sim.missionComplete === true) return false;
+    return (sim.deductions ?? []).some((d) => d.code === "UNJUSTIFIED_WITHDRAWAL" || d.code === "MISSION_NOT_COMPLETED");
+  } catch { return false; }
+}
+export function resultStatusFor(input: { passed?: boolean | null; grade?: string | null; withdrawn?: boolean }): ResultStatus {
+  if (input.grade === "TRAINING") return "TRAINING";
+  if (input.withdrawn) return "WITHDRAWN";
+  return input.passed ? "PASS" : "FAIL";
+}
 export function gradeForFinalScore(scorePercent: number | null | undefined, storedGrade?: string | null): string {
   if (storedGrade === "TRAINING") return storedGrade;
   if (typeof scorePercent === "number") return gradeForPercent(scorePercent, FINAL_PASS_SCORE);

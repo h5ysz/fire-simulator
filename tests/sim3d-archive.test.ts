@@ -26,7 +26,7 @@ const ev = (
   extra: Partial<Sim3dEvent> = {},
 ): Sim3dEvent => ({ type, atSeconds, ...extra });
 const arc = (events: Sim3dEvent[]) =>
-  scoreSim3dEvents(events, { scenarioCode: "WOODEN_ROOM_FIRE", scenarioSeconds: 240 });
+  scoreSim3dEvents(events, { scenarioCode: "WOODEN_ROOM_FIRE", scenarioSeconds: 300 });
 const codes = (events: Sim3dEvent[]) => arc(events).deductions.map((d) => d.code);
 
 /**
@@ -60,7 +60,7 @@ const fightLast = (agent = "WATER"): Sim3dEvent[] => [
 ];
 
 describe("archive room config (public hall evacuation)", () => {
-  it("is renamed, implemented, 240s, water/ABC correct, CO2/wet wrong, no critical agent", () => {
+  it("is renamed, implemented, 300s, water/ABC correct, CO2/wet wrong, no critical agent", () => {
     const room = getSim3dRoom("WOODEN_ROOM_FIRE");
     expect(room?.implemented).toBe(true);
     expect(room?.environment).toBe("archive-room");
@@ -70,7 +70,7 @@ describe("archive room config (public hall evacuation)", () => {
       "Public archive hall evacuation — the corridor fills with smoke",
     );
     expect(room?.safeDistanceM).toBe(2);
-    expect(room?.scenarioSeconds).toBe(240);
+    expect(room?.scenarioSeconds).toBe(300);
     const byType = Object.fromEntries(room!.extinguishers.map((e) => [e.type, e]));
     expect(byType.WATER.correct).toBe(true);
     expect(byType.DRY_POWDER_ABC.correct).toBe(true);
@@ -90,7 +90,7 @@ describe("archive scoring — evacuation first", () => {
     const result = arc([...evacuation(), ev("withdrawn", 115)]);
     expect(result).toMatchObject({
       score: 100, passed: true, fireOut: false,
-      withdrawn: true, correctWithdrawal: true,
+      withdrawn: true, correctWithdrawal: false, missionComplete: true,
       alarmRaised: true, fireServiceCalled: true,
       peopleEvacuated: true, wheelchairAssisted: true,
       childReunited: true, doorContained: true,
@@ -139,33 +139,30 @@ describe("archive scoring — evacuation first", () => {
     const alarm = arc(events).deductions.find((d) => d.code === "ALARM_NOT_RAISED");
     expect(alarm?.points).toBe(-10);
     expect(alarm?.reasonAr).toContain("لا يعرف المبنى");
-    // No correct withdrawal without the alarm, but people are out so
-    // it is not unjustified either.
-    expect(arc(events).correctWithdrawal).toBe(false);
-    expect(codes(events)).not.toContain("UNJUSTIFIED_WITHDRAWAL");
-    expect(arc(events).passed).toBe(true);
+    expect(arc(events).missionComplete).toBe(false);
+    expect(codes(events)).toContain("MISSION_NOT_COMPLETED");
+    expect(arc(events).passed).toBe(false);
     expect(arc(events).failReasonsAr.join(" ")).toContain("الإنذار لم يُطلق");
   });
 
-  it("fire service never called deducts -5 and blocks the withdrawal pass", () => {
+  it("fire service never called blocks mission completion", () => {
     const events = [
       ...evacuation().filter((e) => e.type !== "fire_service_called"),
       ev("withdrawn", 115),
     ];
-    expect(codes(events)).toEqual(["FIRE_SERVICE_NOT_CALLED"]);
-    expect(arc(events).score).toBe(95);
-    expect(arc(events).passed).toBe(true);
+    expect(codes(events)).toContain("MISSION_NOT_COMPLETED");
+    expect(arc(events).passed).toBe(false);
   });
 
   it("door not contained deducts -10 on withdrawal and timeout, not on fire-out", () => {
     const noDoor = evacuation().filter((e) => e.type !== "door_contained");
     const withdrawn = [...noDoor, ev("withdrawn", 115)];
-    expect(codes(withdrawn)).toEqual(["DOOR_NOT_CONTAINED"]);
-    expect(arc(withdrawn).passed).toBe(true);
+    expect(codes(withdrawn)).toContain("DOOR_NOT_CONTAINED");
+    expect(arc(withdrawn).passed).toBe(false);
     expect(arc(withdrawn).failReasonsEn.join(" ")).toContain("archive door");
-    const timeout = [...noDoor, ev("timeout", 240)];
+    const timeout = [...noDoor, ev("timeout", 300)];
     expect(codes(timeout)).toContain("DOOR_NOT_CONTAINED");
-    expect(arc(timeout).failReasonsEn.join(" ")).toContain("04:00");
+    expect(arc(timeout).failReasonsEn.join(" ")).toContain("05:00");
     const fireOut = [
       ...noDoor,
       ev("extinguisher_chosen", 112, { detail: "WATER" }),
@@ -267,7 +264,7 @@ describe("archive people deductions (no pass gates)", () => {
     ];
     const result = arc(events);
     expect(codes(events)).toContain("CHILD_NOT_REUNITED");
-    expect(result.correctWithdrawal).toBe(true);
+    expect(result.missionComplete).toBe(true);
     expect(result.passed).toBe(true);
     expect(result.failReasonsEn.join(" ")).toContain("child");
   });
@@ -319,10 +316,10 @@ describe("archive people deductions (no pass gates)", () => {
   });
 
   it("timeout and ended-early apply the ended-without rows", () => {
-    const timeout = arc([ev("alarm_raised", 6), ev("timeout", 240)]);
+    const timeout = arc([ev("alarm_raised", 6), ev("timeout", 300)]);
     expect(timeout.passed).toBe(false);
     expect(timeout.timedOut).toBe(true);
-    expect(codes([ev("alarm_raised", 6), ev("timeout", 240)])).toEqual(
+    expect(codes([ev("alarm_raised", 6), ev("timeout", 300)])).toEqual(
       expect.arrayContaining([
         "PEOPLE_NOT_EVACUATED", "WHEELCHAIR_NOT_ASSISTED",
         "CHILD_NOT_REUNITED", "DOOR_NOT_CONTAINED", "FIRE_SERVICE_NOT_CALLED",
@@ -334,7 +331,7 @@ describe("archive people deductions (no pass gates)", () => {
     expect(arc(early).passed).toBe(false);
   });
 
-  it("empty extinguisher then correct evacuation withdrawal still passes", () => {
+  it("empty extinguisher then completed evacuation objective still passes", () => {
     const events: Sim3dEvent[] = [
       ...evacuation(),
       ev("extinguisher_chosen", 112, { detail: "WATER" }),
@@ -344,7 +341,7 @@ describe("archive people deductions (no pass gates)", () => {
       ev("agent_empty", 150),
       ev("withdrawn", 160),
     ];
-    expect(arc(events).correctWithdrawal).toBe(true);
+    expect(arc(events).missionComplete).toBe(true);
     expect(arc(events).passed).toBe(true);
     expect(codes(events)).not.toContain("EXTINGUISHER_EMPTY");
   });
@@ -445,11 +442,11 @@ describe("archive questions + submit mapping", () => {
   it("server accepts the new archive events and maps the evacuation debrief", () => {
     const submission = validateSim3dSubmission(
       { events: [...evacuation(), ev("withdrawn", 115)], endedBy: "withdrawn" },
-      { scenarioSeconds: 240 },
+      { scenarioSeconds: 300 },
     );
     const mapped = buildSim3dResult(submission, {
       scenarioCode: "WOODEN_ROOM_FIRE",
-      scenarioSeconds: 240,
+      scenarioSeconds: 300,
       requiresHeatIsolation: false,
     });
     expect(mapped.outcome.passed).toBe(true);
@@ -471,8 +468,8 @@ describe("archive questions + submit mapping", () => {
       ev("fire_out", 60),
     ];
     const mapped = buildSim3dResult(
-      validateSim3dSubmission({ events, endedBy: "fire_out" }, { scenarioSeconds: 240 }),
-      { scenarioCode: "WOODEN_ROOM_FIRE", scenarioSeconds: 240, requiresHeatIsolation: false },
+      validateSim3dSubmission({ events, endedBy: "fire_out" }, { scenarioSeconds: 300 }),
+      { scenarioCode: "WOODEN_ROOM_FIRE", scenarioSeconds: 300, requiresHeatIsolation: false },
     );
     expect(mapped.outcome.passed).toBe(false);
     expect(mapped.result.passed).toBe(false);
@@ -483,7 +480,7 @@ describe("archive questions + submit mapping", () => {
     expect(() =>
       validateSim3dSubmission(
         { events: [{ type: "teleport", atSeconds: 1 }, ev("withdrawn", 2)], endedBy: "withdrawn" },
-        { scenarioSeconds: 240 },
+        { scenarioSeconds: 300 },
       ),
     ).toThrow();
   });

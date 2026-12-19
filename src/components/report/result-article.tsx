@@ -32,6 +32,7 @@ const GRADE_LABEL: Record<string, { en: string; ar: string }> = {
   PASS: { en: "Pass", ar: "ناجح" },
   FAIL: { en: "Fail", ar: "راسب" },
   TRAINING: { en: "Training", ar: "تدريب" },
+  WITHDRAWN: { en: "Withdrawn", ar: "منسحب" },
 };
 
 /** The printable report body shared by the staff and public result pages. */
@@ -44,6 +45,7 @@ export function ResultArticle({ data }: { data: ResultData }) {
   const training = data.gradingMode === "training" || result.grade === "TRAINING";
   const score = attempt.scorePercent ?? result.scorePercent;
   const passed = Boolean(attempt.passed);
+  const withdrawn = Boolean((attempt as { withdrawn?: boolean }).withdrawn);
   const gradeLabel = GRADE_LABEL[result.grade] ?? { en: result.grade, ar: result.grade };
   const competencies = result.competencies as Array<{
     type: string;
@@ -97,7 +99,7 @@ export function ResultArticle({ data }: { data: ResultData }) {
               <span className="text-base font-bold">%</span>
             </p>
             <p className={`mt-1 text-xs font-bold ${passed ? "text-mint" : "text-rose"} print:text-black`}>
-              {passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
+              {withdrawn ? t("WITHDRAWN", "منسحب") : passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
             </p>
           </div>
         )}
@@ -121,7 +123,7 @@ export function ResultArticle({ data }: { data: ResultData }) {
             ? [[t("Grade", "التقدير"), t("Training — no grade", "تدريب — بدون درجة")]]
             : [
                 [t("Pass threshold (final combined score)", "حد النجاح (الدرجة النهائية المجموعة)"), "70%"],
-                [t("Grade", "التقدير"), t(gradeLabel.en, gradeLabel.ar)],
+                [t("Grade", "التقدير"), withdrawn ? t("Withdrawn — left before completing the mission", "منسحب — غادر قبل إكمال المهمة") : t(gradeLabel.en, gradeLabel.ar)],
               ]),
         ].map(([label, value]) => (
           <div
@@ -140,7 +142,7 @@ export function ResultArticle({ data }: { data: ResultData }) {
         <section className="border-b border-line-soft px-5 py-4">
           <h2 className="mb-2 text-sm font-bold text-white print:text-black">{t("Final score breakdown", "تفصيل الدرجة النهائية")}</h2>
           <p className="text-sm font-bold text-slate-100 print:text-black">
-            {t("Simulator", "المحاكي")}: {data.combined.simulatorScore}/100 ({data.combined.simulatorWeightPercent}%) • {t("Questions", "الأسئلة")}: {data.combined.questionsScorePercent}/100 ({100 - data.combined.simulatorWeightPercent}%) • {t("Combined final", "النهائية المجموعة")}: {score}/100 — {passed ? t("PASS (70+)", "ناجح (70 فأعلى)") : t("FAIL (below 70)", "راسب (أقل من 70)")}
+            {t("Simulator", "المحاكي")}: {data.combined.simulatorScore}/100 ({data.combined.simulatorWeightPercent}%) • {t("Questions", "الأسئلة")}: {data.combined.questionsScorePercent}/100 ({100 - data.combined.simulatorWeightPercent}%) • {t("Combined final", "النهائية المجموعة")}: {score}/100 — {withdrawn ? t("WITHDRAWN (below 70)", "منسحب (أقل من 70)") : passed ? t("PASS (70+)", "ناجح (70 فأعلى)") : t("FAIL (below 70)", "راسب (أقل من 70)")}
           </p>
         </section>
       )}
