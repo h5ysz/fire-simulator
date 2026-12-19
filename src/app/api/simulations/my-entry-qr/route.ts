@@ -13,6 +13,7 @@ export async function GET() {
       return fail("Trainers only", 403, "FORBIDDEN");
     }
     const code = await ensureTrainerEntryCode(auth.user);
+    if (!code) return fail("Could not generate your entry code — try again", 500, "ENTRY_CODE_FAILED");
     return ok({
       code,
       path: code ? `/simulate?trainer=${code}` : "/simulate",
@@ -30,6 +31,7 @@ export async function POST() {
       return fail("Trainers only", 403, "FORBIDDEN");
     }
     const code = await regenerateTrainerEntryCode(auth.user);
+    if (!code) return fail("Could not regenerate your entry code — old code unchanged", 500, "ENTRY_CODE_FAILED");
     return ok({
       code,
       path: code ? `/simulate?trainer=${code}` : "/simulate",

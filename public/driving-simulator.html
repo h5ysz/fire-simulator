@@ -2734,7 +2734,8 @@ window.SIM={getState:function(){return state;},start:startTest};
       try{
         parent.postMessage({type:"gcc-driving-finish",kind:kind,
           elapsed:Math.round(state.elapsed||0),
-          deductions:(state.deductions||[]).map(function(d){return{pts:d.pts,ar:d.ar,en:d.en};})},"*");
+          deductions:(state.deductions||[]).map(function(d){return{pts:d.pts,ar:d.ar,en:d.en};}),
+          evidence:{movedOff:!!state.movedOff,distance:Math.round(state.s||0),parkedSecure:!!state.parkedSecure}},"*");
       }catch(e){}
     };
   }

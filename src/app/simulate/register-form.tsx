@@ -15,6 +15,7 @@ interface SessionView {
   examNo: string | null;
   trainerId?: string | null;
   trainerName?: string | null;
+  course?: string | null;
 }
 
 const EMPTY = {
@@ -115,7 +116,7 @@ export function RegisterForm({
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="text-center">
         <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-ember">
-          {t("Virtual fire training center", "مركز التدريب الافتراضي على الحرائق")}
+          {course === "DRIVING" ? t("Defensive Driving training center", "مركز تدريب القيادة الوقائية") : course === "FIRE" ? t("Virtual fire training center", "مركز التدريب الافتراضي على الحرائق") : t("GCC LAB training center", "مركز تدريب GCC LAB")}
         </p>
         <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
           {t("Register your details", "سجّل بياناتك")}
@@ -161,7 +162,7 @@ export function RegisterForm({
             <div className="text-sm">
               <p className="font-bold text-white">{registered.traineeName}</p>
               <p className="text-xs subtle" dir="ltr">
-                {registered.nationalId} · {registered.companyName}
+                {`••••${registered.nationalId.slice(-4)}`} · {registered.companyName}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -169,9 +170,9 @@ export function RegisterForm({
                 {t("Continue to rooms", "المتابعة إلى الغرف")}
                 <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
               </Button>
-              {trainerCode && registered.trainerName !== trainerName && (
+              {((trainerCode && registered.trainerName !== trainerName) || (course && registered.course !== course)) && (
                 <Button variant="secondary" size="sm" onClick={() => void submitRegistered()} disabled={busy}>
-                  {t(`Register under ${trainerName}`, `التسجيل عند ${trainerName}`)}
+                  {trainerName ? t(`Register under ${trainerName}`, `التسجيل عند ${trainerName}`) : t("Register for this course", "التسجيل في هذه الدورة")}
                 </Button>
               )}
               <Button variant="ghost" size="sm" onClick={() => void changeDetails()} disabled={busy}>
@@ -218,7 +219,7 @@ export function RegisterForm({
               <Input
                 value={form.courseName}
                 onChange={(event) => setForm({ ...form, courseName: event.target.value })}
-                placeholder={isAr ? "السلامة من الحرائق" : "Fire safety practical"}
+                placeholder={course === "DRIVING" ? (isAr ? "القيادة الوقائية" : "Defensive Driving") : isAr ? "السلامة من الحرائق" : "Fire safety practical"}
               />
             </div>
             <div className="space-y-1.5">

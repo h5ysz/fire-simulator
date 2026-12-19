@@ -63,7 +63,7 @@ export function buildTrainerAnalytics(attempts: AnalyticsAttempt[]) {
   }>();
   const topicMap = new Map<string, { topicAr: string; topicEn: string; correct: number; total: number }>();
 
-  attempts.forEach((attempt, attemptIndex) => {
+  graded.forEach((attempt, attemptIndex) => {
     let parsed: { sim3d?: { deductions?: Deduction[] }; sim3dQuestions?: { detail?: QuestionDetail[]; bank?: BankQuestion[] } } = {};
     try { parsed = JSON.parse(attempt.answers ?? "{}"); } catch { parsed = {}; }
     for (const d of parsed.sim3d?.deductions ?? []) {
@@ -93,7 +93,7 @@ export function buildTrainerAnalytics(attempts: AnalyticsAttempt[]) {
   });
 
   const byRoomMap = new Map<string, AnalyticsAttempt[]>();
-  for (const a of attempts) {
+  for (const a of graded) {
     const list = byRoomMap.get(a.scenarioCode) ?? [];
     list.push(a);
     byRoomMap.set(a.scenarioCode, list);
@@ -132,8 +132,8 @@ export function buildTrainerAnalytics(attempts: AnalyticsAttempt[]) {
         code: d.code, reasonAr: d.reasonAr, reasonEn: d.reasonEn,
         occurrences: d.occurrences,
         attemptsAffected: d.attemptsAffected.size,
-        affectedPercent: pct(d.attemptsAffected.size, attempts.length),
-        averagePoints: d.occurrences ? Math.round((d.totalPoints / d.occurrences) * 10) / 10 : 0,
+        affectedPercent: pct(d.attemptsAffected.size, graded.length),
+        averagePoints: d.occurrences ? Math.round(Math.abs(d.totalPoints / d.occurrences) * 10) / 10 : 0,
       }))
       .sort((a, b) => b.attemptsAffected - a.attemptsAffected || b.occurrences - a.occurrences)
       .slice(0, 15),

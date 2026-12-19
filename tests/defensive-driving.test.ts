@@ -9,10 +9,16 @@ const deduct = (pts: number, ar: string, en: string, atSeconds: number): Sim3dEv
   detail: `${pts}|${ar}|${en}`,
 });
 
+const journeyEvidence = (atSeconds: number): Sim3dEvent[] => [
+  { type: "driving_checkpoint", atSeconds, detail: "moved_off" },
+  { type: "driving_checkpoint", atSeconds, detail: "distance:3520" },
+  { type: "driving_checkpoint", atSeconds, detail: "parked_secure" },
+];
+
 describe("defensive driving scoring (SAF18 journey)", () => {
   it("clean arrival scores 100 and completes the mission", () => {
     const outcome = scoreSim3dEvents(
-      [{ type: "mission_complete", atSeconds: 300 }],
+      [...journeyEvidence(300), { type: "mission_complete", atSeconds: 300 }],
       { scenarioCode: "DEFENSIVE_DRIVING", scenarioSeconds: 420 },
     );
     expect(outcome.score).toBe(100);
@@ -20,10 +26,20 @@ describe("defensive driving scoring (SAF18 journey)", () => {
     expect(outcome.withdrawnStatus).toBe(false);
   });
 
+  it("bare crafted arrival without journey evidence cannot score 100", () => {
+    const outcome = scoreSim3dEvents(
+      [{ type: "mission_complete", atSeconds: 300 }],
+      { scenarioCode: "DEFENSIVE_DRIVING", scenarioSeconds: 420 },
+    );
+    expect(outcome.missionComplete).toBe(false);
+    expect(outcome.score).toBeLessThanOrEqual(50);
+  });
+
   it("deductions subtract with bilingual reasons (no seatbelt -20)", () => {
     const outcome = scoreSim3dEvents(
       [
         deduct(20, "تحركت دون حزام الأمان", "Moved off without the seatbelt", 30),
+        ...journeyEvidence(320),
         { type: "mission_complete", atSeconds: 320 },
       ],
       { scenarioCode: "DEFENSIVE_DRIVING", scenarioSeconds: 420 },
@@ -69,6 +85,7 @@ describe("defensive driving scoring (SAF18 journey)", () => {
         endedBy: "mission_complete",
         events: [
           { type: "driving_deduction", atSeconds: 10, detail: "5|إشارة|Indicator" },
+          ...journeyEvidence(300),
           { type: "mission_complete", atSeconds: 300 },
         ],
       },
@@ -76,7 +93,7 @@ describe("defensive driving scoring (SAF18 journey)", () => {
     );
     expect(ok.endedBy).toBe("mission_complete");
     const capped = scoreSim3dEvents(
-      [deduct(999, "خصم", "Deduction", 10), { type: "mission_complete", atSeconds: 300 }],
+      [deduct(999, "خصم", "Deduction", 10), ...journeyEvidence(300), { type: "mission_complete", atSeconds: 300 }],
       { scenarioCode: "DEFENSIVE_DRIVING", scenarioSeconds: 420 },
     );
     expect(capped.score).toBe(40); // per-deduction cap 60

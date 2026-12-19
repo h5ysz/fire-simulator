@@ -19,7 +19,7 @@ export interface CleanPublicSession {
 /** Pure validation shared by the public session API and its unit tests. */
 export function cleanPublicSession(input: PublicSessionInput): CleanPublicSession {
   const traineeName = input.traineeName?.trim() ?? "";
-  const nationalId = input.nationalId?.trim() ?? "";
+  const nationalId = (input.nationalId ?? "").replace(/[\s-]/g, "").toUpperCase();
   const companyName = input.companyName?.trim() ?? "";
   const courseName = input.courseName?.trim() || null;
   const examNo = input.examNo?.trim() || null;

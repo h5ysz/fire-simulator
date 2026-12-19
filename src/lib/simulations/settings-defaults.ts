@@ -41,12 +41,14 @@ export interface SimulatorDefaults {
   /** Set once the approved SAF02 fire-book questions have been merged
    *  into the stored kitchen bank, so later admin deletions stick. */
   fireBookQuestionsImported?: boolean;
+  /** Audit 2026-12-19: kitchen bank topped up to 20 questions. */
+  kitchenBank20Imported?: boolean;
 }
 
 export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
   durationMinutes: 15,
-  passScore: 80,
-  maxAttempts: 2,
+  passScore: 70,
+  maxAttempts: 1,
   retakeCooldownHours: 1,
   criticalFailEnabled: true,
   gradingMode: "graded",
@@ -57,6 +59,39 @@ export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
 };
 
 const SETTINGS_KEY = "simulator.defaults";
+
+const KITCHEN_CORE_IDS = new Set([
+  "water-on-oil",
+  "extinguisher-type",
+  "gas-isolation",
+  "pass-order",
+  "withdrawal",
+]);
+
+/**
+ * Stored kitchen banks predate uniform 5-point questions and the
+ * fire-book merge: core questions carried 1 point (crowded out by
+ * 5-point book questions) and PASS was asked twice. Normalise on
+ * load so existing production settings are fixed without a rewrite.
+ */
+function normalizeKitchenBank(bank: Sim3dQuestion[]): Sim3dQuestion[] {
+  const hasPassOrder = bank.some((q) => q.id === "pass-order");
+  return bank
+    .filter((q) => !(hasPassOrder && q.id === "fire-book-35"))
+    .map((q) => ({
+      ...q,
+      // Images removed in the trainee audit (answer leak / mismatch).
+      imageUrl:
+        q.imageUrl && /clean-(warehouse|class-b-oil|extinguisher-labels|safety-pin-labels|powder-extinguishers|foam-system)\.jpg/.test(q.imageUrl)
+          ? null
+          : q.imageUrl,
+    }))
+    .map((q) =>
+      KITCHEN_CORE_IDS.has(q.id)
+        ? { ...q, points: !q.points || q.points === 1 ? 5 : q.points, group: q.group ?? `room:${q.id}` }
+        : q,
+    );
+}
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const number = typeof value === "number" ? value : Number(value);
@@ -92,7 +127,8 @@ export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
     // Stored junk falls back to the factory bank on load; the save
     // endpoint validates first and rejects malformed banks outright.
     questionsPerAttempt: normalizeQuestionsPerAttempt(raw.questionsPerAttempt),
-    sim3dQuestions: resolveSim3dQuestionBank(raw.sim3dQuestions),
+    sim3dQuestions: normalizeKitchenBank(resolveSim3dQuestionBank(raw.sim3dQuestions)),
     fireBookQuestionsImported: raw.fireBookQuestionsImported === true,
+    kitchenBank20Imported: raw.kitchenBank20Imported === true,
   };
 }

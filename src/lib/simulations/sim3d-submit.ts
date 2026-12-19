@@ -77,6 +77,7 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "critical",
   "ended_early",
   "driving_deduction",
+  "driving_checkpoint",
   "mission_complete",
 ]);
 
@@ -294,7 +295,28 @@ export function buildSim3dResult(
     scenarioCode: options.scenarioCode,
   });
   const outcome: Sim3dScoreOutcome = options.forceTimedOut
-    ? { ...scored, timedOut: true }
+    ? {
+        ...scored,
+        timedOut: true,
+        // Submitted long after the wall-clock deadline: recorded but
+        // cannot pass (cap below the pass mark with an explicit reason).
+        score: Math.min(scored.score, 50),
+        passed: false,
+        deductions: [
+          ...scored.deductions,
+          ...(scored.score > 50
+            ? [{
+                code: "LATE_SUBMISSION" as const,
+                points: -(scored.score - 50),
+                atSeconds: options.scenarioSeconds,
+                reasonAr: "سُلّم السجل بعد انتهاء مهلة المحاولة بوقت طويل",
+                reasonEn: "Log submitted long after the attempt deadline",
+              }]
+            : []),
+        ],
+        failReasonsAr: [...scored.failReasonsAr, "سُلّم بعد انتهاء مهلة المحاولة"],
+        failReasonsEn: [...scored.failReasonsEn, "Submitted after the attempt deadline"],
+      }
     : scored;
 
   // Aggregate deductions per code so the report lists each weakness once

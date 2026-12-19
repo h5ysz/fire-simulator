@@ -78,23 +78,26 @@ export async function ensureAdditiveSchema(): Promise<{
         const parsed = JSON.parse(String(row.rows[0].value)) as Record<string, unknown>;
         if (Array.isArray(parsed.sim3dQuestions)) {
           const kitchenBank = fireBookBankFor("KITCHEN_OIL_FIRE");
-          const cleanImageById = new Map(kitchenBank.map((q) => [q.id, q.imageUrl ?? null]));
+          const codeById = new Map(kitchenBank.map((q) => [q.id, q]));
           let changed = false;
-          const existing = (parsed.sim3dQuestions as Array<Record<string, unknown>>).map(
+          // Audit content sync: stored fire-book questions take the
+          // corrected wording/options/answer/points/group/image from
+          // code; admin-added questions are untouched.
+          const existing: Array<Record<string, unknown>> = (parsed.sim3dQuestions as Array<Record<string, unknown>>).map(
             (question) => {
-              const id = String(question.id);
-              if (cleanImageById.has(id) && question.imageUrl !== cleanImageById.get(id)) {
-                changed = true;
-                return { ...question, imageUrl: cleanImageById.get(id) };
-              }
-              return question;
+              const code = codeById.get(String(question.id));
+              if (!code) return question;
+              const synced = { ...question, textAr: code.textAr, textEn: code.textEn, options: code.options, correctId: code.correctId, points: code.points, group: code.group, imageUrl: code.imageUrl ?? null };
+              if (JSON.stringify(synced) !== JSON.stringify(question)) changed = true;
+              return synced;
             },
           );
-          if (parsed.fireBookQuestionsImported !== true) {
+          if (parsed.fireBookQuestionsImported !== true || parsed.kitchenBank20Imported !== true) {
             const seen = new Set(existing.map((question) => String(question.id)));
             const additions = kitchenBank.filter((question) => !seen.has(question.id));
             parsed.sim3dQuestions = [...existing, ...additions];
             parsed.fireBookQuestionsImported = true;
+            parsed.kitchenBank20Imported = true;
             changed = true;
           } else {
             parsed.sim3dQuestions = existing;

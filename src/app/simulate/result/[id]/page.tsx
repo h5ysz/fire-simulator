@@ -47,9 +47,11 @@ export default async function PublicRoomResultPage({ params }: { params: Promise
           <h1 className="mt-0.5 text-lg font-bold text-white">
             {training
               ? t("Training complete — no grade. Review your feedback below.", "اكتمل التدريب — بدون درجة. راجع ملاحظاتك بالأسفل.")
-              : passed
-                ? t("Congratulations — you passed", "مبروك — لقد اجتزت التقييم")
-                : t("Result: not passed", "النتيجة: لم تجتز التقييم")}
+              : data.attempt.withdrawn
+                ? t("Result: Withdrawn", "النتيجة: منسحب")
+                : passed
+                  ? t("Congratulations — you passed", "مبروك — لقد اجتزت التقييم")
+                  : t("Result: not passed", "النتيجة: لم تجتز التقييم")}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">

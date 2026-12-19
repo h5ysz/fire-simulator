@@ -79,7 +79,7 @@ export const DRIVING_SAF18_QUESTIONS: DrivingQuestion[] = [
   q(15,"مسافة التوقف الكلية","Total stopping distance",52,null,"مم تتكون مسافة التوقف الكلية؟","What makes up total stopping distance?",1,
     ["مسافة الفرملة فقط","مسافة رد الفعل + مسافة الفرملة","مسافة التتابع + طول المركبة","مسافة رد الفعل فقط"],
     ["Braking distance only","Reaction distance + braking distance","Following distance + vehicle length","Reaction distance only"]),
-  q(16,"السرعة والتوقف","Speed and stopping",53,null,"تضاعف السرعة يجعل مسافة التوقف كم ضعفًا؟","Doubling speed makes stopping distance how many times greater?",2,
+  q(16,"السرعة والتوقف","Speed and stopping",53,null,"تضاعف السرعة يجعل مسافة الفرملة كم ضعفًا؟","Doubling speed makes braking distance how many times greater?",2,
     ["الضعف","3 أضعاف","4 أضعاف","تبقى نفسها"],["Twice","Three times","Four times","It stays the same"]),
   q(17,"نقاط الشاحنات العمياء","Truck blind spots",54,null,"إذا لم ترَ سائق الشاحنة في مرآته فماذا يعني؟","If you cannot see the truck driver in his mirror, what does it mean?",2,
     ["يراك بوضوح","موضعك آمن","لا يستطيع رؤيتك","اقترب أكثر"],
@@ -134,7 +134,7 @@ export const DRIVING_SAF18_QUESTIONS: DrivingQuestion[] = [
   q(34,"لوحات تحذيرية","Warning signs",115,"clean-warning-sign.jpg","ماذا تعني هذه اللوحة؟","What does this sign mean?",2,
     ["لوحة إلزام","لوحة منع","تحذير من خطر عام","لوحة إرشاد"],
     ["A mandatory sign","A prohibitory sign","Warning of a general hazard","A guidance sign"]),
-  q(35,"خطان متصلان","Double solid lines",117,"clean-double-solid-lines.jpg","ماذا يعني خطان متصلان على الطريق؟","What do double solid lines on the road mean?",1,
+  q(35,"خطان متصلان","Double solid lines",117,null,"ماذا يعني خطان متصلان على الطريق؟","What do double solid lines on the road mean?",1,
     ["التجاوز بحذر","ممنوع العبور والتجاوز باتًا","العبور للانعطاف دائمًا","مخصص للمركبات البطيئة"],
     ["Overtake with caution","Crossing and overtaking are absolutely prohibited","Crossing is always allowed to turn","Reserved for slow vehicles"]),
   q(36,"إسعافات أولية","First aid",120,null,"ما أول خطوة في موقع حادث فيه مصابون؟","What is the first step at an accident scene with injured people?",1,
@@ -156,9 +156,9 @@ export const DRIVING_SAF18_QUESTIONS: DrivingQuestion[] = [
 
 /** Plain copies for the Defensive Driving bank (metadata stripped). */
 export function drivingSaf18Bank(): Sim3dQuestion[] {
-  return DRIVING_SAF18_QUESTIONS.map(({ topicAr: _a, topicEn, sourceSlide: _s, ...rest }) => ({
+  return DRIVING_SAF18_QUESTIONS.map(({ topicAr: _a, topicEn: _e, sourceSlide, ...rest }) => ({
     ...rest,
-    group: `driving:${topicEn}`,
+    group: `driving-saf18:${sourceSlide <= 30 ? "intro" : sourceSlide <= 45 ? "factors" : sourceSlide <= 70 ? "practices" : sourceSlide <= 100 ? "roads" : sourceSlide <= 115 ? "priority" : "accidents"}`,
     options: rest.options.map((option) => ({ ...option })),
   }));
 }

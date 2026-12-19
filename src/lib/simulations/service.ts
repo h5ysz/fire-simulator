@@ -147,6 +147,7 @@ interface StoredDecision {
 }
 
 function toSnapshot(scenario: FullScenario, preview: boolean): Snapshot {
+  const simRoom = getSim3dRoom(scenario.code);
   return {
     scenario: {
       id: scenario.id,
@@ -161,8 +162,12 @@ function toSnapshot(scenario: FullScenario, preview: boolean): Snapshot {
       sceneVideoUrl: scenario.sceneVideoUrl,
       category: scenario.category,
       difficulty: scenario.difficulty,
-      passScore: scenario.passScore,
-      durationMinutes: scenario.durationMinutes,
+      // Implemented 3D rooms: binding pass mark is combined 70 and
+      // duration is the mission duration, whatever legacy row values say.
+      passScore: simRoom?.implemented ? 70 : scenario.passScore,
+      durationMinutes: simRoom?.implemented
+        ? Math.round(simRoom.scenarioSeconds / 60)
+        : scenario.durationMinutes,
       version: scenario.version,
     },
     preview,
@@ -251,6 +256,11 @@ function readSnapshot(attempt: { snapshot: string | null }): Snapshot {
   const snapshot = safeJsonObject<Snapshot | null>(attempt.snapshot, null);
   if (!snapshot || !Array.isArray(snapshot.stages) || snapshot.stages.length === 0) {
     throw new ServiceError("Attempt snapshot is missing or unreadable", "SNAPSHOT_MISSING", 409);
+  }
+  const simRoom = getSim3dRoom(snapshot.scenario.code);
+  if (simRoom?.implemented) {
+    snapshot.scenario.passScore = 70;
+    snapshot.scenario.durationMinutes = Math.round(simRoom.scenarioSeconds / 60);
   }
   return snapshot;
 }
@@ -399,9 +409,10 @@ export async function startAttempt(params: {
     });
     previousCount = previous.length;
     const gradedPrevious = previous.filter((row) => row.result?.grade !== "TRAINING");
-    if (!grading?.training && gradedPrevious.length >= scenario.maxAttempts) {
+    const attemptLimit = grading?.implemented ? 1 : scenario.maxAttempts;
+    if (!grading?.training && gradedPrevious.length >= attemptLimit) {
       throw new ServiceError(
-        `Attempt limit reached (${scenario.maxAttempts})`,
+        `Attempt limit reached (${attemptLimit})`,
         "ATTEMPT_LIMIT",
         409,
       );
@@ -437,11 +448,11 @@ export async function startAttempt(params: {
       companyName: trainee?.companyId
         ? (await db.company.findUnique({ where: { id: trainee.companyId } }))?.name ?? null
         : null,
-      courseName: "Fire safety practical",
+      courseName: scenario.code === "DEFENSIVE_DRIVING" ? "Defensive Driving" : "Fire safety practical",
       mode: grading?.training ? "TRAINING" : params.mode ?? "ASSESSMENT",
       status: "IN_PROGRESS",
       attemptNumber: grading?.training ? previousCount + 1 : 1,
-      maxAttempts: scenario.maxAttempts,
+      maxAttempts: grading?.implemented ? 1 : scenario.maxAttempts,
       currentStageKey: firstStage.key,
       stagePath: JSON.stringify([firstStage.key]),
       snapshot: JSON.stringify(snapshot),
@@ -600,11 +611,18 @@ export async function listPublicRooms() {
       descriptionAr: room.descriptionAr,
       coverImageUrl: room.coverImageUrl,
       openedAt: room.openedAt?.toISOString() ?? null,
-      scenarios: room.scenarios.map((scenario) => ({
-        ...scenario,
-        stageCount: scenario._count.stages,
-        _count: undefined,
-      })),
+      scenarios: room.scenarios.map((scenario) => {
+        const simRoom = getSim3dRoom(scenario.code);
+        return {
+          ...scenario,
+          // Trainee sees the real mission duration, not legacy
+          // question-flow minutes stored on the scenario row.
+          durationMinutes:
+            simRoom?.implemented ? Math.round(simRoom.scenarioSeconds / 60) : scenario.durationMinutes,
+          stageCount: scenario._count.stages,
+          _count: undefined,
+        };
+      }),
     }));
 }
 
@@ -618,6 +636,7 @@ export async function startPublicRoomAttempt(params: {
     courseName: string | null;
     examNo: string | null;
     trainerId?: string | null;
+    course?: string | null;
   };
   roomId: string;
   scenarioId?: string | null;
@@ -640,6 +659,13 @@ export async function startPublicRoomAttempt(params: {
     orderBy: { refNumber: "asc" },
   });
   if (!scenario) throw new ServiceError("No published scenario in this room", "NOT_FOUND", 404);
+  // Course-targeted QR is enforced at start, not only filtered in list.
+  if (params.session.course === "DRIVING" && scenario.code !== "DEFENSIVE_DRIVING") {
+    throw new ServiceError("This entry is for Defensive Driving only", "COURSE_MISMATCH", 403);
+  }
+  if (params.session.course === "FIRE" && scenario.code === "DEFENSIVE_DRIVING") {
+    throw new ServiceError("This entry is for Fire Safety only", "COURSE_MISMATCH", 403);
+  }
 
   const open = await db.simulationAttempt.findFirst({
     where: {
@@ -651,6 +677,21 @@ export async function startPublicRoomAttempt(params: {
     orderBy: { createdAt: "desc" },
   });
   if (open) return { attempt: open, room, resumed: true };
+  // Same identity with an open attempt in another session (re-register
+  // orphan) cannot start a second graded attempt.
+  const openOther = await db.simulationAttempt.findFirst({
+    where: {
+      scenarioId: scenario.id,
+      isPublic: true,
+      nationalId: params.session.nationalId,
+      status: "IN_PROGRESS",
+    },
+    select: { id: true },
+  });
+  const gradingForOpen = await gradingContext(scenario.code);
+  if (openOther && !gradingForOpen.training) {
+    throw new ServiceError("An attempt is already in progress for this ID", "ATTEMPT_IN_PROGRESS", 409);
+  }
 
   // Attempt policy is tied to the public session identity, never to the
   // optional administrator-only token links. Training mode (3D rooms)
@@ -669,8 +710,9 @@ export async function startPublicRoomAttempt(params: {
     include: { result: { select: { grade: true } } },
   });
   const gradedPrevious = previous.filter((row) => row.result?.grade !== "TRAINING");
-  if (!grading.training && gradedPrevious.length >= scenario.maxAttempts) {
-    throw new ServiceError(`Attempt limit reached (${scenario.maxAttempts})`, "ATTEMPT_LIMIT", 409);
+  const attemptLimit = grading.implemented ? 1 : scenario.maxAttempts;
+  if (!grading.training && gradedPrevious.length >= attemptLimit) {
+    throw new ServiceError(`Attempt limit reached (${attemptLimit})`, "ATTEMPT_LIMIT", 409);
   }
   const last = gradedPrevious[0];
   if (!grading.training && last?.submittedAt && scenario.retakeCooldownHours > 0) {
@@ -692,12 +734,12 @@ export async function startPublicRoomAttempt(params: {
       traineeName: params.session.traineeName,
       nationalId: params.session.nationalId,
       companyName: params.session.companyName,
-      courseName: params.session.courseName ?? "Fire safety practical",
+      courseName: params.session.courseName ?? (scenario.code === "DEFENSIVE_DRIVING" ? "Defensive Driving" : "Fire safety practical"),
       examNo: params.session.examNo,
       mode: grading.training ? "TRAINING" : "ASSESSMENT",
       status: "IN_PROGRESS",
-      attemptNumber: previous.length + 1,
-      maxAttempts: scenario.maxAttempts,
+      attemptNumber: grading.training ? previous.length + 1 : 1,
+      maxAttempts: grading.implemented ? 1 : scenario.maxAttempts,
       currentStageKey: firstStage.key,
       stagePath: JSON.stringify([firstStage.key]),
       snapshot: JSON.stringify(snapshot),
@@ -845,8 +887,13 @@ export async function getAttemptState(attemptId: string, options: AttemptStateOp
   let attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
 
-  // Deadline enforcement: an unattended attempt is closed as timed out.
-  if (attempt.status === "IN_PROGRESS" && attempt.deadline && Date.now() > attempt.deadline.getTime() + 5_000) {
+  // Deadline enforcement: an unattended legacy attempt is closed as
+  // timed out. Implemented 3D attempts (incl. pending questions) are
+  // NEVER closed by the legacy decision grader — refreshing during
+  // questions after the simulator deadline returns the same questions.
+  const snapshotForDeadline = readSnapshot(attempt);
+  const implemented3d = Boolean(getSim3dRoom(snapshotForDeadline.scenario.code)?.implemented);
+  if (!implemented3d && !readPendingQuestions(attempt.answers) && attempt.status === "IN_PROGRESS" && attempt.deadline && Date.now() > attempt.deadline.getTime() + 5_000) {
     await finalizeAttempt(attempt.id, { timedOut: true });
     attempt = (await db.simulationAttempt.findUnique({ where: { id: attemptId } }))!;
   }
@@ -922,6 +969,9 @@ export async function submitDecision(attemptId: string, input: DecideInput) {
   const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
   if (attempt.status !== "IN_PROGRESS") throw new ServiceError("Attempt is not in progress", "NOT_ACTIVE", 409);
+  if (getSim3dRoom(readSnapshot(attempt).scenario.code)?.implemented || readPendingQuestions(attempt.answers)) {
+    throw new ServiceError("This attempt uses the 3D simulator", "SIM3D_ATTEMPT", 409);
+  }
   if (attempt.deadline && Date.now() > attempt.deadline.getTime()) {
     await finalizeAttempt(attempt.id, { timedOut: true });
     throw new ServiceError("Time limit exceeded", "TIMED_OUT", 409);
@@ -1041,6 +1091,9 @@ export async function submitDecision(attemptId: string, input: DecideInput) {
 export async function finishAttempt(attemptId: string) {
   const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
+  if (attempt.status === "IN_PROGRESS" && (getSim3dRoom(readSnapshot(attempt).scenario.code)?.implemented || readPendingQuestions(attempt.answers))) {
+    throw new ServiceError("This attempt uses the 3D simulator", "SIM3D_ATTEMPT", 409);
+  }
   if (attempt.status !== "IN_PROGRESS") {
     const result = await db.simulationResult.findUnique({ where: { attemptId } });
     return { resultId: result?.id ?? null, alreadyFinished: true };
@@ -1116,7 +1169,14 @@ export async function claimSim3dStart(attemptId: string) {
       isPreview: false,
       OR: SIM3D_UNCLAIMED_ANSWERS.map((answers) => ({ answers })),
     },
-    data: { answers: buildSim3dStartMarker(snapshot.scenario.code, new Date()) },
+    data: {
+      answers: buildSim3dStartMarker(snapshot.scenario.code, new Date()),
+      // Mission clock starts at claim (entry-card reading time before
+      // it must not eat the mission window).
+      ...(room?.implemented
+        ? { deadline: new Date(Date.now() + (room.scenarioSeconds + SIM3D_DEADLINE_GRACE_SECONDS) * 1000) }
+        : {}),
+    },
   });
   if (claimed.count === 1) {
     // Tell the runner up front whether questions follow the simulator
@@ -1166,6 +1226,21 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
   }
   if (attempt.isPreview) {
     throw new ServiceError("Preview attempts are not recorded", "PREVIEW_NOT_RECORDED", 409);
+  }
+  const pendingExisting = readPendingQuestions(attempt.answers);
+  if (pendingExisting) {
+    // Simulator already submitted; questions are frozen. A second
+    // event log must never replace the pending simulator result.
+    return {
+      questionsRequired: true,
+      questions: publicSim3dQuestions(pendingExisting.questions),
+      gradingMode: pendingExisting.gradingMode,
+      simulatorWeightPercent: pendingExisting.simulatorWeightPercent,
+      alreadyFinished: false,
+    };
+  }
+  if (!readSim3dStartClaim(attempt.answers)) {
+    throw new ServiceError("Test start was not claimed", "START_NOT_CLAIMED", 409);
   }
 
   const snapshot = readSnapshot(attempt);
@@ -1299,6 +1374,8 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
     fireOut: mapping.outcome.fireOut,
     criticalFail: mapping.outcome.criticalFail,
     correctWithdrawal: mapping.outcome.correctWithdrawal,
+    missionComplete: mapping.outcome.missionComplete,
+    withdrawnStatus: mapping.outcome.withdrawnStatus,
   });
   try {
     const result = await db.$transaction(async (tx) => {
@@ -1406,6 +1483,8 @@ export async function submitSim3dQuestions(attemptId: string, body: unknown) {
     fireOut: mapping.outcome.fireOut,
     criticalFail: mapping.outcome.criticalFail,
     correctWithdrawal: mapping.outcome.correctWithdrawal,
+    missionComplete: mapping.outcome.missionComplete,
+    withdrawnStatus: mapping.outcome.withdrawnStatus,
   });
 
   const strengths = safeJsonArray<{ en: string; ar: string }>(mapping.result.strengths, []);

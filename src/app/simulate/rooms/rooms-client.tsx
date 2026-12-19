@@ -116,7 +116,7 @@ export function RoomsClient({ session }: { session: SessionView }) {
           <div>
             <p className="text-sm font-bold text-white">{session.traineeName}</p>
             <p className="text-xs subtle" dir="ltr">
-              {session.nationalId} · {session.companyName ?? "—"}
+              {session.nationalId ? `••••${session.nationalId.slice(-4)}` : ""} · {session.companyName ?? "—"}
             </p>
             {session.courseName && <p className="mt-0.5 text-[11px] subtle">{session.courseName}</p>}
           </div>
@@ -159,9 +159,6 @@ export function RoomsClient({ session }: { session: SessionView }) {
                   </div>
                   <p className="mt-1 text-xs subtle">{isAr ? room.descriptionAr ?? room.description : room.description ?? room.descriptionAr}</p>
                 </div>
-                <span className="font-mono text-[10px] text-slate-500" dir="ltr">
-                  {room.refNumber}
-                </span>
               </div>
 
               <div className="space-y-2">
@@ -175,9 +172,7 @@ export function RoomsClient({ session }: { session: SessionView }) {
                             <Flame className="me-1.5 inline h-4 w-4 text-ember" />
                             {isAr ? scenario.titleAr : scenario.title}
                           </p>
-                          <p className="mt-1 font-mono text-[10px] text-slate-500" dir="ltr">
-                            {scenario.refNumber} · {scenario.code}
-                          </p>
+
                         </div>
                         <Badge tone={scenario.difficulty === "HARD" ? "rose" : scenario.difficulty === "EASY" ? "mint" : "amber"}>
                           {t(difficulty.en, difficulty.ar)}
@@ -186,7 +181,7 @@ export function RoomsClient({ session }: { session: SessionView }) {
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                         <p className="flex items-center gap-1.5 text-[11px] subtle">
                           <Clock className="h-3.5 w-3.5" />
-                          {scenario.durationMinutes} {t("min", "دقيقة")} · {scenario.stageCount} {t("stages", "مرحلة")}
+                          {scenario.durationMinutes} {t("min", "دقيقة")}
                         </p>
                         <Button
                           size="sm"

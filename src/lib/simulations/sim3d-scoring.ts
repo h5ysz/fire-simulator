@@ -225,6 +225,7 @@ export type Sim3dEventType =
   | "withdrawn" // panel room terminal: evacuated through the exit door
   | "critical" // terminal: run ended by a critical error
   | "driving_deduction" // defensive driving: detail = "pts|reasonAr|reasonEn"
+  | "driving_checkpoint" // defensive driving journey evidence: moved_off | distance:<m> | parked_secure
   | "mission_complete" // defensive driving terminal: arrived safely and finished
   | "ended_early"; // trainee/trainer ended the run with the fire burning
 
@@ -280,7 +281,8 @@ export type DeductionCode =
   | "MISSION_NOT_COMPLETED"
   | "NO_MISSION_ACTION"
   | "ENDED_EARLY"
-  | "DRIVING_DEDUCTION";
+  | "DRIVING_DEDUCTION"
+  | "LATE_SUBMISSION";
 
 export interface Sim3dDeduction {
   code: DeductionCode;
@@ -366,6 +368,12 @@ const RULES: Record<
     cap: -100,
     reasonAr: "خصم قيادة وقائية",
     reasonEn: "Defensive driving deduction",
+  },
+  LATE_SUBMISSION: {
+    points: -50,
+    cap: -100,
+    reasonAr: "سُلّم السجل بعد انتهاء مهلة المحاولة بوقت طويل",
+    reasonEn: "Log submitted long after the attempt deadline",
   },
   AIM_TOP: {
     points: -5,
@@ -1734,7 +1742,24 @@ function scoreDrivingEvents(ordered: Sim3dEvent[], passScore: number): Sim3dScor
     });
   }
   const last = ordered[ordered.length - 1];
-  const arrived = last?.type === "mission_complete";
+  // Arrival must carry journey evidence, not a bare terminal event:
+  // moved off, covered the route distance, parked securely, and a
+  // plausible journey duration. A crafted clean log scores as
+  // mission-not-completed instead of 100.
+  const checkpoints = ordered.filter((e) => e.type === "driving_checkpoint");
+  const distance = Math.max(
+    0,
+    ...checkpoints.map((e) => {
+      const match = /^distance:(\d+)$/.exec(e.detail ?? "");
+      return match ? Number(match[1]) : 0;
+    }),
+  );
+  const journeyEvidence =
+    checkpoints.some((e) => e.detail === "moved_off") &&
+    distance >= 3400 &&
+    checkpoints.some((e) => e.detail === "parked_secure") &&
+    (last?.atSeconds ?? 0) >= 90;
+  const arrived = last?.type === "mission_complete" && journeyEvidence;
   const withdrawn = last?.type === "withdrawn";
   const timedOut = last?.type === "timeout";
   const criticalFail = last?.type === "critical";

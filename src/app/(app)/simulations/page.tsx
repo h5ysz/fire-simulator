@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { CatalogClient } from "./catalog-client";
+import { getSim3dRoom } from "@/components/sim3d/room-config";
 
 export default async function SimulationsPage() {
   const user = await getSessionUser();
@@ -54,6 +55,8 @@ export default async function SimulationsPage() {
   });
 
   const cards = scenarios.map((scenario) => {
+    const room = getSim3dRoom(scenario.code);
+    const implemented = Boolean(room?.implemented);
     const history = attempts.filter((attempt) => attempt.scenarioId === scenario.id);
     const open = history.find((attempt) => attempt.status === "IN_PROGRESS");
     const finished = history.filter(
@@ -70,15 +73,15 @@ export default async function SimulationsPage() {
       category: scenario.category,
       fireClass: scenario.fireClass,
       difficulty: scenario.difficulty,
-      durationMinutes: scenario.durationMinutes,
-      passScore: scenario.passScore,
-      maxAttempts: scenario.maxAttempts,
+      durationMinutes: implemented && room ? Math.round(room.scenarioSeconds / 60) : scenario.durationMinutes,
+      passScore: implemented ? 70 : scenario.passScore,
+      maxAttempts: implemented ? 1 : scenario.maxAttempts,
       criticalFailEnabled: scenario.criticalFailEnabled,
       coverImageUrl: scenario.coverImageUrl,
       scene: scenario.scene,
       stageCount: scenario._count.stages,
       attemptsUsed: finished.length,
-      attemptsLeft: Math.max(0, scenario.maxAttempts - finished.length),
+      attemptsLeft: Math.max(0, (implemented ? 1 : scenario.maxAttempts) - finished.length),
       bestScore: finished.reduce<number | null>(
         (best, attempt) =>
           attempt.scorePercent == null ? best : Math.max(best ?? 0, attempt.scorePercent),

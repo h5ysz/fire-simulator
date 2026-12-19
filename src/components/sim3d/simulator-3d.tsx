@@ -11273,6 +11273,12 @@ export function Simulator3D({
             </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2 border-t border-white/15 bg-[rgba(12,11,13,.98)] px-4 pb-3 pt-2.5 sm:px-[22px]">
+              {/* Always visible even in short landscape viewports where
+                  the briefing above scrolls: duration + one attempt. */}
+              <p className="text-center text-[13px] font-black text-[#ffe9c9]" dir="auto">
+                {t(`Mission duration: ${formatTime(room.scenarioSeconds)}`, `مدة المهمة: ${formatTime(room.scenarioSeconds)}`)}
+                {isAssessment ? t(" · One attempt only", " · محاولة واحدة فقط") : ""}
+              </p>
               <button
                 type="button"
                 onClick={startRun}
@@ -11416,13 +11422,13 @@ export function Simulator3D({
                   )
                 : isIndustrialRoom
                 ? t(
-                    `Start at 100. People first: pass requires everyone out and accounted (headcount), the missing worker reported, line stopped and isolated and the alarm raised — then complete the people objective (headcount + missing reported), within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Water jet on hydraulic oil, a hand into the mist to close the valve, re-entering or sending a worker back to search, staying in the mist zone, or staying in the mist zone is a critical error (-20, shown in the breakdown).`,
-                    `تبدأ من 100. الأشخاص أولًا: الهدف خروج الجميع وحصرهم (عدّ الحضور)، والإبلاغ عن العامل المفقود، وإيقاف الخط وعزله وإطلاق الإنذار — ثم إكمال هدف الأشخاص (عدّ الحضور + الإبلاغ عن المفقود)، خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء بدفق مباشر على الزيت الهيدروليكي، أو مدّ اليد داخل الرذاذ لإغلاق الصمام، أو العودة/إرسال عامل للبحث، أو البقاء في منطقة الرذاذ، أو البقاء في منطقة الرذاذ = خطأ حرج (خصم 20 ويظهر في التفصيل).`,
+                    `Start at 100. People first: objective is everyone out and accounted (headcount), the missing worker reported, line stopped and isolated and the alarm raised — complete the people objective (headcount + missing reported) within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Water jet on hydraulic oil, a hand into the mist to close the valve, re-entering or sending a worker back to search, staying in the mist zone is a critical error (-20, shown in the breakdown).`,
+                    `تبدأ من 100. الأشخاص أولًا: الهدف خروج الجميع وحصرهم (عدّ الحضور)، والإبلاغ عن العامل المفقود، وإيقاف الخط وعزله وإطلاق الإنذار — ثم إكمال هدف الأشخاص (عدّ الحضور + الإبلاغ عن المفقود)، خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء بدفق مباشر على الزيت الهيدروليكي، أو مدّ اليد داخل الرذاذ لإغلاق الصمام، أو العودة/إرسال عامل للبحث، أو البقاء في منطقة الرذاذ = خطأ حرج (خصم 20 ويظهر في التفصيل).`,
                   )
                 : isGasStationRoom
                 ? t(
-                    `Start at 100. Extinguish the fire fully — withdrawal is not a solution — within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Water on burning petrol, starting/moving a vehicle, staying in the fuel pool/downwind, or staying in the fuel pool/downwind is a critical error (-20, shown in the breakdown). If the pool spreads, keep applying foam/ABC from a safe upwind distance until out.`,
-                    `تبدأ من 100. الهدف إطفاء الحريق كاملًا — الانسحاب ماهو حل — خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء على بنزين مشتعل، أو تشغيل/تحريك مركبة، أو البقاء في بركة الوقود/أسفل الريح، أو البقاء في بركة الوقود/أسفل الريح = خطأ حرج (خصم 20 ويظهر في التفصيل). إن انتشرت البركة فواصل الرغوة/ABC من مسافة آمنة عكس الريح حتى تنطفئ.`,
+                    `Start at 100. Extinguish the fire fully — withdrawal is not a solution — within ${formatTime(room.scenarioSeconds)}; pass is a final combined score of at least 70. Water on burning petrol, starting/moving a vehicle, staying in the fuel pool/downwind is a critical error (-20, shown in the breakdown). If the pool spreads, keep applying foam/ABC from a safe upwind distance until out.`,
+                    `تبدأ من 100. الهدف إطفاء الحريق كاملًا — الانسحاب ماهو حل — خلال ${formatTime(room.scenarioSeconds)}؛ والنجاح بالدرجة النهائية المجموعة 70 فأعلى. الماء على بنزين مشتعل، أو تشغيل/تحريك مركبة، أو البقاء في بركة الوقود/أسفل الريح = خطأ حرج (خصم 20 ويظهر في التفصيل). إن انتشرت البركة فواصل الرغوة/ABC من مسافة آمنة عكس الريح حتى تنطفئ.`,
                   )
                 : isWarehouseRoom
                 ? t(
