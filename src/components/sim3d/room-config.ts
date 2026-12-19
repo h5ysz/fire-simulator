@@ -6,7 +6,7 @@
 // and the PASS test loop from this config. Each room adds its own
 // environment builder keyed by `environment`, plus the scenario rules
 // below (pre-steps, correct/wrong extinguisher, critical errors,
-// safe-withdrawal decision). Kitchen + electrical panel + transformer yard + warehouse + gas station are implemented; the rest are
+// safe-withdrawal decision). Kitchen + electrical panel + transformer yard + warehouse + gas station + industrial area are implemented; the rest are
 // approved design specs ready to build against.
 //
 // Trainer notes that apply to every room:
@@ -397,51 +397,65 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
   {
     scenarioCode: "INDUSTRIAL_EQUIPMENT_FIRE",
     roomCode: "INDUSTRIAL_AREA",
-    title: { ar: "المنطقة الصناعية", en: "Industrial area" },
-    implemented: false,
+    title: { ar: "المنطقة الصناعية — حريق في معدات تصنيع صناعية", en: "Industrial area — fire in industrial processing equipment" },
+    implemented: true,
     environment: "industrial-area",
     learningObjective: {
-      ar: "إيقاف المعدة وعزل الطاقة (كهرباء/هيدروليك/وقود) بزر الطوارئ، ثم إطفاء حريق صغير مع الانتباه للأسطوانات والمواد القابلة للاشتعال المجاورة.",
-      en: "Emergency-stop and isolate energy (electrical/hydraulic/fuel), then tackle a small fire watching nearby cylinders and flammables.",
+      ar: "وحدة الطاقة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت ناعم واللهب حول غلاف المضخة، والخط ما زال يعمل وزر الإيقاف الطارئ على بعد 8 أمتار ومشغّلان يحاولان الوصول للوحة التحكم عبر الرذاذ. الأشخاص أولًا: أوقف الخط، أبعد المشغّلين والعمال لنقطة التجمع، أطلق الإنذار، اعزل الطاقة، اتصل بالإطفاء، احصر العمال وأبلغ عن المفقود وآخر موقع — والإطفاء بالبودرة/الرغوة ثانوي فقط إن كنت مدربًا والمخرج واضح.",
+      en: "The hydraulic power unit at the end of line 3 is spraying a fine oil mist with flames around the pump housing; the line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist. People first: stop the line, withdraw the operators and workers to the muster point, raise the alarm, isolate energy, call the fire service, account for everyone and report the missing worker and last location — powder/foam extinguishing is secondary, only if trained with a clear exit.",
     },
-    fireSource: { ar: "معدة صناعية: تسرب زيت هيدروليكي مشتعل حول محرك وخراطيم", en: "Industrial machine: burning hydraulic-oil leak around motor and hoses" },
-    fireClass: "B + electrical (machinery)",
+    fireSource: { ar: "وحدة هيدروليكية في نهاية الخط 3: رذاذ زيت مضغوط مشتعل ولهب حول غلاف المضخة والخراطيم", en: "Hydraulic unit at the end of line 3: burning pressurised oil mist and flames around the pump housing and hoses" },
+    fireClass: "B (hydraulic oil) + machinery energy",
     extinguishers: [
       {
         type: "DRY_POWDER_ABC",
-        label: { ar: "بودرة جافة ABC", en: "ABC dry powder" },
+        label: { ar: "بودرة جافة ABC/BC", en: "ABC/BC dry powder" },
         correct: true,
-        note: { ar: "فعالة على حرائق الزيوت والمعدات", en: "Effective on oil and machinery fires" },
+        note: { ar: "صحيحة لزيت هيدروليكي فئة B إن كنت مدربًا والمصدر معزول والمخرج واضح", en: "Correct for Class B hydraulic oil if trained, the source is isolated and the exit is clear" },
       },
       {
         type: "FOAM_AFFF",
         label: { ar: "رغوة AFFF", en: "AFFF foam" },
         correct: true,
-        note: { ar: "تغطي سطح الزيت المتسرب وتمنع إعادة الاشتعال", en: "Blankets leaked oil and prevents re-ignition" },
+        note: { ar: "تغطي سطح الزيت المتسرب وتمنع تصاعد الأبخرة وإعادة الاشتعال", en: "Blankets leaked oil, suppresses vapour and prevents re-ignition" },
+      },
+      {
+        type: "CO2",
+        label: { ar: "ثاني أكسيد الكربون CO₂", en: "Carbon dioxide (CO₂)" },
+        correct: false,
+        note: { ar: "لا طبقة عازلة ولا تبريد على زيت هيدروليكي ساخن، فيعيد الاشتعال", en: "No blanket or cooling on hot hydraulic oil; re-ignition is likely" },
+      },
+      {
+        type: "WET_CHEMICAL",
+        label: { ar: "كيميائية رطبة (فئة K)", en: "Wet chemical (Class K)" },
+        correct: false,
+        note: { ar: "لزيوت الطهي فقط — خاطئة هنا", en: "For cooking oils only — wrong here" },
       },
       {
         type: "WATER_JET",
         label: { ar: "ماء بتيار مباشر", en: "Water jet" },
         correct: false,
         criticalIfUsed: true,
-        note: { ar: "ينشر الزيت المشتعل وقد يوصل الكهرباء من المحرك", en: "Spreads burning oil and may conduct from the motor" },
+        note: { ar: "ينشر الزيت الهيدروليكي المشتعل تحت الخط ويوسّع الحريق", en: "Spreads burning hydraulic oil under the line and widens the fire" },
       },
     ],
     preSteps: [
-      { ar: "الضغط على زر إيقاف الطوارئ E-Stop وعزل الطاقة", en: "Press E-Stop and isolate energy sources" },
-      { ar: "إطلاق الإنذار وإخلاء منطقة العمل", en: "Raise the alarm and evacuate the work area" },
-      { ar: "التأكد من عدم وجود أسطوانات غاز أو مواد قابلة للاشتعال في مسار الحريق", en: "Check for gas cylinders/flammables in the fire path" },
+      { ar: "الإيقاف الطارئ ← انسحاب المشغّلين والعمال لنقطة التجمع ← إطلاق الإنذار", en: "Emergency stop → withdraw operators and workers to the muster point → raise the alarm" },
+      { ar: "عزل الطاقة (كهرباء/هيدروليك) ← الاتصال بخدمة الإطفاء", en: "Isolate energy (electrical/hydraulic) → call the fire service" },
+      { ar: "عدّ الحضور في نقطة التجمع: واحد مفقود — أبلغ عنه وعن آخر موقع شوهد فيه، ولا تعد للداخل ولا ترسل أحدًا", en: "Muster headcount: one missing — report the missing worker and last location; never re-enter or send anyone back" },
+      { ar: "بودرة ABC/BC أو رغوة فقط إن كنت مدربًا والمخرج واضح خلفك؛ وإلا انسحب لنقطة التجمع", en: "ABC/BC powder or foam only if trained with a clear exit behind you; otherwise withdraw to the muster point" },
     ],
     passSequence: PASS,
     criticalErrors: [
-      { ar: "محاولة الإطفاء والمعدة ما زالت تعمل أو تحت ضغط هيدروليكي", en: "Fighting the fire while the machine is running or pressurised" },
-      { ar: "رش تيار ماء على زيت مشتعل أو محرك حي", en: "Water jet on burning oil or a live motor" },
-      { ar: "الوقوف بين المعدة المشتعلة وأسطوانات الغاز", en: "Standing between the burning machine and gas cylinders" },
+      { ar: "رش الماء بدفق مباشر على الزيت الهيدروليكي المشتعل", en: "Directing a water jet onto burning hydraulic oil" },
+      { ar: "مدّ اليد داخل رذاذ الزيت لإغلاق الصمام الهيدروليكي يدويًا", en: "Reaching into the oil mist to close the hydraulic valve by hand" },
+      { ar: "العودة لداخل الدخان للبحث عن المفقود أو إرسال عامل للعودة", en: "Re-entering the smoke to search for the missing worker, or sending a worker back" },
+      { ar: "البقاء في منطقة رذاذ الزيت والدخان، أو البقاء في مكافحة حريق متصاعد بدل الانسحاب لنقطة التجمع", en: "Staying in the oil-mist/smoke zone, or staying fighting an escalating fire instead of withdrawing to the muster point" },
     ],
     safeWithdrawal: [
-      { ar: "تسرب هيدروليكي مستمر يغذي الحريق رغم العزل", en: "Hydraulic leak still feeding the fire despite isolation" },
-      { ar: "تعرض أسطوانات غاز أو خزان وقود للحرارة المباشرة", en: "Gas cylinders or fuel tank exposed to direct heat" },
-      { ar: "انتشار الحريق لمعدات أو مواد مجاورة", en: "Fire spreading to adjacent equipment or materials" },
+      { ar: "العمال محصورون والمفقود مُبلَّغ عنه والخط متوقف ومعزول والإنذار مُطلق والإطفاء مُتصل به — الانسحاب لنقطة التجمع لفرق الإطفاء نجاح", en: "Workers accounted, missing reported, line stopped and isolated, alarm raised, fire service called — withdrawing to the muster point for fire crews is a pass" },
+      { ar: "تصاعد حريق الوحدة أو استمرار رذاذ الزيت رغم العزل", en: "Unit fire escalating or oil mist continuing despite isolation" },
+      { ar: "نفاد الطفاية أو عدم تراجع اللهب بعد محاولة جدية، مع توقع إعادة الاشتعال", en: "Extinguisher empty or flames not receding after a serious attempt; expect re-ignition" },
     ],
     safeDistanceM: 2.5,
     scenarioSeconds: 180,

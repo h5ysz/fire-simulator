@@ -47,6 +47,12 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "flammables_threatened",
   "flammables_involved",
   "flammables_handled",
+  "estop_pressed",
+  "workers_directed",
+  "worker_hazard",
+  "headcount_done",
+  "missing_reported",
+  "fire_service_called",
   "extinguisher_chosen",
   "extinguisher_swapped",
   "agent_on_fire",
@@ -263,8 +269,9 @@ export function buildSim3dResult(
   const isTransformer = options.scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE";
   const isWarehouse = options.scenarioCode === "WAREHOUSE_FIRE";
   const isGasStation = options.scenarioCode === "GASOLINE_FIRE";
+  const isIndustrial = options.scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE";
   const isPanel =
-    options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse || isGasStation;
+    options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse || isGasStation || isIndustrial;
   const scored = scoreSim3dEvents(submission.events, {
     passScore: SIM3D_PASS_SCORE,
     scenarioSeconds: options.scenarioSeconds,
@@ -299,7 +306,7 @@ export function buildSim3dResult(
       ar: "لم يتم إطفاء الحريق",
     });
   }
-  if (!isWarehouse && !isGasStation && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
+  if (!isWarehouse && !isGasStation && !isIndustrial && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
     weaknesses.push(
       isTransformer
         ? {
@@ -356,7 +363,7 @@ export function buildSim3dResult(
       ar: "اختار بودرة ABC — صحيحة لحريق وقود صغير في بدايته فئة B",
     });
   }
-  if (!isWarehouse && !isGasStation && isPanel && outcome.powerIsolated) {
+  if (!isWarehouse && !isGasStation && !isIndustrial && isPanel && outcome.powerIsolated) {
     const isoDetail = submission.events.find((e) => e.type === "power_isolated")?.detail;
     strengths.push(
       isTransformer
@@ -390,7 +397,7 @@ export function buildSim3dResult(
       ar: "أبلغ غرفة التحكم كما هو مطلوب",
     });
   }
-  if (!isWarehouse && !isGasStation && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
+  if (!isWarehouse && !isGasStation && !isIndustrial && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "CO2")) {
     strengths.push({
       en: "Chose CO₂ — correct for electrical fires, no residue",
       ar: "اختار CO₂ — الصحيح لحرائق الكهرباء ودون رواسب",
@@ -409,6 +416,42 @@ export function buildSim3dResult(
     strengths.push({
       en: "Used water — correct cooling agent for the small Class A cardboard fire",
       ar: "استخدم الماء — مادة التبريد الصحيحة لحريق الكرتون الصغير فئة A",
+    });
+  }
+  if (isIndustrial && outcome.estopPressed) {
+    strengths.push({
+      en: "Pressed the emergency stop and stopped the line",
+      ar: "ضغط زر الإيقاف الطارئ وأوقف الخط",
+    });
+  }
+  if (isIndustrial && outcome.exitConfirmed) {
+    strengths.push({
+      en: "Directed every visible worker out to the muster point and prevented re-entry",
+      ar: "وجّه جميع العمال الظاهرين لنقطة التجمع ومنع عودتهم",
+    });
+  }
+  if (isIndustrial && outcome.headcountDone && outcome.missingReported) {
+    strengths.push({
+      en: "Did the muster headcount and reported the missing worker with the last known location",
+      ar: "أجرى عدّ الحضور في التجمع وأبلغ عن العامل المفقود وآخر موقع معروف",
+    });
+  }
+  if (isIndustrial && outcome.powerIsolated) {
+    strengths.push({
+      en: "Isolated the energy (electrical/hydraulic) after the emergency stop",
+      ar: "عزل الطاقة (كهرباء/هيدروليك) بعد الإيقاف الطارئ",
+    });
+  }
+  if (isIndustrial && outcome.fireServiceCalled) {
+    strengths.push({
+      en: "Called the fire service from the radio/report point",
+      ar: "اتصل بخدمة الإطفاء من نقطة اللاسلكي/البلاغ",
+    });
+  }
+  if (isIndustrial && submission.events.some((e) => e.type === "agent_on_fire" && (e.detail === "DRY_POWDER_ABC" || e.detail === "FOAM_AFFF"))) {
+    strengths.push({
+      en: "Chose ABC/BC powder or foam — correct for hydraulic oil after isolation",
+      ar: "اختار بودرة ABC/BC أو رغوة — صحيحة للزيت الهيدروليكي بعد العزل",
     });
   }
   if (outcome.correctWithdrawal) {
@@ -445,6 +488,11 @@ export function buildSim3dResult(
             "FIGHT_BEFORE_ALARM",
             "FIGHT_BEFORE_EVACUATION",
             "EXIT_NOT_CONFIRMED",
+            "ESTOP_NOT_PRESSED",
+            "WORKERS_NOT_ACCOUNTED",
+            "MISSING_NOT_REPORTED",
+            "FIRE_SERVICE_NOT_CALLED",
+            "WORKER_IN_HAZARD",
           ],
         },
         {
@@ -489,7 +537,9 @@ export function buildSim3dResult(
       isPanel &&
         !isWarehouse &&
         submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "WATER")
-        ? isGasStation
+        ? isIndustrial
+          ? "WATER_ON_HYDRAULIC_OIL"
+          : isGasStation
           ? "WATER_ON_FUEL"
           : isTransformer
             ? "WATER_ON_LIVE_TRANSFORMER"
