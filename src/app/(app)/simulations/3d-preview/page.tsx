@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/lib/auth/session";
 import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
 
 // Staff-only preview of the interactive 3D simulators. Lives under the
@@ -69,6 +71,15 @@ const ROOMS = {
     tabAr: "قاعة الأرشيف العامة",
     tabEn: "Public archive hall",
   },
+  driving: {
+    scenarioCode: "DEFENSIVE_DRIVING",
+    titleAr: "معاينة المدرب — القيادة الوقائية (رحلة واحدة من الركوب إلى الوصول)",
+    titleEn: "Trainer preview — Defensive Driving (one journey, get in to arrive)",
+    descEn:
+      "Defensive Driving preview (staff only, SAF18): seatbelt and mirrors, following distance, indicators and mirror checks, traffic light and signs, speed bump, pedestrian, phone, rain, overtaking blind spot — collisions end the journey. Unlimited, nothing recorded.",
+    tabAr: "🚗 القيادة الوقائية",
+    tabEn: "Defensive Driving",
+  },
 } as const;
 
 type PreviewRoom = keyof typeof ROOMS;
@@ -78,9 +89,12 @@ export default async function Simulator3DPreviewPage({
 }: {
   searchParams: Promise<{ room?: string }>;
 }) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  if (user.role !== "ADMIN" && user.role !== "TRAINER") redirect("/dashboard");
   const { room } = await searchParams;
   const activeRoom: PreviewRoom =
-    room === "panel" || room === "transformer" || room === "warehouse" || room === "gas-station" || room === "industrial" || room === "archive"
+    room === "panel" || room === "transformer" || room === "warehouse" || room === "gas-station" || room === "industrial" || room === "archive" || room === "driving"
       ? room
       : "kitchen";
   const active = ROOMS[activeRoom];
@@ -98,7 +112,7 @@ export default async function Simulator3DPreviewPage({
           <p className="text-sm text-muted">{active.descEn}</p>
         </div>
         <span className="rounded-full bg-amber/15 px-3 py-1 text-xs font-bold text-amber">
-          نسخة تجريبية للمعاينة · Preview
+          معاينة كمدرب — بلا حد، لا تُستهلك محاولة ولا تُسجَّل نتيجة · Trainer preview — unlimited, nothing recorded
         </span>
       </div>
       <nav className="dark-scene-ui mb-3 flex flex-wrap gap-2" aria-label="Preview room">
@@ -115,11 +129,20 @@ export default async function Simulator3DPreviewPage({
       {/* Staff preview: restart allowed, nothing recorded. Trainees get
           the default assessment mode — one attempt, no retry. Key
           remounts the scene cleanly when switching rooms. */}
-      <Simulator3DLoader
-        key={active.scenarioCode}
-        scenarioCode={active.scenarioCode}
-        mode="preview"
-      />
+      {activeRoom === "driving" ? (
+        <iframe
+          title="Defensive Driving Simulator — محاكي القيادة الوقائية"
+          src="/driving-simulator.html?mode=preview"
+          className="fixed inset-0 z-[60] h-[100dvh] w-full border-0 bg-[#0a1220]"
+          allow="fullscreen"
+        />
+      ) : (
+        <Simulator3DLoader
+          key={active.scenarioCode}
+          scenarioCode={active.scenarioCode}
+          mode="preview"
+        />
+      )}
     </main>
   );
 }

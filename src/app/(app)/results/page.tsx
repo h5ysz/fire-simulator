@@ -38,6 +38,7 @@ interface AttemptRow {
   companyName: string | null;
   isPublic: boolean;
   testLink: { refNumber: string } | null;
+  trainer: { id: string | null; name: string; role: string | null };
   mode: string;
   status: string;
   scorePercent: number | null;
@@ -47,7 +48,7 @@ interface AttemptRow {
   timedOut: boolean;
   submittedAt: string | null;
   durationSec: number | null;
-  scenario: { id: string; refNumber: string; title: string; titleAr: string; category: string; passScore: number };
+  scenario: { id: string; code?: string; refNumber: string; title: string; titleAr: string; category: string; passScore: number };
   result: { grade: string; scorePercent: number; passed: boolean } | null;
 }
 
@@ -117,6 +118,8 @@ export default function ResultsPage() {
   const [query, setQuery] = useState("");
   const [scenarioFilter, setScenarioFilter] = useState("ALL");
   const [outcome, setOutcome] = useState("ALL");
+  const [trainerFilter, setTrainerFilter] = useState("ALL");
+  const [courseFilter, setCourseFilter] = useState("ALL");
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
@@ -148,10 +151,21 @@ export default function ResultsPage() {
     void load();
   }, [load]);
 
+  const trainerOptions = useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const row of rows) {
+      byKey.set(row.trainer.id ?? "ADMINISTRATION", row.trainer.id ? row.trainer.name : t("Administration", "الإدارة"));
+    }
+    return [...byKey.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [rows, t]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return rows.filter((row) => {
       if (scenarioFilter !== "ALL" && row.scenario.id !== scenarioFilter) return false;
+      if (trainerFilter !== "ALL" && (row.trainer.id ?? "ADMINISTRATION") !== trainerFilter) return false;
+      if (courseFilter === "DRIVING" && row.scenario.code !== "DEFENSIVE_DRIVING") return false;
+      if (courseFilter === "FIRE" && row.scenario.code === "DEFENSIVE_DRIVING") return false;
       if (outcome === "PASS" && !row.passed) return false;
       if (outcome === "FAIL" && (row.passed || row.withdrawn || row.result?.grade === "TRAINING")) return false;
       if (outcome === "WITHDRAWN" && !row.withdrawn) return false;
@@ -163,10 +177,11 @@ export default function ResultsPage() {
         (row.nationalId ?? "").includes(needle) ||
         row.refNumber.toLowerCase().includes(needle) ||
         row.scenario.title.toLowerCase().includes(needle) ||
-        row.scenario.titleAr.includes(query.trim())
+        row.scenario.titleAr.includes(query.trim()) ||
+        row.trainer.name.toLowerCase().includes(needle)
       );
     });
-  }, [rows, query, scenarioFilter, outcome]);
+  }, [rows, query, scenarioFilter, outcome, trainerFilter, courseFilter]);
 
   const summary = useMemo(() => {
     const scored = filtered.filter((row) => row.scorePercent != null);
@@ -187,6 +202,8 @@ export default function ResultsPage() {
     const params = new URLSearchParams({ format: "csv" });
     if (scenarioFilter !== "ALL") params.set("scenarioId", scenarioFilter);
     if (outcome === "PASS" || outcome === "FAIL" || outcome === "WITHDRAWN") params.set("outcome", outcome);
+    if (trainerFilter !== "ALL") params.set("trainerId", trainerFilter);
+    if (courseFilter !== "ALL") params.set("course", courseFilter);
     return `/api/simulations/results?${params.toString()}`;
   }
 
@@ -342,6 +359,15 @@ export default function ResultsPage() {
               />
             </div>
             <Select
+              value={courseFilter}
+              onChange={(event) => setCourseFilter(event.target.value)}
+              aria-label={t("Course", "الدورة")}
+            >
+              <option value="ALL">{t("All courses", "كل الدورات")}</option>
+              <option value="FIRE">{t("🔥 Fire Safety", "🔥 سلامة الحرائق")}</option>
+              <option value="DRIVING">{t("🚗 Defensive Driving", "🚗 القيادة الوقائية")}</option>
+            </Select>
+            <Select
               value={scenarioFilter}
               onChange={(event) => setScenarioFilter(event.target.value)}
               className="h-10 w-auto min-w-40"
@@ -364,6 +390,21 @@ export default function ResultsPage() {
               <option value="WITHDRAWN">{t("Withdrawn", "منسحب")}</option>
               <option value="CRITICAL">{t("Critical error", "خطأ حرج")}</option>
             </Select>
+            {trainerOptions.length > 1 && (
+              <Select
+                value={trainerFilter}
+                onChange={(event) => setTrainerFilter(event.target.value)}
+                className="h-10 w-auto min-w-40"
+                aria-label={t("Trainer", "المدرب")}
+              >
+                <option value="ALL">{t("All trainers", "كل المدربين")}</option>
+                {trainerOptions.map((trainer) => (
+                  <option key={trainer.id} value={trainer.id}>
+                    {trainer.name}
+                  </option>
+                ))}
+              </Select>
+            )}
           </>
         )}
       </div>
@@ -393,6 +434,7 @@ export default function ResultsPage() {
                 <thead>
                   <tr className="border-b border-line text-[11px] uppercase tracking-wide text-slate-500">
                     <th className="px-4 py-3 text-start font-semibold">{t("Trainee", "المتدرب")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Trainer", "المدرب")}</th>
                     <th className="px-4 py-3 text-start font-semibold">{t("Scenario", "السيناريو")}</th>
                     <th className="px-4 py-3 text-start font-semibold">{t("Score", "الدرجة")}</th>
                     <th className="px-4 py-3 text-start font-semibold">{t("Outcome", "النتيجة")}</th>
@@ -413,6 +455,11 @@ export default function ResultsPage() {
                             {t("Test link", "رابط الاختبار")} {row.testLink.refNumber}
                           </p>
                         )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-[13px] font-medium text-slate-200">
+                          {row.trainer.id ? row.trainer.name : t("Administration", "الإدارة")}
+                        </p>
                       </td>
                       <td className="px-4 py-3">
                         <p className="text-[13px] text-slate-200">{t(row.scenario.title, row.scenario.titleAr)}</p>
@@ -495,6 +542,7 @@ export default function ResultsPage() {
                   <tr className="border-b border-line text-[11px] uppercase tracking-wide text-slate-500">
                     <th className="px-4 py-3 text-start font-semibold">{t("Reference", "المرجع")}</th>
                     <th className="px-4 py-3 text-start font-semibold">{t("Trainee", "المتدرب")}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{t("Trainer", "المدرب")}</th>
                     <th className="px-4 py-3 text-start font-semibold">{t("Scenario", "السيناريو")}</th>
                     <th className="px-4 py-3 text-start font-semibold">{t("Due", "الاستحقاق")}</th>
                     <th className="px-4 py-3 text-start font-semibold">{t("Status", "الحالة")}</th>

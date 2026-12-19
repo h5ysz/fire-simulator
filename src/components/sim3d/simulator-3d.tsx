@@ -6036,6 +6036,7 @@ export type Simulator3DEndReason =
   | "ended_early"
   | "extinguisher_empty"
   | "withdrawn"
+  | "mission_complete"
   | "critical";
 
 export interface Simulator3DFinishPayload {
@@ -10467,7 +10468,7 @@ export function Simulator3D({
   // via the site language cookie/localStorage.
   const languageSwitcher = (
     <div
-      className="mx-auto mb-4 flex w-full max-w-[340px] overflow-hidden rounded-xl border-2 border-white/45 bg-black/50 p-1"
+      className="mx-auto mb-2.5 flex w-full max-w-[340px] overflow-hidden rounded-xl border-2 border-white/45 bg-black/50 p-1"
       role="group"
       aria-label={t("Language", "اللغة")}
       dir="ltr"
@@ -10477,7 +10478,7 @@ export function Simulator3D({
         onClick={() => setLang("ar")}
         aria-pressed={lang === "ar" ? "true" : "false"}
         className={cn(
-          "min-h-[48px] flex-1 rounded-lg px-4 text-[17px] font-black transition-colors",
+          "min-h-[42px] flex-1 rounded-lg px-4 text-[16px] font-black transition-colors",
           lang === "ar" ? "bg-[#c81e1e] text-white shadow-[0_4px_14px_rgba(200,30,30,.5)]" : "bg-transparent text-white/75 hover:bg-white/10 hover:text-white",
         )}
       >
@@ -10488,7 +10489,7 @@ export function Simulator3D({
         onClick={() => setLang("en")}
         aria-pressed={lang === "en" ? "true" : "false"}
         className={cn(
-          "min-h-[48px] flex-1 rounded-lg px-4 text-[17px] font-black transition-colors",
+          "min-h-[42px] flex-1 rounded-lg px-4 text-[16px] font-black transition-colors",
           lang === "en" ? "bg-[#c81e1e] text-white shadow-[0_4px_14px_rgba(200,30,30,.5)]" : "bg-transparent text-white/75 hover:bg-white/10 hover:text-white",
         )}
       >
@@ -11149,8 +11150,9 @@ export function Simulator3D({
 
       {/* Intro overlay */}
       {!hud.started && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1.25rem)] px-4 pb-5 pt-5")}>
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-2.5 sm:p-[14px]">
+          <div className={cn("flex max-h-[calc(100dvh-1.25rem)] w-[min(560px,96vw)] flex-col overflow-hidden border border-white/[.28] bg-[rgba(12,11,13,.94)] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1rem)]")}>
+            <div data-sim-scrollable className="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 sm:px-[22px]">
             {languageSwitcher}
             {isPortrait && (
               <p className="mx-auto mb-3 w-fit rounded-full bg-white/10 px-3.5 py-1 text-[12.5px] font-bold text-[#d8d3cc]">
@@ -11158,23 +11160,23 @@ export function Simulator3D({
               </p>
             )}
             <div
-              className="mx-auto mb-2.5 flex h-[62px] w-[62px] items-center justify-center rounded-full shadow-[0_0_34px_rgba(255,110,20,.55)]"
+              className="mx-auto mb-1.5 flex h-[44px] w-[44px] [@media(max-height:700px)]:hidden items-center justify-center rounded-full shadow-[0_0_34px_rgba(255,110,20,.55)]"
               style={{ background: "radial-gradient(circle at 50% 72%, #ffd23e 0 18%, #ff7a1a 42%, #c81e1e 72%, #6d0d05 100%)" }}
               aria-hidden="true"
             >
               <svg width="30" height="34" viewBox="0 0 24 28" fill="none"><path d="M12 1c1 5-4 7-4 12a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5 3 1.6 5 4.6 5 8a8 8 0 1 1-16 0C4 9 10 6 12 1z" fill="#fff7e0" /></svg>
             </div>
-            <h2 className="mb-1.5 text-[clamp(26px,6vw,36px)] font-black leading-tight">
+            <h2 className="mb-1 text-[clamp(22px,5vw,30px)] font-black leading-tight">
               {t(room.title.en, room.title.ar)}
             </h2>
-            <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">{t(room.learningObjective.en, room.learningObjective.ar)}</p>
-            <p className="mx-auto mb-4 w-fit border border-[#ffcf4d]/70 bg-[rgba(120,72,4,.35)] px-4 py-2 text-[16px] font-black text-[#ffe9c9]">
+            <p className="mx-auto mb-2.5 max-w-[52ch] text-[14px] leading-[1.65] text-[#d8d3cc]">{t(room.learningObjective.en, room.learningObjective.ar)}</p>
+            <p className="mx-auto mb-2.5 w-fit border border-[#ffcf4d]/70 bg-[rgba(120,72,4,.35)] px-3.5 py-1.5 text-[15px] font-black text-[#ffe9c9]">
               {t(`Mission duration: ${Math.round(room.scenarioSeconds / 60)} minutes (${formatTime(room.scenarioSeconds)})`, `مدة المهمة: ${Math.round(room.scenarioSeconds / 60)} دقائق (${formatTime(room.scenarioSeconds)})`)}
-              <span className="mt-1 block text-[13px] font-extrabold leading-[1.7] text-[#ffd9a8]">
+              <span className="mt-0.5 block text-[12.5px] font-extrabold leading-[1.55] text-[#ffd9a8]">
                 {t("You must confront and complete the mission: leaving or doing nothing until time expires is task not completed (-50).", "لازم تواجه المهمة وتكملها: الخروج أو عدم عمل أي شيء حتى انتهاء الوقت = المهمة لم تكتمل (خصم 50).")}
               </span>
             </p>
-            <div className="mb-[18px] border border-white/[.14] bg-white/[.06] p-3 text-start text-sm leading-[1.8]">
+            <div className="mb-2.5 border border-white/[.14] bg-white/[.06] p-2.5 text-start text-[13px] leading-[1.65]">
               <p className="font-extrabold">
                 {isArchiveRoom
                   ? t(
@@ -11232,7 +11234,7 @@ export function Simulator3D({
                 )}
               </p>
             )}
-            <p className="mt-3 flex items-start gap-2 text-start text-sm leading-[1.8] text-[#d8d3cc]">
+            <p className="mt-2 flex items-start gap-2 text-start text-[12.5px] leading-[1.6] text-[#d8d3cc]">
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
               {isArchiveRoom
                 ? t(
@@ -11269,25 +11271,26 @@ export function Simulator3D({
                       "الكمبيوتر: انقر على المشهد لالتقاط الفأرة (يختفي المؤشر)، حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD أو الأسهم، E لرفع الطفاية، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة أو زر الفأرة الأيسر للرش. اضغط Esc لتحرير الفأرة — عندها تعود أزرار الشاشة قابلة للنقر. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
                     )}
             </p>
-            <div className="mt-3.5 flex flex-col gap-3">
+            </div>
+            <div className="flex shrink-0 flex-col gap-2 border-t border-white/15 bg-[rgba(12,11,13,.98)] px-4 pb-3 pt-2.5 sm:px-[22px]">
               <button
                 type="button"
                 onClick={startRun}
-                className="min-h-[58px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] px-5 text-[19px] font-black tracking-[.2px] text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985]"
+                className="min-h-[52px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] px-5 text-[18px] font-black tracking-[.2px] text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985]"
               >
                 {t("Start test", "بدء الاختبار")}
               </button>
               <button
                 type="button"
                 onClick={() => setShowRubric(true)}
-                className="min-h-[50px] w-full border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-4 text-base font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)]"
+                className="min-h-[44px] w-full border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-4 text-base font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)]"
               >
                 {t("How scoring works", "طريقة احتساب الدرجات")}
               </button>
               <button
                 type="button"
                 onClick={handleExit}
-                className="flex min-h-[50px] w-full items-center justify-center gap-2 border-[1.5px] border-white/50 bg-transparent px-5 text-base font-black text-white active:bg-[rgba(200,30,30,.85)]"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 border-[1.5px] border-white/50 bg-transparent px-5 text-base font-black text-white active:bg-[rgba(200,30,30,.85)]"
               >
                 <LogOut className="h-5 w-5" /> {t("Exit", "خروج")}
               </button>
@@ -11298,11 +11301,12 @@ export function Simulator3D({
 
       {/* Result overlay */}
       {hud.finished && outcome && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1.25rem)] px-4 pb-5 pt-5")}>
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-2.5 sm:p-[14px]">
+          <div className={cn("flex max-h-[calc(100dvh-1.25rem)] w-[min(560px,96vw)] flex-col overflow-hidden border border-white/[.28] bg-[rgba(12,11,13,.94)] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1rem)]")}>
+            <div data-sim-scrollable className="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 sm:px-[22px]">
             {languageSwitcher}
             <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("Test result", "نتيجة الاختبار")}</h2>
-            <div className="mb-0.5 mt-1.5 text-[64px] font-black leading-none" dir="ltr">
+            <div className="mb-0.5 mt-1 text-[52px] font-black leading-none" dir="ltr">
               {outcome.score}<small className="text-[22px] font-extrabold text-[#b9b2a8]"> / 100</small>
             </div>
             <div className={cn("mb-3.5 mt-1 text-xl font-black", outcome.passed ? "text-[#4ade80]" : "text-[#ff6b52]")}>
@@ -11359,11 +11363,12 @@ export function Simulator3D({
                 )}
               </p>
             )}
-            <div className="mt-3.5 flex flex-col gap-3">
+            </div>
+            <div className="flex shrink-0 flex-col gap-2 border-t border-white/15 bg-[rgba(12,11,13,.98)] px-4 pb-3 pt-2.5 sm:px-[22px]">
               <button
                 type="button"
                 onClick={handleExit}
-                className="flex min-h-[58px] w-full items-center justify-center gap-2 bg-[linear-gradient(180deg,#e63b2e,#b3120f)] px-5 text-[19px] font-black tracking-[.2px] text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985]"
+                className="flex min-h-[52px] w-full items-center justify-center gap-2 bg-[linear-gradient(180deg,#e63b2e,#b3120f)] px-5 text-[18px] font-black tracking-[.2px] text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985]"
               >
                 <LogOut className="h-5 w-5" /> {t("Exit", "خروج")}
               </button>
@@ -11371,7 +11376,7 @@ export function Simulator3D({
                 <button
                   type="button"
                   onClick={restart}
-                  className="flex min-h-[50px] w-full items-center justify-center gap-2 border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-5 text-base font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-5 text-base font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)]"
                 >
                   <RotateCcw className="h-5 w-5" /> {t("Restart preview", "إعادة للمعاينة")}
                 </button>
@@ -11379,7 +11384,7 @@ export function Simulator3D({
               <button
                 type="button"
                 onClick={() => setShowRubric(true)}
-                className="min-h-[50px] w-full border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-4 text-base font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)]"
+                className="min-h-[44px] w-full border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-4 text-base font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)]"
               >
                 {t("How scoring works", "طريقة احتساب الدرجات")}
               </button>
@@ -11390,8 +11395,8 @@ export function Simulator3D({
 
       {/* Rubric overlay */}
       {showRubric && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-[18px]">
-          <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-[26px] pb-[22px] pt-[26px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1.25rem)] px-4 pb-5 pt-5")}>
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-2.5 sm:p-[14px]">
+          <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-4 pb-3 pt-3.5 sm:px-[22px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1rem)] px-3.5 pb-3 pt-3")}>
             <div className="flex items-center justify-between">
               <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("How scoring works", "طريقة احتساب الدرجات")}</h2>
               <button
@@ -11403,7 +11408,7 @@ export function Simulator3D({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">
+            <p className="mx-auto mb-2.5 max-w-[52ch] text-[14px] leading-[1.65] text-[#d8d3cc]">
               {isArchiveRoom
                 ? t(
                     "Start at 100. Public archive hall evacuation — the corridor fills with smoke. People first: pass requires everyone out (including the wheelchair visitor and the child), the alarm raised and the fire service called — then complete the evacuation objective (door contained + fire service called), within the scenario time; pass is a final combined score of at least 70. Using the lift, breaking windows, closing the archive door on yourself inside, sending people into the smoke-cut main exit, letting the clerk reach the documents, letting the mother re-enter alone, or staying in dense smoke is a critical error (-20, shown in the breakdown). If smoke cuts the main exit, reroute everyone to the step-free side emergency exit; the extinguisher (water/ABC) is optional last.",

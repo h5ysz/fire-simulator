@@ -224,6 +224,8 @@ export type Sim3dEventType =
   | "timeout"
   | "withdrawn" // panel room terminal: evacuated through the exit door
   | "critical" // terminal: run ended by a critical error
+  | "driving_deduction" // defensive driving: detail = "pts|reasonAr|reasonEn"
+  | "mission_complete" // defensive driving terminal: arrived safely and finished
   | "ended_early"; // trainee/trainer ended the run with the fire burning
 
 export interface Sim3dEvent {
@@ -277,7 +279,8 @@ export type DeductionCode =
   | "CRITICAL_ERROR"
   | "MISSION_NOT_COMPLETED"
   | "NO_MISSION_ACTION"
-  | "ENDED_EARLY";
+  | "ENDED_EARLY"
+  | "DRIVING_DEDUCTION";
 
 export interface Sim3dDeduction {
   code: DeductionCode;
@@ -357,6 +360,12 @@ const RULES: Record<
     cap: -10,
     reasonAr: "الضغط على المقبض قبل مسك الخرطوم وتوجيهه",
     reasonEn: "Squeezed the handle before grabbing and aiming the hose",
+  },
+  DRIVING_DEDUCTION: {
+    points: -5,
+    cap: -100,
+    reasonAr: "خصم قيادة وقائية",
+    reasonEn: "Defensive driving deduction",
   },
   AIM_TOP: {
     points: -5,
@@ -659,6 +668,7 @@ export const SIM3D_WAREHOUSE_SCENARIO_CODE = "WAREHOUSE_FIRE";
 export const SIM3D_GAS_STATION_SCENARIO_CODE = "GASOLINE_FIRE";
 export const SIM3D_INDUSTRIAL_SCENARIO_CODE = "INDUSTRIAL_EQUIPMENT_FIRE";
 export const SIM3D_ARCHIVE_SCENARIO_CODE = "WOODEN_ROOM_FIRE";
+export const SIM3D_DRIVING_SCENARIO_CODE = "DEFENSIVE_DRIVING";
 
 /** Transformer wording for shared choice-room deduction codes. */
 const TRANSFORMER_RULE_OVERRIDES: Partial<
@@ -1143,6 +1153,9 @@ export function scoreSim3dEvents(
   const passScore = options.passScore ?? SIM3D_PASS_SCORE;
   const scenarioSeconds = options.scenarioSeconds ?? SIM3D_SCENARIO_SECONDS;
   const ordered = [...events].sort((a, b) => a.atSeconds - b.atSeconds);
+  if (options.scenarioCode === SIM3D_DRIVING_SCENARIO_CODE) {
+    return scoreDrivingEvents(ordered, passScore);
+  }
   const isTransformer =
     options.scenarioCode === SIM3D_TRANSFORMER_SCENARIO_CODE;
   const isWarehouse =
@@ -1690,6 +1703,100 @@ export function scoreSim3dEvents(
  * other rooms on the trainee actually reaching the exit/withdrawal
  * point, so this never becomes an early end-test button.
  */
+
+/**
+ * Defensive Driving (one long journey, SAF18): the driving simulator
+ * emits one driving_deduction event per scored error
+ * (detail = "pts|reasonAr|reasonEn") and a terminal event:
+ * mission_complete (arrived), withdrawn, timeout or critical
+ * (accident). Server re-scores from the log: start 100 minus
+ * deductions (each validated 1..60, total capped at 100). Leaving /
+ * timing out / accident before arrival always carries at least the
+ * mission-not-completed -50, so idle or withdrawn can never reach a
+ * combined pass. Pass/fail itself stays combined-score-only (>=70).
+ */
+function scoreDrivingEvents(ordered: Sim3dEvent[], passScore: number): Sim3dScoreOutcome {
+  const deductions: Sim3dDeduction[] = [];
+  let total = 0;
+  for (const event of ordered) {
+    if (event.type !== "driving_deduction") continue;
+    const [ptsRaw, reasonAr, reasonEn] = (event.detail ?? "").split("|");
+    const pts = Math.min(60, Math.max(0, Math.round(Number(ptsRaw) || 0)));
+    if (pts === 0 || total >= 100) continue;
+    const applied = Math.min(pts, 100 - total);
+    total += applied;
+    deductions.push({
+      code: "DRIVING_DEDUCTION",
+      points: -applied,
+      atSeconds: event.atSeconds,
+      reasonAr: (reasonAr || "خصم قيادة وقائية").slice(0, 200),
+      reasonEn: (reasonEn || "Defensive driving deduction").slice(0, 200),
+    });
+  }
+  const last = ordered[ordered.length - 1];
+  const arrived = last?.type === "mission_complete";
+  const withdrawn = last?.type === "withdrawn";
+  const timedOut = last?.type === "timeout";
+  const criticalFail = last?.type === "critical";
+  if (!arrived && total < 50) {
+    const applied = 50 - total;
+    total += applied;
+    deductions.push({
+      code: "MISSION_NOT_COMPLETED",
+      points: -applied,
+      atSeconds: last?.atSeconds ?? 0,
+      reasonAr: withdrawn
+        ? "انسحبت قبل إكمال الرحلة والوصول — المهمة لم تكتمل"
+        : "لم تكمل الرحلة ولم تصل — المهمة لم تكتمل",
+      reasonEn: withdrawn
+        ? "Withdrew before completing the journey — mission not completed"
+        : "Did not complete the journey — mission not completed",
+    });
+  }
+  const score = Math.max(0, 100 - total);
+  return {
+    score,
+    maxScore: 100,
+    passed: score >= passScore,
+    fireOut: false,
+    timedOut,
+    criticalFail,
+    withdrawn,
+    withdrawnStatus: withdrawn,
+    correctWithdrawal: false,
+    missionComplete: arrived,
+    alarmRaised: false,
+    powerIsolated: false,
+    controlNotified: false,
+    exitConfirmed: false,
+    estopPressed: false,
+    headcountDone: false,
+    missingReported: false,
+    fireServiceCalled: false,
+    peopleEvacuated: false,
+    wheelchairAssisted: false,
+    childReunited: false,
+    doorContained: false,
+    extinguisherType: null,
+    failReasonsAr: withdrawn
+      ? ["خرجت قبل الوصول — النتيجة «منسحب» وليست نجاحًا"]
+      : criticalFail
+        ? ["انتهت الرحلة بحادث قبل الوصول"]
+        : timedOut
+          ? ["انتهى الوقت قبل إكمال الرحلة"]
+          : [],
+    failReasonsEn: withdrawn
+      ? ["Left before arriving — result is Withdrawn, never a pass"]
+      : criticalFail
+        ? ["The journey ended in an accident before arrival"]
+        : timedOut
+          ? ["Time ran out before completing the journey"]
+          : [],
+    deductions,
+    durationSeconds: last ? Math.round(last.atSeconds) : null,
+  };
+}
+
 export function sim3dObjectiveReady(
   events: Sim3dEvent[],
   options: { scenarioCode?: string; scenarioSeconds?: number; elapsedSeconds: number },

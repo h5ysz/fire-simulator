@@ -27,6 +27,7 @@ model User {
   passwordHash String
   fullName     String
   role         UserRole  @default(TRAINEE)
+  entryCode    String?   @unique // stable public code for the trainer's fixed entry QR
   locale       String    @default("ar")
   isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
@@ -123,6 +124,8 @@ model PublicTraineeSession {
   companyName String?
   courseName  String?
   examNo      String?
+  trainerId   String? // trainer whose fixed entry QR the trainee scanned
+  course      String? // course section targeted by the QR: FIRE | DRIVING
   expiresAt   DateTime?
   lastSeenAt  DateTime  @default(now())
   createdAt   DateTime  @default(now())
@@ -130,6 +133,7 @@ model PublicTraineeSession {
   attempts SimulationAttempt[]
 
   @@index([nationalId])
+  @@index([trainerId])
 }
 
 // ─── Scenario authoring ─────────────────────────────────────────────────────

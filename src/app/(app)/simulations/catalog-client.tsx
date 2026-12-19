@@ -24,6 +24,7 @@ import { SceneStage } from "@/components/scene/scene-stage";
 interface CatalogCard {
   id: string;
   refNumber: string;
+  code: string;
   title: string;
   titleAr: string;
   description: string | null;
@@ -43,6 +44,17 @@ interface CatalogCard {
   bestScore: number | null;
   openAttemptId: string | null;
 }
+
+const PREVIEW_ROOM_BY_CODE: Record<string, string> = {
+  KITCHEN_OIL_FIRE: "kitchen",
+  ELECTRICAL_PANEL_FIRE: "panel",
+  ELECTRICAL_TRANSFORMER_FIRE: "transformer",
+  WAREHOUSE_FIRE: "warehouse",
+  GASOLINE_FIRE: "gas-station",
+  INDUSTRIAL_EQUIPMENT_FIRE: "industrial",
+  WOODEN_ROOM_FIRE: "archive",
+  DEFENSIVE_DRIVING: "driving",
+};
 
 const DIFFICULTY_TONE: Record<string, "mint" | "amber" | "rose"> = {
   EASY: "mint",
@@ -69,6 +81,7 @@ export function CatalogClient({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("ALL");
+  const [course, setCourse] = useState<"ALL" | "FIRE" | "DRIVING">("ALL");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,6 +103,9 @@ export function CatalogClient({
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return scenarios.filter((scenario) => {
+      const isDriving = scenario.code === "DEFENSIVE_DRIVING";
+      if (course === "DRIVING" && !isDriving) return false;
+      if (course === "FIRE" && isDriving) return false;
       if (category !== "ALL" && scenario.category !== category) return false;
       if (!needle) return true;
       return (
@@ -99,7 +115,7 @@ export function CatalogClient({
         scenario.category.toLowerCase().includes(needle)
       );
     });
-  }, [scenarios, query, category]);
+  }, [scenarios, query, category, course]);
 
   async function start(scenario: CatalogCard, preview = false) {
     setBusyId(scenario.id);
@@ -197,6 +213,31 @@ export function CatalogClient({
         </div>
       )}
 
+      <div className="mb-4 grid gap-2 sm:grid-cols-3" role="tablist" aria-label={t("Course", "الدورة")}>
+        {(
+          [
+            ["ALL", "All courses", "كل الدورات"],
+            ["FIRE", "🔥 Fire Safety", "🔥 سلامة الحرائق"],
+            ["DRIVING", "🚗 Defensive Driving", "🚗 القيادة الوقائية"],
+          ] as const
+        ).map(([key, en, ar]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={course === key}
+            onClick={() => setCourse(key)}
+            className={cn(
+              "rounded-xl border px-4 py-3 text-sm font-extrabold transition",
+              course === key
+                ? "border-ember/60 bg-ember/15 text-white"
+                : "border-line text-slate-400 hover:text-white",
+            )}
+          >
+            {t(en, ar)}
+          </button>
+        ))}
+      </div>
+
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -266,6 +307,11 @@ export function CatalogClient({
                   <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/20 to-transparent" />
                   <div className="absolute left-3 top-3 flex gap-1.5">
                     <Badge tone={tone}>{t(label.en, label.ar)}</Badge>
+                    <Badge tone={scenario.code === "DEFENSIVE_DRIVING" ? "amber" : "rose"}>
+                      {scenario.code === "DEFENSIVE_DRIVING"
+                        ? t("Defensive Driving", "القيادة الوقائية")
+                        : t("Fire Safety", "سلامة الحرائق")}
+                    </Badge>
                     {scenario.fireClass && <Badge tone="slate">{scenario.fireClass}</Badge>}
                   </div>
                   <span className="absolute bottom-2 right-3 rounded-lg bg-black/50 px-2 py-0.5 text-[10px] font-bold text-slate-300 backdrop-blur">
@@ -297,9 +343,13 @@ export function CatalogClient({
 
                   <div className="mt-3 flex items-center justify-between rounded-lg border border-line-soft bg-black/20 px-2.5 py-1.5 text-[11px]">
                     <span className="subtle">
-                      {t("Attempts", "المحاولات")}: {scenario.attemptsUsed}/{scenario.maxAttempts}
+                      {staff
+                        ? t("Trainer preview — unlimited", "معاينة كمدرب — بلا حد")
+                        : `${t("Attempts", "المحاولات")}: ${scenario.attemptsUsed}/${scenario.maxAttempts}`}
                     </span>
-                    {scenario.bestScore != null ? (
+                    {staff ? (
+                      <span className="text-amber">{t("nothing recorded", "لا تُسجَّل نتيجة")}</span>
+                    ) : scenario.bestScore != null ? (
                       <span
                         className={cn(
                           "font-bold tabular-nums",
@@ -314,7 +364,21 @@ export function CatalogClient({
                   </div>
 
                   <div className="mt-3 flex gap-2">
-                    {scenario.openAttemptId ? (
+                    {staff ? (
+                      <Button
+                        size="sm"
+                        className="flex-1"
+                        onClick={() =>
+                          PREVIEW_ROOM_BY_CODE[scenario.code]
+                            ? router.push(`/simulations/3d-preview?room=${PREVIEW_ROOM_BY_CODE[scenario.code]}`)
+                            : void start(scenario, true)
+                        }
+                        disabled={busyId === scenario.id}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        {t("Trainer preview", "معاينة كمدرب")}
+                      </Button>
+                    ) : scenario.openAttemptId ? (
                       <Button
                         size="sm"
                         className="flex-1"
@@ -340,18 +404,6 @@ export function CatalogClient({
                           : t("Start simulation", "ابدأ المحاكاة")}
                       </Button>
                     )}
-
-                    {staff && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        title={t("Preview (not counted)", "معاينة (لا تُحتسب)")}
-                        onClick={() => start(scenario, true)}
-                        disabled={busyId === scenario.id}
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
                   </div>
 
                   {scenario.criticalFailEnabled && (
@@ -374,8 +426,8 @@ export function CatalogClient({
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel/60 px-4 py-3 text-xs">
           <span className="subtle">
             {t(
-              "Staff view: preview runs open any published scenario without using a trainee attempt.",
-              "عرض الموظفين: المعاينة تفتح أي سيناريو منشور دون استهلاك محاولة متدرب.",
+              "Trainer preview opens any room unlimited times — no attempt consumed, no result recorded.",
+              "معاينة كمدرب تفتح أي غرفة بلا حد — لا تُستهلك محاولة ولا تُسجَّل نتيجة.",
             )}
           </span>
           <button

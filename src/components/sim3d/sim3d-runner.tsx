@@ -182,6 +182,60 @@ export function Sim3dRunner({
     }
   }, [attemptApi, resultPath, router]);
 
+  // Defensive Driving: exact port of the approved in-chat simulator
+  // (public/driving-simulator.html) in an iframe; it posts its
+  // deduction log back and the server re-scores it like every room.
+  const isDriving = scenarioCode === "DEFENSIVE_DRIVING";
+  useEffect(() => {
+    if (!isDriving) return;
+    const handler = (event: MessageEvent) => {
+      const data = event.data as {
+        type?: string;
+        kind?: string;
+        elapsed?: number;
+        deductions?: Array<{ pts: number; ar: string; en: string }>;
+      } | null;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "gcc-driving-exit") {
+        if (questionsReady) {
+          setQuestionsReady(false);
+          setSubmitState("playing");
+          setPhase("questions");
+        } else if (!payloadRef.current) {
+          router.push(exitPath);
+          router.refresh();
+        } else if (submitState === "done") {
+          router.push(resultPath);
+          router.refresh();
+        } else if (!inFlightRef.current) {
+          void submit(true);
+        }
+        return;
+      }
+      if (data.type !== "gcc-driving-finish" || preview) return;
+      if (payloadRef.current) return;
+      const elapsed = Math.min(420, Math.max(0, Math.round(data.elapsed ?? 0)));
+      const endedBy =
+        data.kind === "arrived"
+          ? "mission_complete"
+          : data.kind === "withdrawn"
+            ? "withdrawn"
+            : data.kind === "timeout"
+              ? "timeout"
+              : "critical";
+      const events = (data.deductions ?? []).map((d, i, all) => ({
+        type: "driving_deduction" as const,
+        atSeconds: Math.min(elapsed, Math.round(((i + 1) / (all.length + 1)) * elapsed)),
+        detail: `${Math.round(d.pts)}|${d.ar}|${d.en}`.slice(0, 500),
+      }));
+      events.push({ type: endedBy as never, atSeconds: elapsed, detail: undefined as never });
+      payloadRef.current = { events: events as never, endedBy: endedBy as never };
+      void submit(true);
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, [isDriving, preview, questionsReady, submitState, submit, router, exitPath, resultPath]);
+
   const onFinish = useCallback(
     (payload: Simulator3DFinishPayload) => {
       if (preview) return; // staff preview: result shown in-simulator only
@@ -403,6 +457,14 @@ export function Sim3dRunner({
 
   return (
     <div className="relative">
+      {isDriving ? (
+        <iframe
+          title="Defensive Driving Simulator — محاكي القيادة الوقائية"
+          src={`/driving-simulator.html?mode=${preview ? "preview" : "assessment"}`}
+          className="fixed inset-0 z-[60] h-[100dvh] w-full border-0 bg-[#0a1220]"
+          allow="fullscreen"
+        />
+      ) : (
       <Simulator3DLoader
         scenarioCode={scenarioCode}
         mode={preview ? "preview" : "assessment"}
@@ -437,11 +499,12 @@ export function Sim3dRunner({
               }
         }
       />
+      )}
 
       {submitState === "questions_ready" && questionsReady ? (
         // Above the simulator result card (z-40): the test is not over
         // yet — one clear, prominent next step, and no way out past it.
-        <div className="dark-scene-ui absolute inset-x-0 bottom-0 z-50 flex justify-center p-3 sm:p-4">
+        <div className="dark-scene-ui fixed inset-x-0 bottom-0 z-[70] flex justify-center p-3 sm:p-4">
           <div className="w-full max-w-xl border border-[rgba(255,176,58,.65)] bg-[rgba(12,11,13,.97)] px-5 py-4 text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.8)]">
             <p className="text-[17px] font-black leading-[1.6]">
               {gradingMode === "training"

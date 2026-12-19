@@ -76,9 +76,12 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<Sim3dEventType>([
   "withdrawn",
   "critical",
   "ended_early",
+  "driving_deduction",
+  "mission_complete",
 ]);
 
 const TERMINAL_TYPES: ReadonlySet<string> = new Set([
+  "mission_complete",
   "fire_out",
   "timeout",
   "ended_early",
@@ -134,7 +137,7 @@ export function validateSim3dSubmission(
   const { events: rawEvents, endedBy } = body as { events?: unknown; endedBy?: unknown };
 
   if (typeof endedBy !== "string" || !TERMINAL_TYPES.has(endedBy)) {
-    invalid("endedBy must be one of fire_out, timeout, ended_early, extinguisher_empty, withdrawn, critical");
+    invalid("endedBy must be one of mission_complete, fire_out, timeout, ended_early, extinguisher_empty, withdrawn, critical");
   }
   if (!Array.isArray(rawEvents) || rawEvents.length === 0) {
     invalid("Event log is missing or empty");
@@ -182,7 +185,7 @@ export function validateSim3dSubmission(
       event.hoseGrabbed = candidate.hoseGrabbed;
     }
     if (candidate.detail !== undefined) {
-      if (typeof candidate.detail !== "string" || candidate.detail.length > 200) {
+      if (typeof candidate.detail !== "string" || candidate.detail.length > 500) {
         invalid("Event detail must be a short string");
       }
       event.detail = candidate.detail;
@@ -281,6 +284,7 @@ export function buildSim3dResult(
   const isGasStation = options.scenarioCode === "GASOLINE_FIRE";
   const isIndustrial = options.scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE";
   const isArchive = options.scenarioCode === "WOODEN_ROOM_FIRE";
+  const isDriving = options.scenarioCode === "DEFENSIVE_DRIVING";
   const isPanel =
     options.scenarioCode === "ELECTRICAL_PANEL_FIRE" || isTransformer || isWarehouse || isGasStation || isIndustrial || isArchive;
   const scored = scoreSim3dEvents(submission.events, {
@@ -314,10 +318,11 @@ export function buildSim3dResult(
   // Archive: with everyone out, leaving the fire contained for the
   // fire service is the job done — not a weakness.
   if (!outcome.missionComplete) {
-    weaknesses.push({
-      en: "The fire was not extinguished",
-      ar: "لم يتم إطفاء الحريق",
-    });
+    weaknesses.push(
+      isDriving
+        ? { en: "Did not complete the journey and arrive safely", ar: "لم يكمل الرحلة ولم يصل بسلام" }
+        : { en: "The fire was not extinguished", ar: "لم يتم إطفاء الحريق" },
+    );
   }
   if (!isWarehouse && !isGasStation && !isIndustrial && !isArchive && isPanel && submission.events.some((e) => e.type === "agent_on_fire" && e.detail === "DRY_POWDER_ABC")) {
     weaknesses.push(
@@ -336,6 +341,9 @@ export function buildSim3dResult(
   const strengths: Array<{ en: string; ar: string }> = [];
   if (outcome.fireOut) {
     strengths.push({ en: "Extinguished the fire", ar: "أطفأ الحريق" });
+  }
+  if (isDriving && outcome.missionComplete) {
+    strengths.push({ en: "Completed the journey and arrived safely", ar: "أكمل الرحلة ووصل بسلام" });
   }
   if (submission.events.some((event) => event.type === "heat_isolated")) {
     strengths.push({

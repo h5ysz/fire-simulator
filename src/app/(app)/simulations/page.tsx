@@ -62,6 +62,7 @@ export default async function SimulationsPage() {
     return {
       id: scenario.id,
       refNumber: scenario.refNumber,
+      code: scenario.code,
       title: scenario.title,
       titleAr: scenario.titleAr,
       description: scenario.description,

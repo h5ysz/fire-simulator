@@ -47,6 +47,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/dashboard", label: ["Dashboard", "لوحة التحكم"], icon: Home, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
   { href: "/simulations", label: ["Practical Simulations", "المحاكاة العملية"], icon: Flame, roles: ["ADMIN", "TRAINER", "REVIEWER"] },
+  { href: "/simulations/3d-preview", label: ["Trainer preview", "معاينة كمدرب"], icon: Flame, roles: ["ADMIN", "TRAINER"] },
   { href: "/scenario-library", label: ["Scenario Library", "مكتبة السيناريوهات"], icon: LibraryBig, roles: ["ADMIN", "TRAINER"] },
   { href: "/scenario-review", label: ["Scenario Review", "مراجعة السيناريوهات"], icon: ClipboardCheck, roles: ["ADMIN", "REVIEWER"] },
   { href: "/admin/rooms", label: ["Simulation Rooms", "غرف المحاكاة"], icon: DoorOpen, roles: ["ADMIN"] },
