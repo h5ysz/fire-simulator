@@ -48,6 +48,7 @@ import {
   type Sim3dQuestion,
 } from "@/lib/simulations/sim3d-questions";
 import { compressQuestionImage } from "@/lib/client/question-image";
+import { FIRE_BOOK_QUESTIONS, FIRE_ROOM_CODES } from "@/lib/simulations/fire-book-questions";
 import { cn } from "@/lib/utils";
 
 interface AdminUser {
@@ -1260,6 +1261,40 @@ export function AdminClient({
                     </div>
                   ))}
                 </div>
+
+                <details className="space-y-2 rounded-xl border border-line-soft p-3">
+                  <summary className="cursor-pointer text-xs font-bold text-white">
+                    {t(
+                      `Fire-book questions (SAF02) — ${FIRE_BOOK_QUESTIONS.length} questions, 5 points each, mapped to rooms`,
+                      `أسئلة كتاب الحريق (SAF02) — ${FIRE_BOOK_QUESTIONS.length} سؤالًا، 5 نقاط لكل سؤال، موزعة على الغرف`,
+                    )}
+                  </summary>
+                  <p className="text-[11px] leading-5 subtle">
+                    {t(
+                      "Approved from the course book. Kitchen-mapped questions are in the editable bank above; every fire room also receives its mapped questions after the simulator. General questions go to all fire rooms.",
+                      "معتمدة من كتاب الدورة. أسئلة المطبخ موجودة في البنك القابل للتحرير أعلاه، وكل غرفة حريق تستقبل أسئلتها الموزعة بعد المحاكي، والأسئلة العامة لكل غرف الحريق.",
+                    )}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {FIRE_BOOK_QUESTIONS.map((question) => (
+                      <div key={question.id} className="flex gap-2 rounded-lg border border-line-soft/70 bg-black/20 p-2">
+                        {question.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={question.imageUrl} alt="" className="h-16 w-12 shrink-0 rounded object-cover" loading="lazy" />
+                        )}
+                        <div className="min-w-0 text-[11px] leading-5">
+                          <p className="font-semibold text-slate-200">{question.textAr}</p>
+                          <p className="subtle">
+                            {question.rooms.length >= FIRE_ROOM_CODES.length
+                              ? t("All fire rooms", "كل غرف الحريق")
+                              : question.rooms.join(", ")}
+                            {` · ${t("Book page", "صفحة الكتاب")} ${question.sourcePage} · 5 ${t("points", "نقاط")}`}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
 
                 {dialogError && (
                   <div className="rounded-lg border border-rose/35 bg-rose/10 px-3 py-2 text-xs text-rose">{dialogError}</div>

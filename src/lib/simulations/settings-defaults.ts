@@ -8,8 +8,8 @@ import {
   DEFAULT_SIMULATOR_WEIGHT_PERCENT,
   normalizeGradingMode,
   normalizeSimulatorWeightPercent,
+  getSim3dQuestions,
   resolveSim3dQuestionBank,
-  SIM3D_QUESTIONS,
   type Sim3dGradingMode,
   type Sim3dQuestion,
 } from "./sim3d-questions";
@@ -34,6 +34,9 @@ export interface SimulatorDefaults {
   /** Admin-edited post-simulator question bank (unlimited count,
    *  bilingual, per-question points and optional image). */
   sim3dQuestions: Sim3dQuestion[];
+  /** Set once the approved SAF02 fire-book questions have been merged
+   *  into the stored kitchen bank, so later admin deletions stick. */
+  fireBookQuestionsImported?: boolean;
 }
 
 export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
@@ -45,7 +48,7 @@ export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
   gradingMode: "graded",
   simulatorWeightPercent: DEFAULT_SIMULATOR_WEIGHT_PERCENT,
   questionsEnabled: false,
-  sim3dQuestions: cloneSim3dQuestions(SIM3D_QUESTIONS),
+  sim3dQuestions: cloneSim3dQuestions(getSim3dQuestions("KITCHEN_OIL_FIRE")),
 };
 
 const SETTINGS_KEY = "simulator.defaults";
@@ -84,5 +87,6 @@ export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
     // Stored junk falls back to the factory bank on load; the save
     // endpoint validates first and rejects malformed banks outright.
     sim3dQuestions: resolveSim3dQuestionBank(raw.sim3dQuestions),
+    fireBookQuestionsImported: raw.fireBookQuestionsImported === true,
   };
 }

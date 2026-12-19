@@ -274,16 +274,19 @@ describe("panel question bank", () => {
       expect(q.textAr.length).toBeGreaterThan(0);
       expect(q.options.length).toBeGreaterThanOrEqual(3);
     }
-    expect(publicSim3dQuestions(getSim3dQuestions("ELECTRICAL_PANEL_FIRE")).map((q) => q.id)).toEqual(
-      SIM3D_PANEL_QUESTIONS.map((q) => q.id),
-    );
+    // Scenario bank first, approved fire-book questions appended.
+    expect(
+      publicSim3dQuestions(getSim3dQuestions("ELECTRICAL_PANEL_FIRE"))
+        .map((q) => q.id)
+        .slice(0, SIM3D_PANEL_QUESTIONS.length),
+    ).toEqual(SIM3D_PANEL_QUESTIONS.map((q) => q.id));
     expect(publicSim3dQuestions().map((q) => q.id)).toEqual(SIM3D_QUESTIONS.map((q) => q.id));
     expect(JSON.stringify(publicSim3dQuestions(getSim3dQuestions("ELECTRICAL_PANEL_FIRE")))).not.toContain("correctId");
   });
 
   it("grades against the panel bank and combines with mission outcome", () => {
     const allRight = Object.fromEntries(SIM3D_PANEL_QUESTIONS.map((q) => [q.id, q.correctId]));
-    expect(gradeSim3dQuestions(allRight, getSim3dQuestions("ELECTRICAL_PANEL_FIRE"))).toMatchObject({
+    expect(gradeSim3dQuestions(allRight, SIM3D_PANEL_QUESTIONS)).toMatchObject({
       correct: 5, scorePercent: 100,
     });
     expect(gradeSim3dQuestions(allRight)).toMatchObject({ correct: 0 }); // wrong bank

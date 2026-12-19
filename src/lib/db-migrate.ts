@@ -1,5 +1,6 @@
 import path from "node:path";
 import { createClient } from "@libsql/client";
+import { fireBookBankFor } from "./simulations/fire-book-questions";
 
 /**
  * Additive-only schema guard for the trainer-QR / Defensive Driving release.
@@ -59,6 +60,36 @@ export async function ensureAdditiveSchema(): Promise<{
     await client.execute(
       `CREATE INDEX IF NOT EXISTS "PublicTraineeSession_trainerId_idx" ON "PublicTraineeSession"("trainerId")`,
     );
+    // Approved SAF02 fire-book questions: merge the kitchen-mapped
+    // subset into the stored admin-editable kitchen bank exactly once
+    // (marker flag), adding only ids not already present. Other fire
+    // rooms read their book questions from code banks. Accounts,
+    // attempts and results are never touched; reruns are no-ops.
+    try {
+      const row = await client.execute({
+        sql: `SELECT "value" FROM "SystemSetting" WHERE "key" = ? LIMIT 1`,
+        args: ["simulator.defaults"],
+      });
+      if (row.rows.length > 0) {
+        const parsed = JSON.parse(String(row.rows[0].value)) as Record<string, unknown>;
+        if (parsed.fireBookQuestionsImported !== true && Array.isArray(parsed.sim3dQuestions)) {
+          const existing = parsed.sim3dQuestions as Array<Record<string, unknown>>;
+          const seen = new Set(existing.map((question) => String(question.id)));
+          const additions = fireBookBankFor("KITCHEN_OIL_FIRE").filter(
+            (question) => !seen.has(question.id),
+          );
+          parsed.sim3dQuestions = [...existing, ...additions];
+          parsed.fireBookQuestionsImported = true;
+          await client.execute({
+            sql: `UPDATE "SystemSetting" SET "value" = ? WHERE "key" = ?`,
+            args: [JSON.stringify(parsed), "simulator.defaults"],
+          });
+        }
+      }
+    } catch {
+      // Settings row/table may not exist yet on a fresh database; the
+      // factory kitchen bank already includes the book questions.
+    }
     let drivingScenarioMissing = false;
     try {
       const found = await client.execute({
