@@ -316,11 +316,11 @@ export const SIM3D_TRANSFORMER_QUESTIONS: Sim3dQuestion[] = [
   },
   {
     id: "transformer-extinguisher-choice",
-    textEn: "After confirmed isolation, which extinguisher is preferred for a small transformer oil-pool fire?",
-    textAr: "بعد تأكيد العزل، ما الطفاية المفضلة لحريق صغير في بركة زيت محول؟",
+    textEn: "After confirmed isolation, which extinguisher is preferred outdoors for a small transformer oil-pool fire in wind?",
+    textAr: "بعد تأكيد العزل، ما الطفاية المفضلة خارجيًا لحريق صغير في بركة زيت محول مع وجود رياح؟",
     options: [
       { id: "a", en: "Water jet into the oil pool", ar: "تيار ماء داخل بركة الزيت" },
-      { id: "b", en: "CO₂ (ABC dry powder also works; water spreads burning oil)", ar: "CO₂ (بودرة ABC تعمل أيضًا؛ والماء ينشر الزيت المشتعل)" },
+      { id: "b", en: "ABC dry powder outdoors (CO₂ suits a small sheltered fire; wind disperses it, and water spreads burning oil)", ar: "بودرة ABC خارجيًا (CO₂ يناسب حريقًا صغيرًا محميًا؛ الرياح تبدده، والماء ينشر الزيت المشتعل)" },
       { id: "c", en: "Wet chemical", ar: "الكيميائية الرطبة" },
     ],
     correctId: "b",
@@ -331,7 +331,7 @@ export const SIM3D_TRANSFORMER_QUESTIONS: Sim3dQuestion[] = [
     textAr: "أين تقف لرش بركة الزيت عند قاعدة المحول؟",
     options: [
       { id: "a", en: "On the oil-contaminated gravel, touching the tank", ar: "على الحصى الملوث بالزيت ملامسًا جسم المحول" },
-      { id: "b", en: "Upwind, off the oil gravel, about 2.5–3 m away, sweeping across the base with the gate behind you", ar: "عكس اتجاه الدخان، خارج الحصى الملوث بالزيت، على بعد نحو 2.5–3 أمتار، مع تحريك الرش على القاعدة والبوابة خلفك" },
+      { id: "b", en: "Upwind, off the oil gravel, about 2.5–3 m away, sweeping across the base with the gate behind you", ar: "عكس اتجاه الريح، خارج الحصى الملوث بالزيت، على بعد نحو 2.5–3 أمتار، مع تحريك الرش على القاعدة والبوابة خلفك" },
       { id: "c", en: "Downwind so the smoke shows you the wind direction", ar: "مع اتجاه الريح ليدلّك الدخان على اتجاهها" },
     ],
     correctId: "b",
@@ -421,8 +421,8 @@ export const SIM3D_WAREHOUSE_QUESTIONS: Sim3dQuestion[] = [
     textEn: "Correct warehouse-fire sequence?",
     textAr: "التسلسل الصحيح لحريق المستودع؟",
     options: [
-      { id: "a", en: "Open the shutter → move pallets with the forklift → then call the fire team", ar: "افتح الباب ← حرّك المنصات بالرافعة ← ثم اتصل بفرقة الحريق" },
-      { id: "b", en: "Fight the fire from the racking → then raise the alarm → then evacuate", ar: "حارب الحريق من الأرفف ← ثم أطلق الإنذار ← ثم أخلِ" },
+      { id: "a", en: "Open the roller shutter for smoke → move pallets with the forklift → raise the alarm → then call the fire team", ar: "افتح باب الرولر للدخان ← حرّك المنصات بالرافعة ← أطلق الإنذار ← ثم اتصل بفرقة الحريق" },
+      { id: "b", en: "Fight the fire from inside the racking → confirm exits → then raise the alarm → then evacuate everyone", ar: "حارب الحريق من داخل الأرفف ← تأكد من المخارج ← ثم أطلق الإنذار ← ثم أخلِ الجميع" },
       { id: "c", en: "Raise the alarm → evacuate along the wall → confirm exits → call the fire team → only trained staff tackle a small fire", ar: "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج ← اتصل بفرقة الحريق ← الموظفون المدربون فقط يتعاملون مع حريق صغير" },
     ],
     correctId: "c",
@@ -433,7 +433,7 @@ export const SIM3D_WAREHOUSE_QUESTIONS: Sim3dQuestion[] = [
     textAr: "عبوات وبراميل دهانات ومذيبات قابلة للاشتعال موسومة مخزنة في الخليج المجاور لحريق الكرتون، واللهب يكبر باتجاهها. ما الصحيح؟",
     options: [
       { id: "a", en: "Move the cans and drums away by hand before they catch", ar: "أنقل العبوات والبراميل باليد بعيدًا قبل أن تشتعل" },
-      { id: "b", en: "Withdraw, close the fire door and leave it to the fire team — once flames reach flammable liquids, do not fight it", ar: "أنسحب وأغلق باب الحريق وأتركها لفرقة الحريق — إذا وصل اللهب للسوائل القابلة للاشتعال لا تكافح" },
+      { id: "b", en: "Alarm and evacuate, then tackle the cardboard from a safe distance with the exit behind you — never move the cans or drums", ar: "أطلق الإنذار وأخلِ، ثم عالج الكرتون من مسافة آمنة والمخرج خلفك — ولا تحرّك العبوات أو البراميل أبدًا" },
       { id: "c", en: "Raise the roller shutter so heat escapes away from the drums", ar: "أرفع باب الرولر ليهرب الحر بعيدًا عن البراميل" },
     ],
     correctId: "b",
@@ -513,9 +513,9 @@ export const SIM3D_GAS_STATION_QUESTIONS: Sim3dQuestion[] = [
     textEn: "Which sequence is correct for a petrol fire?",
     textAr: "أي تسلسل صحيح لحريق بنزين؟",
     options: [
-      { id: "a", en: "Use a water jet at the dispenser → then send customers to the exit", ar: "استخدم نفاثة ماء على المضخة ← ثم وجّه العملاء إلى المخرج" },
-      { id: "b", en: "Drive through the spill to move the vehicle → then isolate the pumps", ar: "اعبر الانسكاب بالمركبة لإبعادها ← ثم اعزل المضخات" },
-      { id: "c", en: "Evacuate customers upwind → raise the alarm → remote emergency fuel stop → call the fire service → foam/ABC only on a small fire from a safe distance; two-metre pool: withdraw for the brigade", ar: "إخلاء العملاء عكس الريح ← إطلاق الإنذار ← إيقاف الوقود الطارئ عن بُعد ← الاتصال بالإطفاء ← رغوة/ABC لحريق صغير فقط من مسافة آمنة؛ بركة مترين: الانسحاب للإطفاء" },
+      { id: "a", en: "Use a water jet at the dispenser base → stop the fuel → then send customers upwind to the safe exit", ar: "استخدم نفاثة ماء على قاعدة المضخة ← أوقف الوقود ← ثم وجّه العملاء عكس الريح للمخرج الآمن" },
+      { id: "b", en: "Start and drive the vehicle through the spill to clear it → raise the alarm → then isolate the pumps remotely", ar: "شغّل المركبة واعبر بها الانسكاب لإبعادها ← أطلق الإنذار ← ثم اعزل المضخات عن بُعد" },
+      { id: "c", en: "Evacuate customers upwind → raise the alarm → remote emergency fuel stop → call the fire service → foam/ABC from a safe upwind distance with the exit behind you until the pool is out", ar: "إخلاء العملاء عكس الريح ← إطلاق الإنذار ← إيقاف الوقود الطارئ عن بُعد ← الاتصال بالإطفاء ← رغوة/ABC من مسافة آمنة عكس الريح والمخرج خلفك حتى تنطفئ البركة" },
     ],
     correctId: "c",
   },
@@ -594,8 +594,8 @@ export const SIM3D_INDUSTRIAL_QUESTIONS: Sim3dQuestion[] = [
     textEn: "Correct sequence for an industrial equipment fire with people at risk?",
     textAr: "التسلسل الصحيح لحريق معدات صناعية مع وجود أشخاص في خطر؟",
     options: [
-      { id: "a", en: "Close the valve by hand in the mist → stop the line → call for help", ar: "إغلاق الصمام يدويًا داخل الرذاذ ← إيقاف الخط ← طلب المساعدة" },
-      { id: "b", en: "Water jet first → isolate → evacuate", ar: "نفاثة ماء أولًا ← عزل ← إخلاء" },
+      { id: "a", en: "Close the valve by hand inside the oil mist → press the emergency stop → evacuate workers → call for help", ar: "إغلاق الصمام يدويًا داخل رذاذ الزيت ← ضغط الإيقاف الطارئ ← إخلاء العمال ← طلب المساعدة" },
+      { id: "b", en: "Water jet on the hydraulic oil first → isolate energy → alarm → evacuate workers to the muster point", ar: "نفاثة ماء على الزيت الهيدروليكي أولًا ← عزل الطاقة ← الإنذار ← إخلاء العمال لنقطة التجمع" },
       { id: "c", en: "Emergency stop → withdraw operators/workers to muster → alarm → isolate energy → call fire service → headcount and report missing → powder/foam only if trained", ar: "الإيقاف الطارئ ← انسحاب المشغّلين والعمال للتجمع ← الإنذار ← عزل الطاقة ← الاتصال بالإطفاء ← عدّ الحضور والإبلاغ عن المفقود ← بودرة/رغوة فقط إذا كنت مدربًا" },
     ],
     correctId: "c",
@@ -674,9 +674,9 @@ export const SIM3D_ARCHIVE_QUESTIONS: Sim3dQuestion[] = [
     textEn: "Correct sequence for a public archive fire — and if a small Class A fire is fought last, with the exit behind you, which extinguisher?",
     textAr: "التسلسل الصحيح لحريق أرشيف عام — وإن كوفح حريق صغير فئة A أخيرًا والمخرج خلفك، فما الطفاية؟",
     options: [
-      { id: "a", en: "Extinguisher first (CO₂) → alarm → evacuate whoever is left", ar: "الطفاية أولًا (CO₂) ← الإنذار ← إخلاء من تبقى" },
+      { id: "a", en: "Extinguisher first (CO₂ on the shelves) → raise the alarm → evacuate whoever is left → close the archive door", ar: "الطفاية أولًا (CO₂ على الرفوف) ← إطلاق الإنذار ← إخلاء من تبقى ← إغلاق باب الأرشيف" },
       { id: "b", en: "Alarm + shout directions → evacuate to the usable exit (wheelchair assisted, child reunited, clerk stopped) → close the door from outside → call the fire service → water or ABC only last on a small fire", ar: "الإنذار + صراخ التوجيه ← إخلاء للمخرج الصالح (مساعدة الكرسي المتحرك، لمّ الطفل، منع الموظف) ← إغلاق الباب من الخارج ← الاتصال بالإطفاء ← ماء أو ABC أخيرًا فقط لحريق صغير" },
-      { id: "c", en: "Save the documents → open the windows → wet chemical on the shelves", ar: "إنقاذ الوثائق ← فتح النوافذ ← كيميائية رطبة على الرفوف" },
+      { id: "c", en: "Save the documents first → open the windows for smoke → wet chemical on the shelves → then evacuate the public", ar: "إنقاذ الوثائق أولًا ← فتح النوافذ للدخان ← كيميائية رطبة على الرفوف ← ثم إخلاء الجمهور" },
     ],
     correctId: "b",
   },
@@ -752,7 +752,7 @@ export const SIM3D_DRIVING_QUESTIONS: Sim3dQuestion[] = [
     textEn: "When do you signal before turning or changing lanes?",
     textAr: "متى تعطي الإشارة قبل الانعطاف أو تغيير المسار؟",
     options: [
-      { id: "a", en: "About 5 seconds before, after checking mirrors and blind spot", ar: "قبلها بنحو 5 ثوانٍ، بعد فحص المرايا والنقطة العمياء" },
+      { id: "a", en: "Check mirrors, signal about 5 seconds before, then side mirror and shoulder blind-spot check (MSSSM)", ar: "افحص المرايا، أعطِ الإشارة قبلها بنحو 5 ثوانٍ، ثم المرآة الجانبية وفحص الكتف للنقطة العمياء (MSSSM)" },
       { id: "b", en: "While already turning", ar: "أثناء الانعطاف نفسه" },
       { id: "c", en: "Only if another car is honking", ar: "فقط إذا أطلق أحد البوق" },
     ],
@@ -812,7 +812,13 @@ export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "DEFENSIVE_DRIVING") {
     const seenDriving = new Set(SIM3D_DRIVING_QUESTIONS.map((question) => question.id));
     return [
-      ...SIM3D_DRIVING_QUESTIONS,
+      // Core questions: same 5 points as SAF18 bank, grouped in
+      // threes so the balanced draw actually includes them.
+      ...SIM3D_DRIVING_QUESTIONS.map((question, index) => ({
+        ...question,
+        points: question.points ?? 5,
+        group: question.group ?? `driving-core:${Math.floor(index / 3)}`,
+      })),
       ...drivingSaf18Bank().filter((question) => !seenDriving.has(question.id)),
     ];
   }
@@ -826,7 +832,16 @@ export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
     : SIM3D_QUESTIONS;
   const book = fireBookBankFor(scenarioCode ?? "KITCHEN_OIL_FIRE");
   const seen = new Set(base.map((question) => question.id));
-  return [...base, ...book.filter((question) => !seen.has(question.id))];
+  return [
+    // Room questions: same 5 points as the book bank, each its own
+    // draw group so scenario questions are not crowded out.
+    ...base.map((question) => ({
+      ...question,
+      points: question.points ?? 5,
+      group: question.group ?? `room:${question.id}`,
+    })),
+    ...book.filter((question) => !seen.has(question.id)),
+  ];
 }
 
 export const SIM3D_QUESTIONS_MIN = 1;
@@ -1120,16 +1135,22 @@ export function combineSim3dScores(input: {
   /** Panel room: a correct withdrawal passes like a fire-out. */
   correctWithdrawal?: boolean;
   simulatorWeightPercent?: number;
+  /** Mission not completed (idle/withdrawn) can never pass, even at
+   *  simulator weight 0 with perfect questions (owner rule). */
+  missionComplete?: boolean;
+  withdrawnStatus?: boolean;
 }): { finalScore: number; passed: boolean } {
   const weight = normalizeSimulatorWeightPercent(
     input.simulatorWeightPercent ?? DEFAULT_SIMULATOR_WEIGHT_PERCENT,
   );
-  const finalScore = Math.round(
+  const combined = Math.round(
     (input.simulatorScore * weight + input.questionsScorePercent * (100 - weight)) / 100,
   );
+  const missionIncomplete = input.withdrawnStatus === true || input.missionComplete === false;
+  const finalScore = missionIncomplete ? Math.min(combined, 69) : combined;
   return {
     finalScore,
-    passed: finalScore >= 70,
+    passed: !missionIncomplete && finalScore >= 70,
   };
 }
 
@@ -1156,12 +1177,16 @@ export function resolveSim3dFinalOutcome(input: {
   fireOut: boolean;
   criticalFail: boolean;
   correctWithdrawal?: boolean;
+  missionComplete?: boolean;
+  withdrawnStatus?: boolean;
 }): Sim3dFinalOutcome {
   if (input.gradingMode === "training") {
     return { training: true, finalScore: null, passed: null };
   }
   if (input.questionsScorePercent === null) {
-    return { training: false, finalScore: input.simulatorScore, passed: input.simulatorScore >= 70 };
+    const missionIncomplete = input.withdrawnStatus === true || input.missionComplete === false;
+    const finalScore = missionIncomplete ? Math.min(input.simulatorScore, 69) : input.simulatorScore;
+    return { training: false, finalScore, passed: !missionIncomplete && finalScore >= 70 };
   }
   const combined = combineSim3dScores({
     simulatorScore: input.simulatorScore,

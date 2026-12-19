@@ -29,7 +29,12 @@ export async function saveSimulatorDefaults(
   input: unknown,
   userId: string,
 ): Promise<SimulatorDefaults> {
-  const value = normalizeSimulatorDefaults(input);
+  const existing = await loadSimulatorDefaults();
+  const merged =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? { ...existing, ...(input as Record<string, unknown>) }
+      : input;
+  const value = normalizeSimulatorDefaults(merged);
   await db.systemSetting.upsert({
     where: { key: SETTINGS_KEY },
     create: { key: SETTINGS_KEY, value: JSON.stringify(value), updatedBy: userId },

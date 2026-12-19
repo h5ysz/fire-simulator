@@ -91,7 +91,7 @@ export function TrainerEntryQr() {
         const pngUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = pngUrl;
-        link.download = "gcc-lab-my-trainee-entry-qr.png";
+        link.download = `gcc-lab-entry-qr-${course || "all"}.png`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -210,9 +210,9 @@ export function TrainerEntryQr() {
             {t("Exit display", "إنهاء العرض")}
           </button>
           <p className="mb-4 text-center text-lg font-bold sm:text-xl">
-            GCC LAB — {entry.trainerName}
+            GCC LAB — {entry.trainerName} · {course === "driving" ? t("Defensive Driving", "القيادة الوقائية") : course === "fire" ? t("Fire Safety", "سلامة الحرائق") : t("All courses", "كل الدورات")}
           </p>
-          <div className="rounded-3xl border-2 border-burgundy/20 bg-white p-5 shadow-[0_20px_70px_-30px_rgba(74,15,30,0.45)] sm:p-7">
+          <div className="w-[min(88vw,520px)] rounded-3xl border-2 border-burgundy/20 bg-white p-4 shadow-[0_20px_70px_-30px_rgba(74,15,30,0.45)] sm:p-7 [&>svg]:h-auto [&>svg]:w-full">
             <QRCodeSVG
               value={url}
               size={440}
@@ -224,7 +224,7 @@ export function TrainerEntryQr() {
             />
           </div>
           <h2 className="mt-5 text-center text-2xl font-black sm:text-3xl">{t("Scan to enter", "امسح للدخول")}</h2>
-          <p className="mt-2 text-center text-sm text-burgundy-deep/70 sm:text-base" dir="ltr">{url}</p>
+          <p className="mt-2 max-w-full break-all text-center text-sm text-burgundy-deep/70 sm:text-base" dir="ltr">{url}</p>
           <button
             type="button"
             onClick={() => void load()}

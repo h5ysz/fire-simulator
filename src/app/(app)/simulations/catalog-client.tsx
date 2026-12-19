@@ -87,18 +87,6 @@ export function CatalogClient({
 
   const staff = role !== "TRAINEE";
 
-  const categories = useMemo(() => {
-    const unique = new Map<string, { en: string; ar: string }>();
-    for (const scenario of scenarios) {
-      if (!unique.has(scenario.category)) {
-        unique.set(scenario.category, {
-          en: scenario.category.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()),
-          ar: scenario.category.replace(/_/g, " "),
-        });
-      }
-    }
-    return [...unique.entries()];
-  }, [scenarios]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -158,8 +146,8 @@ export function CatalogClient({
       <SectionTitle
         title={t("Practical simulations", "المحاكاة العملية")}
         subtitle={t(
-          `Welcome ${fullName}. Choose a fire scenario and work through it step by step.`,
-          `أهلاً ${fullName}. اختر سيناريو حريقاً واعمل عليه خطوة بخطوة.`,
+          `Welcome ${fullName}. Choose a Fire Safety or Defensive Driving scenario.`,
+          `أهلاً ${fullName}. اختر سيناريو سلامة حرائق أو قيادة وقائية.`,
         )}
       />
 
@@ -248,31 +236,6 @@ export function CatalogClient({
             className="ps-9"
           />
         </div>
-        <button
-          onClick={() => setCategory("ALL")}
-          className={cn(
-            "rounded-lg border px-3 py-2 text-xs font-semibold",
-            category === "ALL"
-              ? "border-ember/50 bg-ember/12 text-ember"
-              : "border-line text-slate-400 hover:text-white",
-          )}
-        >
-          {t("All", "الكل")}
-        </button>
-        {categories.map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setCategory(key)}
-            className={cn(
-              "rounded-lg border px-3 py-2 text-xs font-semibold",
-              category === key
-                ? "border-ember/50 bg-ember/12 text-ember"
-                : "border-line text-slate-400 hover:text-white",
-            )}
-          >
-            {t(label.en, label.ar)}
-          </button>
-        ))}
       </div>
 
       {filtered.length === 0 ? (
@@ -331,10 +294,7 @@ export function CatalogClient({
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" /> {scenario.durationMinutes} {t("min", "د")}
                     </span>
-                    <span className="text-slate-700">·</span>
-                    <span>
-                      {scenario.stageCount} {t("stages", "مراحل")}
-                    </span>
+
                     <span className="text-slate-700">·</span>
                     <span>
                       {t("pass", "النجاح")} {scenario.passScore}%
@@ -410,8 +370,8 @@ export function CatalogClient({
                     <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-rose/80">
                       <ShieldCheck className="h-3 w-3" />
                       {t(
-                        "A critical safety error fails the attempt automatically",
-                        "خطأ سلامة حرج يُرسب المحاولة تلقائياً",
+                        "Critical safety error: -20 deduction (pass is the final combined score, 70+)",
+                        "خطأ سلامة حرج: خصم 20 (النجاح بالدرجة النهائية المجموعة 70 فأعلى)",
                       )}
                     </p>
                   )}

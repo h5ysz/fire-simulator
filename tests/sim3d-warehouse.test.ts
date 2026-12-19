@@ -369,7 +369,7 @@ describe("warehouse server result + questions", () => {
 
   it("question bank is bilingual, hides correctId, grades 100%", () => {
     expect(SIM3D_WAREHOUSE_QUESTIONS.length).toBeGreaterThanOrEqual(5);
-    expect(getSim3dQuestions("WAREHOUSE_FIRE").slice(0, SIM3D_WAREHOUSE_QUESTIONS.length)).toEqual(SIM3D_WAREHOUSE_QUESTIONS);
+    expect(getSim3dQuestions("WAREHOUSE_FIRE").slice(0, SIM3D_WAREHOUSE_QUESTIONS.length)).toEqual(SIM3D_WAREHOUSE_QUESTIONS.map((q) => ({ ...q, points: 5, group: `room:${q.id}` })));
     const pub = publicSim3dQuestions(SIM3D_WAREHOUSE_QUESTIONS);
     expect(JSON.stringify(pub)).not.toContain("correctId");
     for (const q of SIM3D_WAREHOUSE_QUESTIONS) {

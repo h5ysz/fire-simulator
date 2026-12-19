@@ -663,7 +663,7 @@ export function ScenarioEditor({
               onChange={(event) => patchScenario({ criticalFailEnabled: event.target.checked })}
               className="accent-[#ff6b2c]"
             />
-            {t("A critical safety error fails the attempt automatically", "خطأ السلامة الحرج يُرسب المحاولة تلقائياً")}
+            {t("Critical safety error: -20 deduction (pass is final combined score 70+)", "خطأ سلامة حرج: خصم 20 (النجاح بالدرجة النهائية المجموعة 70 فأعلى)")}
           </label>
 
           <div>

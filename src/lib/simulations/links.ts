@@ -309,6 +309,9 @@ export async function revokeTestLink(id: string, actor: TestLinkActor) {
 export async function deleteTestLink(id: string, actor: TestLinkActor) {
   const link = await db.simulationTestLink.findUnique({ where: { id } });
   if (!link) throw new ServiceError("Test link not found", "NOT_FOUND", 404);
+  if (actor.role !== "ADMIN" && link.createdBy !== actor.id) {
+    throw new ServiceError("Test link not found", "NOT_FOUND", 404);
+  }
   if (link.attemptId) {
     throw new ServiceError(
       "This link has an attempt. Revoke it instead of deleting it.",

@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         scenarioId: scenario.id,
         traineeId: trainee.id,
         companyId: trainee.companyId,
-        courseName: "Fire safety practical",
+        courseName: scenario.code === "DEFENSIVE_DRIVING" ? "Defensive Driving" : "Fire safety practical",
         mode: "ASSESSMENT",
         dueAt: body.dueAt ? new Date(body.dueAt) : null,
         assignedBy: auth.user.id,

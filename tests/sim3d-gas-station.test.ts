@@ -294,7 +294,7 @@ describe("gas station submit mapping (server re-scores)", () => {
 
 describe("gas station post-room questions", () => {
   it("bank is bilingual, from his content, and grades", () => {
-    expect(getSim3dQuestions("GASOLINE_FIRE").slice(0, SIM3D_GAS_STATION_QUESTIONS.length)).toEqual(SIM3D_GAS_STATION_QUESTIONS);
+    expect(getSim3dQuestions("GASOLINE_FIRE").slice(0, SIM3D_GAS_STATION_QUESTIONS.length)).toEqual(SIM3D_GAS_STATION_QUESTIONS.map((q) => ({ ...q, points: 5, group: `room:${q.id}` })));
     expect(SIM3D_GAS_STATION_QUESTIONS.length).toBeGreaterThanOrEqual(5);
     for (const q of SIM3D_GAS_STATION_QUESTIONS) {
       expect(q.textAr.length).toBeGreaterThan(3);

@@ -163,7 +163,7 @@ export default async function PublicTestPage({ params }: { params: Promise<{ tok
           <dl className="mt-4 space-y-2.5 text-sm">
             {[
               [t("Name", "الاسم"), link.traineeName, UserRound],
-              [t("National ID / Iqama", "رقم الهوية / الإقامة"), link.nationalId, Fingerprint],
+              [t("National ID / Iqama", "رقم الهوية / الإقامة"), link.nationalId ? `••••${link.nationalId.slice(-4)}` : "—", Fingerprint],
               [t("Company", "الشركة"), link.companyName ?? "—", Building2],
               [t("Course", "الدورة"), link.courseName ?? "—", BookOpen],
             ].map(([label, value, Icon]) => {
@@ -210,8 +210,8 @@ export default async function PublicTestPage({ params }: { params: Promise<{ tok
                     "تدريب فقط — بدون درجة نهائية وبدون نجاح/رسوب. يمكنك تكرار التدريب بعدها.",
                   )
                 : t(
-                    "Once started, the timer cannot be paused. Critical safety errors fail the assessment automatically.",
-                    "بعد البدء لا يمكن إيقاف المؤقت مؤقتاً. أخطاء السلامة الحرجة تُرسب التقييم تلقائياً.",
+                    "Once started, the timer cannot be paused. Critical safety errors deduct 20; pass is the final combined score (70+).",
+                    "بعد البدء لا يمكن إيقاف المؤقت. أخطاء السلامة الحرجة خصمها 20، والنجاح بالدرجة النهائية المجموعة 70 فأعلى.",
                   )}
             </p>
           </div>

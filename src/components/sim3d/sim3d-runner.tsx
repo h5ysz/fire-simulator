@@ -189,11 +189,13 @@ export function Sim3dRunner({
   useEffect(() => {
     if (!isDriving) return;
     const handler = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
       const data = event.data as {
         type?: string;
         kind?: string;
         elapsed?: number;
         deductions?: Array<{ pts: number; ar: string; en: string }>;
+        evidence?: { movedOff?: boolean; distance?: number; parkedSecure?: boolean };
       } | null;
       if (!data || typeof data !== "object") return;
       if (data.type === "gcc-driving-exit") {
@@ -228,6 +230,17 @@ export function Sim3dRunner({
         atSeconds: Math.min(elapsed, Math.round(((i + 1) / (all.length + 1)) * elapsed)),
         detail: `${Math.round(d.pts)}|${d.ar}|${d.en}`.slice(0, 500),
       }));
+      const evidence = data.evidence ?? {};
+      const checkpoint = (detail: string) => ({
+        type: "driving_checkpoint" as const,
+        atSeconds: elapsed,
+        detail,
+      });
+      if (evidence.movedOff) events.push(checkpoint("moved_off") as never);
+      if (Number.isFinite(evidence.distance)) {
+        events.push(checkpoint(`distance:${Math.max(0, Math.round(evidence.distance ?? 0))}`) as never);
+      }
+      if (evidence.parkedSecure) events.push(checkpoint("parked_secure") as never);
       events.push({ type: endedBy as never, atSeconds: elapsed, detail: undefined as never });
       payloadRef.current = { events: events as never, endedBy: endedBy as never };
       void submit(true);
@@ -308,6 +321,10 @@ export function Sim3dRunner({
                     `أجب عن كل الأسئلة ثم سلّم مرة واحدة. النتيجة النهائية = ${simulatorWeight}% محاكي + ${100 - simulatorWeight}% أسئلة.`,
                   )}
           </p>
+          <div className="sticky top-2 z-10 mb-4 flex items-center justify-between gap-3 border border-white/[.2] bg-[rgba(12,11,13,.97)] px-3 py-2 text-sm font-extrabold text-[#ffd9a0]">
+            <span>{t(`Answered ${answeredCount} of ${questions.length}`, `أجبت عن ${answeredCount} من ${questions.length}`)}</span>
+            <span dir="ltr">{answeredCount}/{questions.length}</span>
+          </div>
           <div className="space-y-5">
             {questions.map((q, qi) => (
               <fieldset key={q.id} className="border border-white/[.14] bg-white/[.055] p-4">
@@ -504,7 +521,7 @@ export function Sim3dRunner({
       {submitState === "questions_ready" && questionsReady ? (
         // Above the simulator result card (z-40): the test is not over
         // yet — one clear, prominent next step, and no way out past it.
-        <div className="dark-scene-ui fixed inset-x-0 bottom-0 z-[70] flex justify-center p-3 sm:p-4">
+        <div className="dark-scene-ui fixed inset-x-0 bottom-0 z-[90] flex justify-center p-3 sm:p-4">
           <div className="w-full max-w-xl border border-[rgba(255,176,58,.65)] bg-[rgba(12,11,13,.97)] px-5 py-4 text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.8)]">
             <p className="text-[17px] font-black leading-[1.6]">
               {gradingMode === "training"
@@ -542,7 +559,7 @@ export function Sim3dRunner({
           </div>
         </div>
       ) : submitState !== "playing" && (
-        <div className="absolute inset-x-0 bottom-0 z-50 flex justify-center p-4">
+        <div className="absolute inset-x-0 bottom-0 z-[90] flex justify-center p-4">
           <div className="panel flex max-w-md items-center gap-3 px-4 py-3 text-sm">
             {submitState === "submitting" || submitState === "done" ? (
               <>

@@ -97,12 +97,16 @@ describe("random questions per attempt", () => {
   it("fire and driving banks carry balancing groups", () => {
     const driving = getSim3dQuestions("DEFENSIVE_DRIVING");
     expect(driving).toHaveLength(50);
-    expect(driving.filter((x) => x.group).length).toBe(40);
+    expect(driving.filter((x) => x.group).length).toBe(50);
+    expect(driving.every((x) => x.points === 5)).toBe(true);
     const drawnDriving = selectRandomSim3dQuestions(driving, 20, "trainee-1");
     expect(drawnDriving).toHaveLength(20);
+    // Core SAF18 questions must not be crowded out by the 40-question bank.
+    expect(drawnDriving.filter((x) => !x.id.startsWith("driving-saf18-")).length).toBeGreaterThanOrEqual(4);
     for (const code of ["KITCHEN_OIL_FIRE", "WAREHOUSE_FIRE", "WOODEN_ROOM_FIRE"]) {
       const fire = getSim3dQuestions(code);
       expect(fire.some((x) => x.group?.startsWith("fire"))).toBe(true);
+      expect(fire.every((x) => x.points === 5)).toBe(true);
       expect(selectRandomSim3dQuestions(fire, 20, "trainee-1")).toHaveLength(
         Math.min(20, fire.length),
       );
