@@ -109,6 +109,37 @@
 //     (alarm + fuel isolated + people upwind, >=30 s, or pool
 //     spreading/large, or empty/serious attempt) can PASS — a
 //     two-metre pool fire belongs to fire crews with foam.
+// Industrial area (INDUSTRIAL_EQUIPMENT_FIRE) — Yaser's site scenario
+// «حريق في معدات تصنيع صناعية»: hydraulic power unit at the end of
+// line 3 spraying a fine oil mist, flames around the pump housing,
+// line still running, emergency stop 8 m away, two operators trying
+// to reach the control panel through the mist. The heart of this room
+// is PEOPLE: direct the workers (one pushing through the mist, one
+// frozen, one returning for belongings, others evacuate on alarm),
+// muster + headcount reveals one missing, report the missing worker
+// and last location at the radio point — never re-enter or send
+// anyone back. Sequence: e-stop -> withdraw operators/workers ->
+// alarm -> isolate energy -> call the fire service -> ABC/BC powder
+// or foam only if trained with a clear exit; extinguishing is
+// secondary to people accounted/reported + stopped/isolated + alarm,
+// and a correct withdrawal to the muster point can pass with the
+// fire still burning. Trainer defaults (adjustable):
+//   fighting before workers are out ......... -10 once (people first)
+//   fighting before alarm ................... -10 once
+//   spraying before e-stop/isolation ........ -10 once (re-ignition;
+//     the fire cannot go fully out while the unit is pressurised)
+//   worker enters mist / returns undirected . -10 each, capped -20
+//   e-stop never pressed .................... -10 (line still running)
+//   workers never accounted (no headcount) .. -10
+//   missing worker never reported ........... -10
+//   alarm / isolation never done ............ -5 each
+//   fire service never called ............... -5
+//   ABC powder or foam on hydraulic oil ..... correct
+//   CO2 / wet chemical (Class K) ............ -10 each (wrong class,
+//     no blanket/cooling, re-ignition)
+//   water jet on hydraulic oil, hand into the mist to close the
+//   valve, re-entering/sending a worker back to search, staying in
+//   the mist zone, staying fighting after escalation .. critical
 // Elapsed time is reported only; there is no speed bonus.
 
 export type Sim3dEventType =
@@ -128,6 +159,12 @@ export type Sim3dEventType =
   | "flammables_threatened" // warehouse: fire growing toward paint/solvent store
   | "flammables_involved" // warehouse: flames reached the flammable liquids
   | "flammables_handled" // warehouse: moved paint/solvent containers
+  | "estop_pressed" // industrial: line emergency stop pressed (8 m point)
+  | "workers_directed" // industrial: worker(s) directed to muster (detail = worker id / SHOUT)
+  | "worker_hazard" // industrial: undirected worker entered mist / returned for belongings
+  | "headcount_done" // industrial: muster headcount done (detail = count, e.g. 5_OF_6)
+  | "missing_reported" // industrial: missing worker + last location reported at radio point
+  | "fire_service_called" // industrial: fire service called from radio/report point
   | "extinguisher_chosen" // panel room: detail = CO2 | DRY_POWDER_ABC | WATER
   | "extinguisher_swapped" // panel room: put one back, took another (detail = new type)
   | "agent_on_fire" // discharge actually reached the fire (detail = agent type)
@@ -177,7 +214,12 @@ export type DeductionCode =
   | "WRONG_EXTINGUISHER_WET_CHEMICAL"
   | "FIGHTING_FLAMMABLE_LIQUIDS"
   | "HANDLING_FLAMMABLES"
-  | "EXTINGUISHER_EMPTY";
+  | "EXTINGUISHER_EMPTY"
+  | "ESTOP_NOT_PRESSED"
+  | "WORKERS_NOT_ACCOUNTED"
+  | "MISSING_NOT_REPORTED"
+  | "FIRE_SERVICE_NOT_CALLED"
+  | "WORKER_IN_HAZARD";
 
 export interface Sim3dDeduction {
   code: DeductionCode;
@@ -205,6 +247,14 @@ export interface Sim3dScoreOutcome {
   controlNotified: boolean;
   /** Warehouse: evacuation route / exit confirmed clear. */
   exitConfirmed: boolean;
+  /** Industrial: line emergency stop pressed. */
+  estopPressed: boolean;
+  /** Industrial: muster headcount done (one missing revealed). */
+  headcountDone: boolean;
+  /** Industrial: missing worker + last location reported. */
+  missingReported: boolean;
+  /** Industrial: fire service called. */
+  fireServiceCalled: boolean;
   /** Last extinguisher type chosen (panel room), if any. */
   extinguisherType: string | null;
   failReasonsAr: string[];
@@ -358,6 +408,36 @@ const RULES: Record<
     reasonAr: "تحريك عبوات/براميل المواد القابلة للاشتعال أثناء الحريق — اتركها وانسحب",
     reasonEn: "Moved flammable paint/solvent containers during the fire — leave them and withdraw",
   },
+  ESTOP_NOT_PRESSED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم الضغط على زر الإيقاف الطارئ — الخط ما زال يعمل ويغذي الحريق بالطاقة",
+    reasonEn: "Did not press the emergency stop — the line kept running and feeding energy to the fire",
+  },
+  WORKERS_NOT_ACCOUNTED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم حصر العمال بعدّ الحضور في نقطة التجمع — لا تعرف من خرج ومن بقي",
+    reasonEn: "Did not account for the workers with a muster headcount — you do not know who is out and who is missing",
+  },
+  MISSING_NOT_REPORTED: {
+    points: -10,
+    cap: -10,
+    reasonAr: "عدم الإبلاغ عن العامل المفقود وآخر موقع شوهد فيه عند نقطة اللاسلكي",
+    reasonEn: "Did not report the missing worker and last known location at the radio/report point",
+  },
+  FIRE_SERVICE_NOT_CALLED: {
+    points: -5,
+    cap: -5,
+    reasonAr: "عدم الاتصال بخدمة الإطفاء",
+    reasonEn: "Did not call the fire service",
+  },
+  WORKER_IN_HAZARD: {
+    points: -10,
+    cap: -20,
+    reasonAr: "دخول عامل رذاذ الزيت/منطقة الخطر أو عودته لأغراضه دون توجيه — الأشخاص أولًا",
+    reasonEn: "A worker entered the oil mist/hazard area or went back for belongings undirected — people first",
+  },
   EXTINGUISHER_EMPTY: {
     points: -15,
     cap: -15,
@@ -382,6 +462,11 @@ const PANEL_ONLY_CODES: DeductionCode[] = [
   "WRONG_EXTINGUISHER_WET_CHEMICAL",
   "FIGHTING_FLAMMABLE_LIQUIDS",
   "HANDLING_FLAMMABLES",
+  "ESTOP_NOT_PRESSED",
+  "WORKERS_NOT_ACCOUNTED",
+  "MISSING_NOT_REPORTED",
+  "FIRE_SERVICE_NOT_CALLED",
+  "WORKER_IN_HAZARD",
 ];
 
 export type Sim3dRubricRow = {
@@ -409,7 +494,12 @@ export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as Deduc
       code !== "EXIT_NOT_CONFIRMED" &&
       code !== "WRONG_EXTINGUISHER_WET_CHEMICAL" &&
       code !== "FIGHTING_FLAMMABLE_LIQUIDS" &&
-      code !== "HANDLING_FLAMMABLES",
+      code !== "HANDLING_FLAMMABLES" &&
+      code !== "ESTOP_NOT_PRESSED" &&
+      code !== "WORKERS_NOT_ACCOUNTED" &&
+      code !== "MISSING_NOT_REPORTED" &&
+      code !== "FIRE_SERVICE_NOT_CALLED" &&
+      code !== "WORKER_IN_HAZARD",
   )
   .map((code) => ({ code, ...RULES[code] }));
 
@@ -417,6 +507,7 @@ export const SIM3D_PANEL_SCENARIO_CODE = "ELECTRICAL_PANEL_FIRE";
 export const SIM3D_TRANSFORMER_SCENARIO_CODE = "ELECTRICAL_TRANSFORMER_FIRE";
 export const SIM3D_WAREHOUSE_SCENARIO_CODE = "WAREHOUSE_FIRE";
 export const SIM3D_GAS_STATION_SCENARIO_CODE = "GASOLINE_FIRE";
+export const SIM3D_INDUSTRIAL_SCENARIO_CODE = "INDUSTRIAL_EQUIPMENT_FIRE";
 
 /** Transformer wording for shared choice-room deduction codes. */
 const TRANSFORMER_RULE_OVERRIDES: Partial<
@@ -454,7 +545,12 @@ export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = (
       code !== "EXIT_NOT_CONFIRMED" &&
       code !== "WRONG_EXTINGUISHER_WET_CHEMICAL" &&
       code !== "FIGHTING_FLAMMABLE_LIQUIDS" &&
-      code !== "HANDLING_FLAMMABLES",
+      code !== "HANDLING_FLAMMABLES" &&
+      code !== "ESTOP_NOT_PRESSED" &&
+      code !== "WORKERS_NOT_ACCOUNTED" &&
+      code !== "MISSING_NOT_REPORTED" &&
+      code !== "FIRE_SERVICE_NOT_CALLED" &&
+      code !== "WORKER_IN_HAZARD",
   )
   .map((code) => ({
     code,
@@ -583,6 +679,93 @@ export const SIM3D_GAS_STATION_RUBRIC: Sim3dRubricRow[] =
     ...(GAS_STATION_RULE_OVERRIDES[code] ?? {}),
   }));
 
+/** Industrial wording for shared choice-room deduction codes. */
+const INDUSTRIAL_RULE_OVERRIDES: Partial<
+  Record<DeductionCode, { reasonAr: string; reasonEn: string }>
+> = {
+  POWER_NOT_ISOLATED: {
+    reasonAr: "عدم عزل الطاقة (كهرباء/هيدروليك) من مفتاح العزل بعد الإيقاف الطارئ",
+    reasonEn: "Did not isolate the energy (electrical/hydraulic) at the isolator after the emergency stop",
+  },
+  EXIT_NOT_CONFIRMED: {
+    reasonAr: "عدم إخراج جميع العمال الظاهرين لنقطة التجمع ومنع عودتهم",
+    reasonEn: "Did not get every visible worker out to the muster point and prevent re-entry",
+  },
+  FIGHT_BEFORE_EVACUATION: {
+    reasonAr: "مكافحة الحريق قبل إخراج العمال لنقطة التجمع — الأشخاص أولًا، الإطفاء ثانوي",
+    reasonEn: "Fought the fire before the workers were out at the muster point — people first, extinguishing second",
+  },
+  SPRAY_BEFORE_ISOLATION: {
+    reasonAr: "رش الطفاية قبل الإيقاف الطارئ/عزل الطاقة — الوحدة تحت الضغط فيعيد الاشتعال ولا ينطفئ كاملًا",
+    reasonEn: "Discharged before the emergency stop / energy isolation — the pressurised unit re-ignites and cannot go fully out",
+  },
+  CO2_DEEP_SEATED: {
+    reasonAr: "استخدام CO₂ على حريق زيت هيدروليكي — لا طبقة عازلة ولا تبريد فيعيد الاشتعال؛ الصحيح بودرة ABC/BC أو رغوة",
+    reasonEn: "Used CO₂ on a hydraulic-oil fire — no blanket or cooling, re-ignition likely; ABC/BC powder or foam is correct",
+  },
+  WRONG_EXTINGUISHER_WET_CHEMICAL: {
+    reasonAr: "استخدام الكيميائية الرطبة (فئة K لزيوت الطهي) على زيت هيدروليكي — طفاية خاطئة",
+    reasonEn: "Used wet chemical (Class K, cooking oils) on hydraulic oil — wrong extinguisher",
+  },
+  ARC_ZONE: {
+    reasonAr: "دخول منطقة رذاذ الزيت والدخان قرب الوحدة الهيدروليكية",
+    reasonEn: "Entered the oil-mist/smoke zone beside the hydraulic unit",
+  },
+  SWAP_AFTER_PIN: {
+    reasonAr: "سحب مسمار طفاية ثم تبديلها بأخرى",
+    reasonEn: "Pulled an extinguisher pin, then swapped to another extinguisher",
+  },
+  FIGHTING_FLAMMABLE_LIQUIDS: {
+    reasonAr: "الاستمرار في المكافحة بعد تصاعد حريق الوحدة — انسحب لنقطة التجمع واتركه لفرق الإطفاء",
+    reasonEn: "Kept fighting after the unit fire escalated — withdraw to the muster point and leave it to fire crews",
+  },
+  UNJUSTIFIED_WITHDRAWAL: {
+    reasonAr: "الانسحاب قبل حصر العمال والإبلاغ عن المفقود وإيقاف الخط وعزله وإطلاق الإنذار",
+    reasonEn: "Withdrew before accounting for the workers, reporting the missing worker, stopping/isolating the line and raising the alarm",
+  },
+};
+
+/**
+ * Every deduction code the industrial scoring can emit; the displayed
+ * rubric is derived from this list and a test asserts they match.
+ * Water jet on hydraulic oil is critical (never a mere deduction).
+ */
+export const SIM3D_INDUSTRIAL_DEDUCTION_CODES: DeductionCode[] = [
+  "HOSE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_PIN",
+  "SQUEEZE_BEFORE_HOSE",
+  "AIM_TOP",
+  "TOO_CLOSE",
+  "WASTE_AGENT",
+  "NO_SWEEP",
+  "ESTOP_NOT_PRESSED",
+  "FIGHT_BEFORE_EVACUATION",
+  "WORKER_IN_HAZARD",
+  "ALARM_NOT_RAISED",
+  "FIGHT_BEFORE_ALARM",
+  "POWER_NOT_ISOLATED",
+  "SPRAY_BEFORE_ISOLATION",
+  "EXIT_NOT_CONFIRMED",
+  "WORKERS_NOT_ACCOUNTED",
+  "MISSING_NOT_REPORTED",
+  "FIRE_SERVICE_NOT_CALLED",
+  "CO2_DEEP_SEATED",
+  "WRONG_EXTINGUISHER_WET_CHEMICAL",
+  "FIGHTING_FLAMMABLE_LIQUIDS",
+  "SWAP_AFTER_PIN",
+  "ARC_ZONE",
+  "UNJUSTIFIED_WITHDRAWAL",
+  "EXTINGUISHER_EMPTY",
+];
+
+/** Rubric rows for the industrial area (shared rules, own wording). */
+export const SIM3D_INDUSTRIAL_RUBRIC: Sim3dRubricRow[] =
+  SIM3D_INDUSTRIAL_DEDUCTION_CODES.map((code) => ({
+    code,
+    ...RULES[code],
+    ...(INDUSTRIAL_RULE_OVERRIDES[code] ?? {}),
+  }));
+
 /** Bilingual fail reasons for known critical-error detail codes. */
 const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
   WATER_ON_LIVE_PANEL: {
@@ -645,6 +828,26 @@ const CRITICAL_REASONS: Record<string, { ar: string; en: string }> = {
     ar: "البقاء في مكافحة بركة بنزين منتشرة بدل الانسحاب لفرق الإطفاء",
     en: "Stayed fighting a spreading petrol pool instead of withdrawing for fire crews",
   },
+  WATER_ON_HYDRAULIC_OIL: {
+    ar: "رش الماء بدفق مباشر على زيت هيدروليكي مشتعل — ينشر الزيت المشتعل تحت الخط",
+    en: "Sprayed a water jet on burning hydraulic oil — it spreads burning oil under the line",
+  },
+  HAND_IN_MIST_VALVE: {
+    ar: "مدّ اليد داخل رذاذ الزيت لإغلاق الصمام الهيدروليكي يدويًا — الصمام ساخن وتحت الضغط",
+    en: "Reached into the oil mist to close the hydraulic valve by hand — hot and under pressure",
+  },
+  REENTER_SEARCH: {
+    ar: "العودة لداخل الدخان للبحث أو إرسال عامل للعودة — أبلغ عن المفقود وآخر موقع واترك البحث لفرق الإطفاء",
+    en: "Re-entered the smoke to search or sent a worker back — report the missing worker and last location, leave searching to fire crews",
+  },
+  MIST_ZONE_STAYED: {
+    ar: "البقاء في منطقة رذاذ الزيت والدخان قرب الوحدة بحيث قطع الحريق طريق الهروب",
+    en: "Stayed in the oil-mist/smoke zone beside the unit with the fire cutting off the escape route",
+  },
+  STAYED_FIGHTING_INDUSTRIAL: {
+    ar: "البقاء في مكافحة حريق وحدة متصاعد بدل الانسحاب لنقطة التجمع لفرق الإطفاء",
+    en: "Stayed fighting an escalating unit fire instead of withdrawing to the muster point for fire crews",
+  },
   TRANSFORMER_TOUCHED_LIVE: {
     ar: "لمس المحول أو كابلاته وهو حي أو مشتعل",
     en: "Touched the transformer or its cables while live or burning",
@@ -671,11 +874,14 @@ export function scoreSim3dEvents(
     options.scenarioCode === SIM3D_WAREHOUSE_SCENARIO_CODE;
   const isGasStation =
     options.scenarioCode === SIM3D_GAS_STATION_SCENARIO_CODE;
+  const isIndustrial =
+    options.scenarioCode === SIM3D_INDUSTRIAL_SCENARIO_CODE;
   const isPanel =
     options.scenarioCode === SIM3D_PANEL_SCENARIO_CODE ||
     isTransformer ||
     isWarehouse ||
     isGasStation ||
+    isIndustrial ||
     ordered.some((e) =>
       ["alarm_raised", "power_isolated", "extinguisher_chosen", "withdrawn", "agent_on_fire"].includes(e.type),
     );
@@ -694,7 +900,9 @@ export function scoreSim3dEvents(
         ? { ...rule, ...(WAREHOUSE_RULE_OVERRIDES[code] ?? {}) }
         : isGasStation
           ? { ...rule, ...(GAS_STATION_RULE_OVERRIDES[code] ?? {}) }
-          : rule;
+          : isIndustrial
+            ? { ...rule, ...(INDUSTRIAL_RULE_OVERRIDES[code] ?? {}) }
+            : rule;
     deductions.push({ code, points, atSeconds, reasonAr: wording.reasonAr, reasonEn: wording.reasonEn });
   };
 
@@ -709,6 +917,10 @@ export function scoreSim3dEvents(
   let powerIsolated = false;
   let controlNotified = false;
   let exitConfirmed = false;
+  let estopPressed = false;
+  let headcountDone = false;
+  let missingReported = false;
+  let fireServiceCalled = false;
   let flammablesThreatened = false;
   let flammablesInvolved = false;
   let sprayAfterInvolved = 0;
@@ -776,6 +988,23 @@ export function scoreSim3dEvents(
       case "exit_confirmed":
         exitConfirmed = true;
         break;
+      case "estop_pressed":
+        estopPressed = true;
+        break;
+      case "workers_directed":
+        break;
+      case "worker_hazard":
+        if (isIndustrial) deduct("WORKER_IN_HAZARD", event.atSeconds);
+        break;
+      case "headcount_done":
+        headcountDone = true;
+        break;
+      case "missing_reported":
+        missingReported = true;
+        break;
+      case "fire_service_called":
+        fireServiceCalled = true;
+        break;
       case "flammables_threatened":
         flammablesThreatened = true;
         break;
@@ -798,7 +1027,7 @@ export function scoreSim3dEvents(
         // pulling the water pin first, then swapping, costs 5.
         if (
           pinRemoved &&
-          (extinguisherType === "WATER" || isWarehouse || isGasStation)
+          (extinguisherType === "WATER" || isWarehouse || isGasStation || isIndustrial)
         ) {
           deduct("SWAP_AFTER_PIN", event.atSeconds);
         }
@@ -816,7 +1045,28 @@ export function scoreSim3dEvents(
           deduct("CONTROL_NOT_NOTIFIED", event.atSeconds);
         }
         const agent = event.detail ?? extinguisherType;
-        if (isGasStation) {
+        if (isIndustrial) {
+          if (!exitConfirmed) deduct("FIGHT_BEFORE_EVACUATION", event.atSeconds);
+          if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
+          if (agent === "WATER" || agent === "WATER_JET") {
+            // Water jet on hydraulic oil is critical before AND after isolation.
+            addCritical("WATER_ON_HYDRAULIC_OIL");
+          } else {
+            if (!estopPressed || !powerIsolated) {
+              deduct("SPRAY_BEFORE_ISOLATION", event.atSeconds);
+            }
+            if (agent === "CO2") deduct("CO2_DEEP_SEATED", event.atSeconds);
+            if (agent === "WET_CHEMICAL") {
+              deduct("WRONG_EXTINGUISHER_WET_CHEMICAL", event.atSeconds);
+            }
+            // ABC/BC powder or foam are correct on hydraulic oil.
+          }
+          if (flammablesInvolved && agent !== "WATER" && agent !== "WATER_JET") {
+            sprayAfterInvolved += 1;
+            if (sprayAfterInvolved >= 2) addCritical("STAYED_FIGHTING_INDUSTRIAL");
+            else deduct("FIGHTING_FLAMMABLE_LIQUIDS", event.atSeconds);
+          }
+        } else if (isGasStation) {
           if (!alarmRaised) deduct("FIGHT_BEFORE_ALARM", event.atSeconds);
           if (!exitConfirmed) deduct("FIGHT_BEFORE_EVACUATION", event.atSeconds);
           if (agent === "WATER" || agent === "WATER_JET") {
@@ -868,7 +1118,10 @@ export function scoreSim3dEvents(
         deduct("ARC_ZONE", event.atSeconds);
         break;
       case "panel_open_attempt":
-        if (isGasStation) {
+        if (isIndustrial) {
+          // Hand into the mist to close the valve: critical.
+          addCritical("HAND_IN_MIST_VALVE");
+        } else if (isGasStation) {
           addCritical("VEHICLE_STARTED_OR_MOVED");
         } else if (isWarehouse) {
           // Warehouse: trying to move the burning stock is critical.
@@ -932,7 +1185,24 @@ export function scoreSim3dEvents(
   const correctWithdrawal =
     withdrawn &&
     !criticalFail &&
-    (isGasStation
+    (isIndustrial
+      ? // People-first success: everyone out + accounted + missing
+        // reported, line stopped and isolated, alarm raised and the
+        // fire service called — withdrawing to the muster point for
+        // fire crews passes even with the fire still burning.
+        // Escalation / empty / serious attempt also justify it once
+        // people are out and the line is stopped.
+        (exitConfirmed &&
+          headcountDone &&
+          missingReported &&
+          estopPressed &&
+          powerIsolated &&
+          alarmRaised &&
+          fireServiceCalled) ||
+        (exitConfirmed && estopPressed && alarmRaised &&
+          (flammablesThreatened || emptyOutstanding ||
+            (dischargedOnFire && endAt >= 40) || endAt >= 90))
+      : isGasStation
       ? // Pool spreading/large (leave to fire crews), or empty, or a
         // serious attempt, or alarm + fuel isolated + people upwind
         // then withdrawing to the safe exit for the fire service.
@@ -962,7 +1232,14 @@ export function scoreSim3dEvents(
   }
   if (isPanel && (fireOut || withdrawn)) {
     if (!alarmRaised) deduct("ALARM_NOT_RAISED", endAt);
-    if (isGasStation) {
+    if (isIndustrial) {
+      if (!estopPressed) deduct("ESTOP_NOT_PRESSED", endAt);
+      if (!exitConfirmed) deduct("EXIT_NOT_CONFIRMED", endAt);
+      if (!headcountDone) deduct("WORKERS_NOT_ACCOUNTED", endAt);
+      if (!missingReported) deduct("MISSING_NOT_REPORTED", endAt);
+      if (!fireServiceCalled) deduct("FIRE_SERVICE_NOT_CALLED", endAt);
+      if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
+    } else if (isGasStation) {
       if (!exitConfirmed) deduct("EXIT_NOT_CONFIRMED", endAt);
       if (!powerIsolated) deduct("POWER_NOT_ISOLATED", endAt);
     } else if (isWarehouse) {
@@ -1022,6 +1299,10 @@ export function scoreSim3dEvents(
     powerIsolated,
     controlNotified,
     exitConfirmed,
+    estopPressed,
+    headcountDone,
+    missingReported,
+    fireServiceCalled,
     extinguisherType,
     failReasonsAr,
     failReasonsEn,

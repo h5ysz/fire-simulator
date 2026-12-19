@@ -4,7 +4,7 @@ import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
 // Staff-only preview of the interactive 3D simulators. Lives under the
 // authenticated (app) layout, so trainees never reach it; the trainee
 // flow mounts the same component inside the attempt runner.
-// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer | ?room=warehouse | ?room=gas-station
+// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer | ?room=warehouse | ?room=gas-station | ?room=industrial
 const ROOMS = {
   kitchen: {
     scenarioCode: "KITCHEN_OIL_FIRE",
@@ -51,6 +51,15 @@ const ROOMS = {
     tabAr: "محطة البنزين",
     tabEn: "Gas station",
   },
+  industrial: {
+    scenarioCode: "INDUSTRIAL_EQUIPMENT_FIRE",
+    titleAr: "معاينة المحاكي ثلاثي الأبعاد — المنطقة الصناعية",
+    titleEn: "3D simulator preview — Industrial area",
+    descEn:
+      "3D simulator preview (staff only) — hydraulic unit at the end of line 3 spraying oil mist: e-stop, direct operators/workers to muster, alarm, isolate, call fire service, headcount + report the missing worker, choose ABC/foam/CO₂/wet chemical/water.",
+    tabAr: "المنطقة الصناعية",
+    tabEn: "Industrial area",
+  },
 } as const;
 
 type PreviewRoom = keyof typeof ROOMS;
@@ -62,7 +71,7 @@ export default async function Simulator3DPreviewPage({
 }) {
   const { room } = await searchParams;
   const activeRoom: PreviewRoom =
-    room === "panel" || room === "transformer" || room === "warehouse" || room === "gas-station"
+    room === "panel" || room === "transformer" || room === "warehouse" || room === "gas-station" || room === "industrial"
       ? room
       : "kitchen";
   const active = ROOMS[activeRoom];

@@ -32,6 +32,7 @@ import {
   SIM3D_RUBRIC,
   SIM3D_TRANSFORMER_RUBRIC,
   SIM3D_GAS_STATION_RUBRIC,
+  SIM3D_INDUSTRIAL_RUBRIC,
   SIM3D_WAREHOUSE_RUBRIC,
   scoreSim3dEvents,
   type Sim3dEvent,
@@ -72,6 +73,11 @@ interface HudState {
   powerIsolated: boolean;
   controlNotified: boolean;
   controlPending: boolean;
+  estopPressed: boolean;
+  headcountDone: boolean;
+  missingReported: boolean;
+  fireServiceCalled: boolean;
+  workersOut: number;
   extinguisherType: string | null;
   arcWarning: boolean;
   nearBracket: boolean;
@@ -102,6 +108,11 @@ const INITIAL_HUD: HudState = {
   powerIsolated: false,
   controlNotified: false,
   controlPending: false,
+  estopPressed: false,
+  headcountDone: false,
+  missingReported: false,
+  fireServiceCalled: false,
+  workersOut: 0,
   extinguisherType: null,
   arcWarning: false,
   nearBracket: false,
@@ -590,6 +601,29 @@ interface FlameSpriteData { cx: number; cz: number; baseY: number; w: number; h:
 interface SmokeSpriteData { h: number; x: number; z: number; sp: number; rot: number }
 interface ParticleSeed { a: number; r: number; h: number; sp: number; drift: number; sw: number }
 
+/** Industrial area: one animated hi-vis worker with a behaviour role. */
+interface IndustrialWorker {
+  id: string;
+  ar: string;
+  en: string;
+  role: "push" | "frozen" | "belongings" | "normal";
+  group: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  muster: THREE.Vector3;
+  directed: boolean;
+  arrived: boolean;
+  hazardEmitted: boolean;
+  /** Behaviour phase (push: 0 to panel, 1 retreating; belongings: 0 out, 1 back, 2 out). */
+  phase: number;
+  speed: number;
+  walkPhase: number;
+  baseX: number;
+  baseZ: number;
+}
+
 interface SceneRefs {
   scene: THREE.Scene;
   hemiLight: THREE.HemisphereLight;
@@ -625,7 +659,7 @@ interface SceneRefs {
   // ── Room-general / choice-room refs (kitchen: inert defaults) ──
   // Choice rooms (panel + transformer yard) share alarm / isolation /
   // extinguisher-choice / arc-zone / withdrawal mechanics.
-  kind: "kitchen" | "panel" | "transformer" | "warehouse" | "gas-station";
+  kind: "kitchen" | "panel" | "transformer" | "warehouse" | "gas-station" | "industrial";
   isChoice: boolean;
   /** Assessed live zone: crossing barrierZ toward the hazard. */
   arcZone: { minX: number; maxX: number; barrierZ: number } | null;
@@ -651,6 +685,18 @@ interface SceneRefs {
   customers?: THREE.Group[];
   /** Gas station: petrol pool mesh (grows while fuel feeds it). */
   poolMesh?: THREE.Mesh | null;
+  /** Industrial: animated workers (2 operators + 3 visible workers). */
+  workers?: IndustrialWorker[];
+  /** Industrial: oil-mist cone sprites. */
+  mistSprites?: THREE.Sprite[];
+  /** Industrial: line-3 conveyor rollers (stop on e-stop). */
+  lineRollers?: THREE.Mesh[];
+  /** Industrial: muster point centre. */
+  musterPos?: THREE.Vector3;
+  /** Industrial: radio/report point. */
+  radioPos?: THREE.Vector3;
+  /** Industrial: energy isolator cabinet. */
+  isolatorPos?: THREE.Vector3;
   arcLight: THREE.PointLight | null;
   arcSprites: THREE.Sprite[];
   sparks: THREE.Points | null;
@@ -4133,6 +4179,654 @@ function buildGasStation(): SceneRefs {
   };
 }
 
+function buildIndustrial(): SceneRefs {
+  // Yaser's site scenario «حريق في معدات تصنيع صناعية»: hydraulic
+  // power unit at the end of line 3 spraying a fine oil mist, flames
+  // around the pump housing, line still running, emergency stop 8 m
+  // away, two operators trying to reach the control panel through the
+  // mist. People are the heart of this room: animated hi-vis workers
+  // (one pushing through the mist, one frozen, one returning for
+  // belongings, others evacuating on alarm/direction) must be
+  // directed to the muster point, accounted by headcount (one
+  // missing), and the missing worker reported — never sent back.
+  resetRnd();
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x14181e);
+  scene.fog = new THREE.Fog(0x161a20, 15, 32);
+
+  const glowTex = softCircleTexture("rgba(255,190,90,1)", "rgba(255,90,0,0)");
+  const smokeTex = softCircleTexture("rgba(46,44,46,.92)", "rgba(34,32,34,0)");
+  const dropTex = softCircleTexture("rgba(255,255,255,1)", "rgba(255,255,255,0)");
+  const flameTex = flameTexture();
+
+  M = {
+    floor: new THREE.MeshStandardMaterial({ map: concreteFloorTexture(), roughness: 0.55, metalness: 0.06 }),
+    wall: protoMat(0xb9bec2, 0.9),
+    ceil: protoMat(0x8d939b, 0.85),
+    cab: protoMat(0x1d4ed8, 0.45, 0.3),
+    cabFace: protoMat(0xe8eaec, 0.4, 0.2),
+    counter: protoMat(0x39424c, 0.5, 0.4),
+    tile: protoMat(0x707a85, 0.6, 0.3),
+    steel: protoMat(0xb9bec6, 0.32, 0.55),
+    steelDark: protoMat(0x565d66, 0.42, 0.5),
+    black: protoMat(0x141518, 0.5, 0.3),
+    glassDark: protoMat(0x14202c, 0.15, 0.6),
+    red: protoMat(0xc81e1e, 0.32, 0.25),
+    redDark: protoMat(0x8f1210, 0.4, 0.2),
+    brass: protoMat(0xc9a24d, 0.32, 0.6),
+    rubber: protoMat(0x1b1c1e, 0.85),
+    white: protoMat(0xf2efe9, 0.5),
+    olive: protoMat(0x2e4023, 0.25, 0.1),
+    amber: protoMat(0x5c3a14, 0.25, 0.1),
+  };
+  const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = scene, shadow = true) =>
+    protoBox(w, h, d, material, x, y, z, parent, shadow);
+  const cyl = (rt: number, rb: number, h: number, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = scene, seg = 28) =>
+    protoCyl(rt, rb, h, material, x, y, z, parent, seg);
+  const sign = (lines: string[], bg: string, w: number, h: number, x: number, y: number, z: number, rotY = 0) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: plateTexture(lines, bg, "#ffffff", 768, Math.max(160, Math.round(768 * h / w))) }),
+    );
+    mesh.rotation.y = rotY;
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    return mesh;
+  };
+
+  const FIRE_POS = new THREE.Vector3(3.2, 0.55, -4.55);
+
+  const hemiLight = new THREE.HemisphereLight(0xdceaff, 0x2a241c, 0.8);
+  scene.add(hemiLight);
+  const ceilLight = new THREE.DirectionalLight(0xfff2dd, 1.15);
+  ceilLight.position.set(-4, 7, 3);
+  ceilLight.castShadow = true;
+  ceilLight.shadow.mapSize.set(1024, 1024);
+  ceilLight.shadow.camera.left = -8;
+  ceilLight.shadow.camera.right = 8;
+  ceilLight.shadow.camera.top = 8;
+  ceilLight.shadow.camera.bottom = -8;
+  ceilLight.shadow.bias = -0.0004;
+  scene.add(ceilLight);
+  const fillLight = new THREE.DirectionalLight(0xdfeaff, 0.38);
+  fillLight.position.set(3, 4, 5);
+  scene.add(fillLight);
+  const fireLight = new THREE.PointLight(0xff7a1e, 30, 10, 1.8);
+  fireLight.position.set(FIRE_POS.x - 0.3, 1.5, FIRE_POS.z + 0.5);
+  scene.add(fireLight);
+  const fireLight2 = new THREE.PointLight(0xffa63e, 12, 7, 1.8);
+  fireLight2.position.set(FIRE_POS.x, 0.9, FIRE_POS.z + 0.8);
+  scene.add(fireLight2);
+
+  // ── Hall shell ──
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(13, 12.4), M.floor);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0, -0.2);
+  floor.receiveShadow = true;
+  scene.add(floor);
+  box(13, 4.6, 0.2, M.wall, 0, 2.3, -6.05, scene, false); // north
+  box(13, 4.6, 0.2, M.wall, 0, 2.3, 5.7, scene, false); // south
+  box(0.2, 4.6, 12.4, M.wall, -6.4, 2.3, -0.2, scene, false); // west
+  box(0.2, 4.6, 12.4, M.wall, 6.4, 2.3, -0.2, scene, false); // east
+  box(13, 0.18, 12.4, M.ceil, 0, 4.65, -0.2, scene, false);
+  // Wall band + high windows (north/east) + roof trusses + lights
+  box(13, 0.5, 0.06, protoMat(0x1d4ed8, 0.6), 0, 3.55, -5.93, scene, false);
+  box(13, 0.5, 0.06, protoMat(0x1d4ed8, 0.6), 0, 3.55, 5.58, scene, false);
+  for (const wx of [-4.5, -1.5, 1.5, 4.5]) {
+    box(2.2, 0.95, 0.05, protoMat(0x9fc4e8, 0.2, 0.3), wx, 3.9, -5.93, scene, false);
+    box(2.2, 0.95, 0.05, protoMat(0x9fc4e8, 0.2, 0.3), wx, 3.9, 5.58, scene, false);
+  }
+  for (const tz of [-4.2, -1.2, 1.8, 4.6]) {
+    box(12.6, 0.16, 0.16, M.steelDark, 0, 4.35, tz, scene, false);
+    for (const lx of [-3.6, 0, 3.6]) {
+      const lamp = box(1.5, 0.07, 0.42, new THREE.MeshBasicMaterial({ color: 0xf4f8ff }), lx, 4.22, tz, scene, false);
+      lamp.castShadow = false;
+    }
+  }
+  // Columns with hazard bases
+  for (const [cx, cz] of [[-5.9, -3.4], [5.9, -3.4], [-5.9, 1.4], [5.9, 1.4]] as const) {
+    box(0.34, 4.6, 0.34, M.steelDark, cx, 2.3, cz);
+    box(0.42, 0.7, 0.42, protoMat(0xf2c41c, 0.6), cx, 0.35, cz);
+  }
+  sign(["المنطقة الصناعية", "INDUSTRIAL AREA", "خط إنتاج 3 • PRODUCTION LINE 3"], "#12233a", 3.6, 0.95, -2.6, 2.95, -5.92);
+
+  // Floor markings: green walkway to muster/exit, yellow hazard box
+  // around line 3 + hydraulic unit, red mist-zone boundary.
+  const strip = (w: number, d: number, x: number, z: number, color: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.014, z);
+    m.renderOrder = 3;
+    scene.add(m);
+  };
+  strip(0.12, 8.6, -4.55, 0.9, 0x1e9e57);
+  strip(0.12, 8.6, -3.55, 0.9, 0x1e9e57);
+  for (let i = 0; i < 6; i += 1) strip(0.55, 0.14, -4.05, 4.4 - i * 1.35, 0x1e9e57);
+  strip(10.4, 0.12, -0.4, -3.05, 0xf2c41c);
+  strip(0.12, 2.6, -5.55, -4.35, 0xf2c41c);
+  strip(0.12, 2.6, 4.75, -4.35, 0xf2c41c);
+  strip(4.1, 0.14, 2.75, -3.05, 0xc81e1e); // mist-zone line (east segment)
+  // Muster box (green) in the south-west corner
+  strip(2.1, 0.1, -4.55, 3.35, 0x1e9e57);
+  strip(2.1, 0.1, -4.55, 5.0, 0x1e9e57);
+  strip(0.1, 1.7, -5.58, 4.18, 0x1e9e57);
+  strip(0.1, 1.7, -3.52, 4.18, 0x1e9e57);
+
+  // ── Production line 3 (conveyor, still running) ──
+  const lineRollers: THREE.Mesh[] = [];
+  const indicatorMats: THREE.MeshBasicMaterial[] = [];
+  box(7.0, 0.14, 0.95, M.steelDark, -1.15, 0.92, -4.55); // belt bed
+  box(7.0, 0.05, 0.8, M.rubber, -1.15, 1.01, -4.55, scene, false); // belt
+  for (let i = 0; i < 16; i += 1) {
+    const roller = cyl(0.055, 0.055, 0.82, M.steel, -4.45 + i * 0.44, 0.97, -4.55, scene, 14);
+    roller.rotation.x = Math.PI / 2;
+    lineRollers.push(roller);
+  }
+  for (const lx of [-4.4, -2.4, -0.4, 1.6]) {
+    box(0.12, 0.92, 0.12, M.steelDark, lx, 0.46, -4.95);
+    box(0.12, 0.92, 0.12, M.steelDark, lx, 0.46, -4.15);
+    box(0.12, 0.1, 0.9, M.steelDark, lx, 0.12, -4.55);
+  }
+  // Guard rails + products on the belt + machine housings along the line
+  for (const gz of [-5.02, -4.08]) {
+    const rail = cyl(0.025, 0.025, 7.0, protoMat(0xf2c41c, 0.55, 0.2), -1.15, 1.32, gz, scene, 12);
+    rail.rotation.z = Math.PI / 2;
+  }
+  for (const [px, pc] of [[-3.9, 0xc8a165], [-2.5, 0x9db8d2], [-1.1, 0xc8a165], [0.35, 0xb7c9a8], [1.7, 0xc8a165]] as const) {
+    box(0.62, 0.48, 0.58, protoMat(pc, 0.8), px, 1.28, -4.55);
+    box(0.64, 0.06, 0.6, M.steelDark, px, 1.55, -4.55, scene, false);
+  }
+  for (const mx of [-3.6, -0.6]) {
+    box(1.5, 1.15, 0.7, M.cab, mx, 1.85, -5.35); // press housing behind belt
+    box(1.1, 0.5, 0.05, M.glassDark, mx, 2.0, -4.98, scene, false);
+    const runLight = new THREE.MeshBasicMaterial({ color: 0x2eff6a });
+    runLight.userData.base = 0x2eff6a;
+    indicatorMats.push(runLight);
+    const lampMesh = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), runLight);
+    lampMesh.position.set(mx + 0.55, 2.52, -5.1);
+    scene.add(lampMesh);
+    cyl(0.02, 0.02, 0.18, M.steelDark, mx + 0.55, 2.42, -5.1, scene, 8);
+  }
+  sign(["خط 3", "LINE 3", "يعمل • RUNNING"], "#14532d", 1.15, 0.62, -2.1, 2.35, -5.92);
+
+  // ── Hydraulic power unit at the end of line 3 (the fire) ──
+  const unit = new THREE.Group();
+  unit.position.set(FIRE_POS.x, 0, FIRE_POS.z);
+  scene.add(unit);
+  box(1.7, 0.16, 1.15, M.steelDark, 0, 0.08, 0, unit); // skid
+  box(1.45, 0.95, 0.95, protoMat(0x2e6b46, 0.45, 0.35), 0.1, 0.63, 0, unit); // oil tank
+  box(1.5, 0.1, 1.0, M.steelDark, 0.1, 1.15, 0, unit, false);
+  const motor = cyl(0.3, 0.3, 0.85, protoMat(0x2456a6, 0.4, 0.4), -0.25, 1.42, -0.18, unit, 24);
+  motor.rotation.z = Math.PI / 2;
+  for (let i = 0; i < 6; i += 1) {
+    const fin = box(0.8, 0.05, 0.06, M.steelDark, -0.25, 1.42, -0.18, unit, false);
+    fin.rotation.x = (i / 6) * Math.PI;
+    fin.position.y = 1.42 + Math.sin((i / 6) * Math.PI * 2) * 0.3;
+    fin.position.z = -0.18 + Math.cos((i / 6) * Math.PI * 2) * 0.3;
+  }
+  // Pump housing (flames here) + coupling guard
+  const pump = cyl(0.34, 0.38, 0.5, protoMat(0x8a4a1c, 0.5, 0.4), 0.42, 1.35, 0.22, unit, 24);
+  pump.rotation.x = Math.PI / 2;
+  box(0.55, 0.4, 0.35, protoMat(0xf2c41c, 0.55, 0.2), 0.05, 1.32, 0.25, unit, false);
+  // Scorch marks around pump housing / hoses
+  box(0.8, 0.5, 0.06, protoMat(0x17120e, 0.95), 0.35, 1.1, 0.5, unit, false);
+  box(0.5, 0.7, 0.06, protoMat(0x17120e, 0.95), -0.35, 0.85, 0.5, unit, false);
+  // Hydraulic hoses: unit -> line, and the split hose spraying mist
+  unit.add(hoseMesh([
+    new THREE.Vector3(-0.5, 1.25, 0.3), new THREE.Vector3(-1.1, 1.1, 0.45),
+    new THREE.Vector3(-1.8, 1.05, 0.35), new THREE.Vector3(-2.4, 1.0, 0.1),
+  ], 0.035));
+  unit.add(hoseMesh([
+    new THREE.Vector3(0.3, 1.5, 0.35), new THREE.Vector3(-0.15, 1.45, 0.62),
+    new THREE.Vector3(-0.55, 1.2, 0.75), new THREE.Vector3(-0.8, 0.9, 0.8),
+  ], 0.03));
+  // Hand valve wheel on the west face — inside the mist (temptation)
+  const valveWheel = new THREE.Group();
+  valveWheel.position.set(-0.78, 1.05, 0.35);
+  unit.add(valveWheel);
+  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 10, 28), M.red);
+  wheelRim.rotation.y = Math.PI / 2;
+  wheelRim.castShadow = true;
+  valveWheel.add(wheelRim);
+  for (let i = 0; i < 3; i += 1) {
+    const spoke = box(0.03, 0.32, 0.03, M.red, 0, 0, 0, valveWheel, false);
+    spoke.rotation.x = (i / 3) * Math.PI;
+  }
+  const valveStem = cyl(0.035, 0.035, 0.3, M.brass, 0.12, 0, 0, valveWheel, 12);
+  valveStem.rotation.z = Math.PI / 2;
+  // Pressure gauge + filler cap + sight glass
+  const gauge = cyl(0.09, 0.09, 0.04, M.white, -0.45, 1.62, 0.42, unit, 20);
+  gauge.rotation.x = Math.PI / 2.6;
+  cyl(0.07, 0.07, 0.09, M.black, 0.62, 1.24, -0.3, unit, 16);
+  box(0.07, 0.55, 0.04, protoMat(0xd8a017, 0.3, 0.2), 0.72, 0.65, 0.49, unit, false);
+  sign(["وحدة هيدروليكية", "HYDRAULIC UNIT", "⚠ رذاذ زيت مضغوط • PRESSURISED OIL MIST"], "#8f1210", 1.7, 0.72, FIRE_POS.x, 2.45, -5.92);
+  // Oil pool sheen under/around the unit
+  const poolMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1208, roughness: 0.15, metalness: 0.35,
+    emissive: 0xff5a00, emissiveIntensity: 0.3,
+  });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.05, 36), poolMat);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(FIRE_POS.x - 0.2, 0.02, FIRE_POS.z + 0.55);
+  pool.scale.set(1.35, 0.85, 1);
+  pool.receiveShadow = true;
+  scene.add(pool);
+  // Oil-mist cone sprites drifting west toward the control panel
+  const mistSprites: THREE.Sprite[] = [];
+  for (let i = 0; i < 16; i += 1) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, opacity: 0.3, color: 0xd8c9a8, depthWrite: false,
+    }));
+    sp.userData.t = rnd();
+    sp.userData.off = (rnd() - 0.5) * 0.9;
+    sp.userData.rise = (rnd() - 0.5) * 0.5;
+    sp.renderOrder = 12;
+    scene.add(sp);
+    mistSprites.push(sp);
+  }
+
+  // ── Control panel the operators are trying to reach ──
+  box(0.85, 1.7, 0.45, M.cabFace, 1.15, 0.95, -5.05);
+  box(0.68, 0.55, 0.05, M.glassDark, 1.15, 1.42, -4.8, scene, false);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.6, 0.46),
+    new THREE.MeshBasicMaterial({
+      map: plateTexture(["⚠ ضغط هيدروليكي", "HYDRAULIC PRESSURE", "خط 3 يعمل • LINE 3 RUNNING"], "#3a0d05", "#ffb03a", 640, 420),
+    }),
+  );
+  screen.position.set(1.15, 1.42, -4.77);
+  scene.add(screen);
+  for (let i = 0; i < 4; i += 1) {
+    const btnMat = new THREE.MeshBasicMaterial({ color: [0x2eff6a, 0xf2c41c, 0xc81e1e, 0x38bdf8][i] });
+    btnMat.userData.base = [0x2eff6a, 0xf2c41c, 0xc81e1e, 0x38bdf8][i];
+    indicatorMats.push(btnMat);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 14), btnMat);
+    b.rotation.x = Math.PI / 2;
+    b.position.set(0.92 + i * 0.16, 1.02, -4.8);
+    scene.add(b);
+  }
+  sign(["لوحة التحكم", "CONTROL PANEL"], "#12233a", 0.95, 0.42, 1.15, 2.15, -5.2);
+
+  // ── Emergency stop pedestal, 8 m from the hydraulic unit ──
+  const estopGroup = new THREE.Group();
+  estopGroup.position.set(0.8, 0, 3.05);
+  scene.add(estopGroup);
+  box(0.34, 1.05, 0.3, protoMat(0xf2c41c, 0.55, 0.25), 0, 0.53, 0, estopGroup);
+  box(0.44, 0.08, 0.4, M.steelDark, 0, 0.04, 0, estopGroup, false);
+  const estopMat = new THREE.MeshStandardMaterial({ color: 0xd8a017, roughness: 0.45, metalness: 0.3 });
+  box(0.4, 0.42, 0.07, estopMat, 0, 1.18, -0.1, estopGroup);
+  const mushroom = cyl(0.09, 0.105, 0.08, M.red, 0, 1.22, -0.17, estopGroup, 24);
+  mushroom.rotation.x = Math.PI / 2;
+  cyl(0.05, 0.05, 0.04, M.black, 0, 1.02, -0.15, estopGroup, 18).rotation.x = Math.PI / 2;
+  sign(["إيقاف طارئ", "EMERGENCY STOP", "إيقاف الخط 3 • STOP LINE 3"], "#8a6100", 1.15, 0.6, 0.8, 1.85, 2.92, Math.PI);
+  cyl(0.025, 0.025, 0.5, M.steelDark, 0.8, 1.55, 3.05, scene, 10);
+
+  // ── South wall: exit, muster board, radio, alarm, isolator ──
+  box(1.16, 2.24, 0.1, protoMat(0x2e5d43, 0.55, 0.25), -4.55, 1.12, 5.58, scene, false);
+  box(0.42, 0.55, 0.04, M.glassDark, -4.55, 1.58, 5.52, scene, false);
+  const pushBar = cyl(0.025, 0.025, 0.92, M.steel, -4.55, 1.02, 5.5, scene, 14);
+  pushBar.rotation.z = Math.PI / 2;
+  const exitSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 0.3),
+    new THREE.MeshStandardMaterial({ map: exitSignTexture(), roughness: 0.5, emissive: 0x0a7a3d, emissiveIntensity: 0.4 }),
+  );
+  exitSign.rotation.y = Math.PI;
+  exitSign.position.set(-4.55, 2.48, 5.56);
+  scene.add(exitSign);
+  sign(["نقطة التجمع", "MUSTER POINT", "عدّ الحضور هنا • HEADCOUNT HERE", "ممنوع العودة • NO RE-ENTRY"], "#14532d", 1.7, 0.95, -4.55, 3.15, 5.58, Math.PI);
+  // Headcount board with roster (6 names, one will be missing)
+  box(0.78, 1.0, 0.06, M.white, -3.95, 1.62, 5.56, scene, false);
+  sign(["قائمة العمال 6", "ROSTER: 6", "مشغّل 1 • مشغّل 2", "عامل أ • ب • ج • د"], "#12233a", 0.72, 0.92, -3.95, 1.62, 5.52, Math.PI);
+  // Radio / report point
+  box(0.5, 0.68, 0.14, M.counter, -3.15, 1.42, 5.52);
+  box(0.34, 0.24, 0.04, M.glassDark, -3.15, 1.58, 5.44, scene, false);
+  box(0.1, 0.3, 0.07, M.black, -2.82, 1.4, 5.48, scene, false); // handset
+  const radioLight = new THREE.MeshBasicMaterial({ color: 0x2eff6a });
+  radioLight.userData.base = 0x2eff6a;
+  indicatorMats.push(radioLight);
+  const rl = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), radioLight);
+  rl.position.set(-3.32, 1.82, 5.46);
+  scene.add(rl);
+  sign(["نقطة اللاسلكي / البلاغ", "RADIO / REPORT POINT", "اتصل بالإطفاء • أبلغ عن المفقود", "CALL FIRE SERVICE • REPORT MISSING"], "#12233a", 1.35, 0.78, -3.15, 2.45, 5.58, Math.PI);
+  // Alarm call point
+  const alarmMat = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.45 });
+  box(0.26, 0.36, 0.08, alarmMat, -2.3, 1.42, 5.56);
+  box(0.14, 0.14, 0.03, M.white, -2.3, 1.48, 5.51, scene, false);
+  box(0.16, 0.05, 0.03, M.black, -2.3, 1.32, 5.51, scene, false);
+  sign(["نقطة إنذار الحريق", "FIRE ALARM", "اضغط هنا • PRESS"], "#8f1210", 0.72, 0.46, -2.3, 1.98, 5.58, Math.PI);
+  const sounder = cyl(0.09, 0.1, 0.05, M.red, -2.3, 2.42, 5.54, scene, 24);
+  sounder.rotation.x = Math.PI / 2;
+  // Energy isolator cabinet (electrical + hydraulic)
+  const isolatorMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.5, metalness: 0.35 });
+  box(0.72, 1.15, 0.24, isolatorMat, -1.35, 1.42, 5.48);
+  box(0.56, 0.9, 0.04, protoMat(0xf2c41c, 0.55, 0.2), -1.35, 1.42, 5.35, scene, false);
+  const isoHandle = box(0.09, 0.42, 0.09, M.red, -1.35, 1.42, 5.28, scene, false);
+  isoHandle.rotation.z = 0.5;
+  sign(["عزل الطاقة", "ENERGY ISOLATOR", "كهرباء + هيدروليك", "ELECTRICAL + HYDRAULIC"], "#8a6100", 1.05, 0.72, -1.35, 2.45, 5.58, Math.PI);
+
+  // ── Dressing: lockers (belongings), benches, barrels, pallet ──
+  for (let i = 0; i < 4; i += 1) {
+    box(0.42, 1.85, 0.45, protoMat(i % 2 ? 0x3f6212 : 0x365314, 0.55, 0.3), -6.05, 0.93, -2.45 + i * 0.48);
+    box(0.04, 0.3, 0.05, M.steel, -5.82, 1.15, -2.45 + i * 0.48, scene, false);
+  }
+  sign(["خزائن العمال", "LOCKERS"], "#365314", 0.95, 0.42, -6.22, 2.2, -1.75, Math.PI / 2);
+  box(0.5, 0.42, 0.34, protoMat(0x7c2d12, 0.8), -5.55, 0.21, -1.15); // belongings bag
+  sign(["مخزن العدة", "TOOL STORE", "آخر موقع للعامل د", "WORKER D LAST SEEN HERE"], "#5b3a1a", 1.35, 0.72, 5.35, 2.5, -5.92);
+  box(1.6, 0.1, 0.7, M.counter, 5.3, 0.95, -2.15); // workbench east
+  box(1.5, 0.85, 0.6, M.steelDark, 5.3, 0.45, -2.15);
+  for (const [bx, bz, bc] of [[5.45, 4.15, 0x2456a6], [4.85, 4.35, 0x2e6b46], [5.2, 3.6, 0x8a6100]] as const) {
+    cyl(0.3, 0.3, 0.9, protoMat(bc, 0.5, 0.35), bx, 0.45, bz, scene, 22);
+    cyl(0.31, 0.31, 0.06, M.steelDark, bx, 0.92, bz, scene, 22);
+  }
+  sign(["زيت هيدروليكي", "HYDRAULIC OIL"], "#12233a", 0.95, 0.42, 5.15, 1.45, 4.05, Math.PI);
+  for (let i = 0; i < 3; i += 1) box(1.05, 0.09, 0.85, protoMat(0xc8a165, 0.85), -5.4, 0.12 + i * 0.34, 2.3);
+  box(0.9, 0.55, 0.7, protoMat(0x9db8d2, 0.8), -5.4, 1.05, 2.3);
+
+  // ── Workers: 2 operators + 3 visible workers (roster of 6) ──
+  const buildWorker = (
+    id: string, ar: string, en: string,
+    role: IndustrialWorker["role"],
+    x: number, z: number, vest: number, helmet: number, skin: number,
+    muster: THREE.Vector3, speed: number,
+  ): IndustrialWorker => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.order = "YXZ"; // yaw then forward lean, for alive walking
+    scene.add(g);
+    const vestMat = protoMat(vest, 0.75);
+    const trouserMat = protoMat(0x2b3440, 0.85);
+    const skinMat = protoMat(skin, 0.7);
+    const stripeMat = protoMat(0xd7dde6, 0.35, 0.4);
+    const legL = new THREE.Group(); legL.position.set(-0.11, 0.84, 0); g.add(legL);
+    const legR = new THREE.Group(); legR.position.set(0.11, 0.84, 0); g.add(legR);
+    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legL);
+    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legR);
+    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legL, false);
+    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legR, false);
+    box(0.46, 0.64, 0.28, vestMat, 0, 1.16, 0, g); // hi-vis torso
+    box(0.48, 0.07, 0.3, stripeMat, 0, 1.08, 0, g, false); // reflective bands
+    box(0.48, 0.07, 0.3, stripeMat, 0, 1.32, 0, g, false);
+    box(0.1, 0.62, 0.05, stripeMat, 0, 1.16, 0.15, g, false);
+    const armL = new THREE.Group(); armL.position.set(-0.29, 1.42, 0); g.add(armL);
+    const armR = new THREE.Group(); armR.position.set(0.29, 1.42, 0); g.add(armR);
+    box(0.12, 0.6, 0.14, vestMat, 0, -0.28, 0, armL);
+    box(0.12, 0.6, 0.14, vestMat, 0, -0.28, 0, armR);
+    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armL, false);
+    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armR, false);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 20, 16), skinMat);
+    head.position.set(0, 1.66, 0);
+    head.castShadow = true;
+    g.add(head);
+    const helm = new THREE.Mesh(
+      new THREE.SphereGeometry(0.185, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      protoMat(helmet, 0.4, 0.15),
+    );
+    helm.position.set(0, 1.7, 0);
+    helm.castShadow = true;
+    g.add(helm);
+    cyl(0.21, 0.21, 0.025, protoMat(helmet, 0.4, 0.15), 0, 1.7, 0, g, 24);
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: plateTexture([ar, en], "#12233a", "#ffffff", 512, 192),
+      transparent: true, depthWrite: false,
+    }));
+    label.scale.set(0.92, 0.345, 1);
+    label.position.set(0, 2.12, 0);
+    label.renderOrder = 16;
+    g.add(label);
+    return {
+      id, ar, en, role, group: g, legL, legR, armL, armR, muster,
+      directed: false, arrived: false, hazardEmitted: false,
+      phase: 0, speed, walkPhase: rnd() * Math.PI * 2, baseX: x, baseZ: z,
+    };
+  };
+  const workers: IndustrialWorker[] = [
+    buildWorker("OPERATOR_1", "مشغّل 1", "OPERATOR 1", "push", -0.25, -1.15, 0xe8641c, 0xf2c41c, 0xc98d64, new THREE.Vector3(-5.25, 0, 4.35), 1.65),
+    buildWorker("OPERATOR_2", "مشغّل 2", "OPERATOR 2", "frozen", -1.3, -1.75, 0xe8641c, 0xf2c41c, 0x8a5a3b, new THREE.Vector3(-4.75, 0, 4.4), 1.6),
+    buildWorker("WORKER_A", "عامل أ", "WORKER A", "belongings", -2.7, -0.2, 0xd8e021, 0xffffff, 0xc98d64, new THREE.Vector3(-4.25, 0, 4.35), 1.7),
+    buildWorker("WORKER_B", "عامل ب", "WORKER B", "normal", -3.9, -3.15, 0xd8e021, 0x2456a6, 0x6b4429, new THREE.Vector3(-5.25, 0, 3.8), 1.6),
+    buildWorker("WORKER_C", "عامل ج", "WORKER C", "normal", 4.85, -0.85, 0xd8e021, 0xffffff, 0xc98d64, new THREE.Vector3(-4.7, 0, 3.78), 1.65),
+  ];
+  workers[0].group.rotation.y = Math.atan2(1.0 - -0.25, -3.9 - -1.15); // facing panel
+  workers[1].group.rotation.y = 0.5; // frozen, facing fire
+  workers[1].armL.rotation.z = 2.6; // arms raised, frozen
+  workers[1].armR.rotation.z = -2.6;
+  workers[2].group.rotation.y = Math.PI; // walking south (evacuating)
+  workers[3].group.rotation.y = 2.6;
+  workers[4].group.rotation.y = -2.2;
+
+  // ── Extinguisher choice point (south wall) ──
+  const unitSpecs: Array<{ type: ExtinguisherVariant; x: number; signAr: string; signEn: string; bg: string }> = [
+    { type: "DRY_POWDER_ABC", x: 0.35, signAr: "بودرة جافة ABC", signEn: "DRY POWDER ABC", bg: "#1d4ed8" },
+    { type: "FOAM_AFFF", x: 1.1, signAr: "رغوة AFFF", signEn: "FOAM AFFF — CLASS B", bg: "#8a6100" },
+    { type: "CO2", x: 1.85, signAr: "CO₂ ثاني أكسيد الكربون", signEn: "CO₂ — ELECTRICAL", bg: "#111111" },
+    { type: "WET_CHEMICAL", x: 2.6, signAr: "كيميائية رطبة K", signEn: "WET CHEMICAL — CLASS K", bg: "#7a4a12" },
+    { type: "WATER", x: 3.35, signAr: "ماء", signEn: "WATER — CLASS A", bg: "#8f1210" },
+  ];
+  const extUnits: SceneRefs["extUnits"] = [];
+  for (const spec of unitSpecs) {
+    const pos = new THREE.Vector3(spec.x, 0.82, 5.18);
+    box(0.24, 0.62, 0.045, M.steelDark, spec.x, 1.14, 5.46);
+    box(0.26, 0.035, 0.26, M.steelDark, spec.x, 0.8, 5.32);
+    box(0.055, 0.04, 0.24, M.steelDark, spec.x, 1.34, 5.34);
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.014, 10, 36), M.black);
+    strap.rotation.x = Math.PI / 2;
+    strap.position.set(spec.x, 1.22, pos.z);
+    strap.castShadow = true;
+    scene.add(strap);
+    const group = buildExtinguisher(1.05, spec.type);
+    group.position.copy(pos);
+    group.rotation.y = Math.PI;
+    scene.add(group);
+    group.add(hoseMesh([
+      new THREE.Vector3(0.05, 0.63, 0), new THREE.Vector3(0.17, 0.55, 0.05),
+      new THREE.Vector3(0.19, 0.3, 0.1), new THREE.Vector3(0.15, 0.12, 0.14),
+    ], 0.015));
+    const wallNozzle = nozzleMesh();
+    wallNozzle.position.set(0.15, 0.06, 0.15);
+    wallNozzle.rotation.z = 0.5;
+    if (spec.type === "CO2") wallNozzle.scale.setScalar(1.5);
+    group.add(wallNozzle);
+    const marker = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 0.37, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffcf4d, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    marker.rotation.x = -Math.PI / 2;
+    marker.position.set(spec.x, 0.02, pos.z - 0.34);
+    scene.add(marker);
+    sign([spec.signAr, spec.signEn], spec.bg, 0.66, 0.38, spec.x, 1.94, 5.52, Math.PI);
+    extUnits.push({ type: spec.type, group, pos, marker, rotY: Math.PI });
+  }
+  sign(["نقطة الطفايات", "EXTINGUISHER POINT"], "#8f1210", 1.7, 0.36, 1.85, 2.44, 5.52, Math.PI);
+
+  // ── Fire at the pump housing (only fire source) ──
+  const flameSprites: THREE.Sprite[] = [];
+  const flameData: FlameSpriteData[] = [];
+  for (let i = 0; i < 12; i += 1) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: flameTex, transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    flameData.push({
+      cx: FIRE_POS.x + (rnd() - 0.5) * 0.95,
+      cz: FIRE_POS.z + 0.25 + (rnd() - 0.5) * 0.55,
+      baseY: 0.72, w: 0.66 + rnd() * 0.45,
+      h: 1.25 + rnd() * 0.75, ph: rnd() * Math.PI * 2, sp: 5 + rnd() * 5,
+    });
+    sp.renderOrder = 10;
+    scene.add(sp);
+    flameSprites.push(sp);
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity: 0.42,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  glow.position.set(FIRE_POS.x, 1.35, FIRE_POS.z + 0.3);
+  glow.scale.set(2.6, 1.9, 1);
+  glow.renderOrder = 9;
+  scene.add(glow);
+  const glow2 = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity: 0.3,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  glow2.position.set(FIRE_POS.x, 1.0, FIRE_POS.z + 0.2);
+  glow2.scale.set(1.5, 1.05, 1);
+  glow2.renderOrder = 9;
+  scene.add(glow2);
+
+  const FP_N = 260;
+  const fpGeo = new THREE.BufferGeometry();
+  const fpSeed: ParticleSeed[] = [];
+  for (let i = 0; i < FP_N; i += 1) {
+    fpSeed.push({ a: rnd() * Math.PI * 2, r: Math.sqrt(rnd()), h: rnd(), sp: 0.55 + rnd() * 0.8, drift: (rnd() - 0.5) * 0.12, sw: 0 });
+  }
+  fpGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(FP_N * 3), 3));
+  const flamePoints = new THREE.Points(fpGeo, new THREE.PointsMaterial({
+    map: dropTex, size: 0.16, transparent: true, opacity: 0.85, color: 0xffa63e,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  }));
+  flamePoints.frustumCulled = false;
+  flamePoints.renderOrder = 11;
+  scene.add(flamePoints);
+
+  const EM_N = 90;
+  const emGeo = new THREE.BufferGeometry();
+  const emSeed: ParticleSeed[] = [];
+  for (let i = 0; i < EM_N; i += 1) {
+    emSeed.push({ a: rnd() * Math.PI * 2, r: Math.sqrt(rnd()) * 0.5, h: rnd(), sp: 0.25 + rnd() * 0.5, drift: 0, sw: rnd() * 9 });
+  }
+  emGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(EM_N * 3), 3));
+  const embers = new THREE.Points(emGeo, new THREE.PointsMaterial({
+    map: dropTex, size: 0.035, transparent: true, opacity: 0.95, color: 0xffc46b,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  }));
+  embers.frustumCulled = false;
+  embers.renderOrder = 12;
+  scene.add(embers);
+
+  const smokeSprites: THREE.Sprite[] = [];
+  const smokeData: SmokeSpriteData[] = [];
+  for (let i = 0; i < 18; i += 1) {
+    const ssp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, opacity: 0.34, depthWrite: false,
+    }));
+    smokeData.push({ h: rnd(), x: (rnd() - 0.5) * 1.0, z: (rnd() - 0.5) * 0.7, sp: 0.05 + rnd() * 0.05, rot: (rnd() - 0.5) * 0.5 });
+    ssp.renderOrder = 13;
+    scene.add(ssp);
+    smokeSprites.push(ssp);
+  }
+  // Ceiling smoke layer (drops as the fire grows)
+  const smokeLayer: THREE.Sprite[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, opacity: 0.12, depthWrite: false,
+    }));
+    sp.position.set(-4.5 + i * 1.0, 3.95, -3.6 + (i % 3) * 1.5);
+    sp.scale.set(3.4, 1.5, 1);
+    sp.renderOrder = 13;
+    scene.add(sp);
+    smokeLayer.push(sp);
+  }
+
+  const SP_N = 700;
+  const spGeo = new THREE.BufferGeometry();
+  const spPos = new Float32Array(SP_N * 3);
+  for (let i = 0; i < SP_N; i += 1) spPos[i * 3 + 1] = -50;
+  spGeo.setAttribute("position", new THREE.BufferAttribute(spPos, 3));
+  const spray = new THREE.Points(spGeo, new THREE.PointsMaterial({
+    map: dropTex, size: 0.052, transparent: true, opacity: 0.5, color: 0xf2f8ff,
+    depthWrite: false, sizeAttenuation: true,
+  }));
+  spray.frustumCulled = false;
+  spray.renderOrder = 14;
+  scene.add(spray);
+
+  const blanket = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: dropTex, transparent: true, opacity: 0, color: 0xffffff, depthWrite: false,
+  }));
+  blanket.position.set(FIRE_POS.x, 1.05, FIRE_POS.z + 0.3);
+  blanket.scale.set(0.7, 0.35, 1);
+  blanket.renderOrder = 15;
+  scene.add(blanket);
+  const blanket2 = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: dropTex, transparent: true, opacity: 0, color: 0xf2f8ff, depthWrite: false,
+  }));
+  blanket2.position.set(FIRE_POS.x + 0.25, 0.85, FIRE_POS.z + 0.45);
+  blanket2.scale.set(0.5, 0.25, 1);
+  blanket2.renderOrder = 15;
+  scene.add(blanket2);
+
+  const viewmodel = buildExtinguisher(1.0, "DRY_POWDER_ABC");
+  viewmodel.position.set(-0.44, -0.78, -0.88);
+  viewmodel.rotation.set(0.06, 0.5, 0.05);
+  viewmodel.visible = false;
+  viewmodel.traverse((o) => {
+    o.castShadow = false;
+    o.receiveShadow = false;
+  });
+  const viewNozzle = nozzleMesh();
+  viewNozzle.visible = false;
+
+  return {
+    scene, hemiLight, ceilLight, fillLight, fireLight, fireLight2,
+    flameSprites, flameData, glow, glow2, flamePoints, fpSeed,
+    embers, emSeed, smokeSprites, smokeData,
+    spray, sprayVel: new Float32Array(SP_N * 3), sprayLife: new Float32Array(SP_N),
+    blanket, blanket2,
+    wallExtinguisher: extUnits[0].group,
+    marker: extUnits[0].marker,
+    viewmodel, viewHose: null, viewNozzle,
+    valveWheel: estopGroup,
+    valveWheelMat: estopMat,
+    fireBase: FIRE_POS,
+    bracketPos: new THREE.Vector3(0.35, 1.45, 5.18),
+    // valvePos = emergency-stop pedestal, 8 m from the hydraulic unit
+    valvePos: new THREE.Vector3(0.8, 1.2, 3.05),
+    kind: "industrial",
+    isChoice: true,
+    // Oil-mist / smoke zone around the unit and panel approach.
+    arcZone: { minX: 0.7, maxX: 5.7, barrierZ: -3.05 },
+    sparkOrigin: FIRE_POS.clone(),
+    windSock: null,
+    bounds: { minX: -5.85, maxX: 5.85, minZ: -5.55, maxZ: 5.15 },
+    colliders: [
+      [-4.7, -5.2, 2.35, -3.95], // line 3 conveyor
+      [2.3, -5.25, 4.2, -3.85], // hydraulic unit
+      [0.7, -5.35, 1.6, -4.75], // control panel
+      [-6.3, -2.75, -5.75, -0.75], // lockers
+      [4.55, -2.6, 6.05, -1.7], // workbench
+      [-0.05, 4.9, 3.75, 5.55], // extinguisher point
+      [-5.2, 5.2, -3.9, 5.62], // exit door
+      [0.5, 2.75, 1.1, 3.35], // e-stop pedestal
+      [4.5, 3.3, 5.85, 4.7], // oil barrels
+      [-6.0, 1.75, -4.85, 2.85], // pallet stack
+    ],
+    extUnits,
+    smokeLayer,
+    // controlPos = energy isolator, shutterPos = muster/headcount
+    // board, flammablesPos = radio/report point
+    shutterPos: new THREE.Vector3(-4.1, 1.6, 5.45),
+    flammablesPos: new THREE.Vector3(-3.15, 1.45, 5.45),
+    workers,
+    mistSprites,
+    lineRollers,
+    musterPos: new THREE.Vector3(-4.55, 1.2, 4.2),
+    radioPos: new THREE.Vector3(-3.15, 1.45, 5.45),
+    isolatorPos: new THREE.Vector3(-1.35, 1.42, 5.4),
+    arcLight: null,
+    arcSprites: [],
+    sparks: null,
+    sparkSeed: [],
+    indicatorMats,
+    alarmPos: new THREE.Vector3(-2.3, 1.42, 5.5),
+    alarmMat,
+    controlPos: new THREE.Vector3(-1.35, 1.42, 5.4),
+    controlMat: isolatorMat,
+    exitPos: new THREE.Vector3(-4.55, 1.05, 5.45),
+    // panelPos = hydraulic hand valve inside the mist (temptation)
+    panelPos: new THREE.Vector3(2.42, 1.05, -4.2),
+  };
+}
+
 // ── Simulator component ──────────────────────────────────────────────────
 
 interface GameState {
@@ -4154,6 +4848,11 @@ interface GameState {
   powerIsolated: boolean;
   controlNotified: boolean;
   controlPending: boolean;
+  estopPressed: boolean;
+  headcountDone: boolean;
+  missingReported: boolean;
+  fireServiceCalled: boolean;
+  peopleOutEmitted: boolean;
   extType: ExtinguisherVariant | null;
   arcZoneTime: number;
   lastArcZoneAt: number;
@@ -4211,6 +4910,10 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
             : kind === "gas-station"
               ? // Upwind by the shop, pump 3 ahead-right, exit behind.
                 new THREE.Vector3(-0.4, 1.62, 4.15)
+              : kind === "industrial"
+                ? // South walkway: line 3 + hydraulic unit ahead,
+                  // muster/exit behind-left, e-stop pedestal ahead-right.
+                  new THREE.Vector3(-2.3, 1.62, 3.9)
             : new THREE.Vector3(0.95, 1.62, 2.55),
     yaw:
       kind === "panel"
@@ -4221,6 +4924,8 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
             ? 0.1
             : kind === "gas-station"
               ? -0.28
+              : kind === "industrial"
+                ? -0.32
               : 0.3,
     pitch: -0.05,
     keys: new Set(),
@@ -4234,6 +4939,11 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
     powerIsolated: false,
     controlNotified: false,
     controlPending: false,
+    estopPressed: false,
+    headcountDone: false,
+    missingReported: false,
+    fireServiceCalled: false,
+    peopleOutEmitted: false,
     extType: null,
     arcZoneTime: 0,
     lastArcZoneAt: -99,
@@ -4325,13 +5035,16 @@ export function Simulator3D({
   const isTransformerRoom = scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE";
   const isWarehouseRoom = scenarioCode === "WAREHOUSE_FIRE";
   const isGasStationRoom = scenarioCode === "GASOLINE_FIRE";
-  const isChoiceRoom = isPanelRoom || isTransformerRoom || isWarehouseRoom || isGasStationRoom;
+  const isIndustrialRoom = scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE";
+  const isChoiceRoom = isPanelRoom || isTransformerRoom || isWarehouseRoom || isGasStationRoom || isIndustrialRoom;
   const roomKind: SceneRefs["kind"] = isTransformerRoom
     ? "transformer"
     : isWarehouseRoom
       ? "warehouse"
       : isGasStationRoom
         ? "gas-station"
+        : isIndustrialRoom
+          ? "industrial"
       : isPanelRoom
         ? "panel"
         : "kitchen";
@@ -4522,6 +5235,34 @@ export function Simulator3D({
       delaySnd(() => beep(i % 2 === 0 ? 880 : 622, 0.34, "square", 0.11), i * 350);
     }
   }, [beep, delaySnd]);
+  // Shout to direct workers (industrial): loud two-burst voice-like
+  // call — descending sawtooth through the master gain so phone and
+  // laptop speakers reproduce it clearly; mute silences it.
+  const sndShout = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const burst = (at: number, from: number, to: number) => {
+      try {
+        const osc = audio.ctx.createOscillator();
+        const gain = audio.ctx.createGain();
+        const t0 = audio.ctx.currentTime + at;
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(from, t0);
+        osc.frequency.exponentialRampToValueAtTime(to, t0 + 0.28);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.32);
+        osc.connect(gain);
+        gain.connect(audio.master);
+        osc.start(t0);
+        osc.stop(t0 + 0.36);
+      } catch {
+        /* audio unavailable */
+      }
+    };
+    burst(0, 520, 340);
+    burst(0.38, 560, 320);
+  }, []);
   // Control-room phone/radio: two-tone ring bursts while the call
   // connects, then a distinct ascending confirmation chirp — pitched
   // where phone speakers reproduce it clearly.
@@ -4817,6 +5558,7 @@ export function Simulator3D({
     else if (type === "DRY_POWDER_ABC") { sprayMat.color.setHex(0xffffff); sprayMat.opacity = 0.68; }
     else if (type === "WATER") { sprayMat.color.setHex(0x9fd4ff); sprayMat.opacity = 0.55; }
     else if (type === "FOAM_AFFF") { sprayMat.color.setHex(0xfff6dd); sprayMat.opacity = 0.72; }
+    else if (type === "WET_CHEMICAL") { sprayMat.color.setHex(0xf5e6c8); sprayMat.opacity = 0.6; }
   }, []);
 
   const criticalFinish = useCallback(
@@ -4850,7 +5592,12 @@ export function Simulator3D({
         }
       }
       if (nearest < 0 || nearestDist > 2.6) {
-        say(isGasStationRoom
+        say(isIndustrialRoom
+          ? t(
+              "Go to the extinguisher point on the south wall and choose a type: ABC powder, foam AFFF, CO₂, wet chemical, or water.",
+              "توجّه لنقطة الطفايات على الجدار الجنوبي واختر النوع: بودرة ABC أو رغوة AFFF أو CO₂ أو كيميائية رطبة أو ماء.",
+            )
+          : isGasStationRoom
           ? t(
               "Go to the extinguisher point by the shop exit and choose a type: foam AFFF, ABC powder, CO₂, or water.",
               "توجّه لنقطة الطفايات قرب مخرج المتجر واختر النوع: رغوة AFFF أو بودرة ABC أو CO₂ أو ماء.",
@@ -4929,7 +5676,7 @@ export function Simulator3D({
     setHud((h) => ({ ...h, hasExtinguisher: true }));
     sndClick();
     delaySnd(sndOk, 120);
-  }, [applyViewmodelType, delaySnd, emit, extName, initAudio, isChoiceRoom, isGasStationRoom, isTransformerRoom, say, sndClick, sndOk, t]);
+  }, [applyViewmodelType, delaySnd, emit, extName, initAudio, isChoiceRoom, isGasStationRoom, isIndustrialRoom, isTransformerRoom, say, sndClick, sndOk, t]);
 
   const pullPin = useCallback(() => {
     initAudio();
@@ -4999,8 +5746,10 @@ export function Simulator3D({
       return;
     }
     const alarm = refs?.alarmPos ?? new THREE.Vector3(-3.95, 1.42, 3.05);
-    if (Math.hypot(game.pos.x - alarm.x, game.pos.z - alarm.z) > (isGasStationRoom ? 2.4 : 1.9)) {
-      say(isGasStationRoom
+    if (Math.hypot(game.pos.x - alarm.x, game.pos.z - alarm.z) > (isGasStationRoom || isIndustrialRoom ? 2.4 : 1.9)) {
+      say(isIndustrialRoom
+        ? t("Move closer to the fire alarm call point on the south wall.", "اقترب من نقطة إنذار الحريق على الجدار الجنوبي.")
+        : isGasStationRoom
         ? t("Move closer to the fire alarm call point by the safe exit.", "اقترب من نقطة إنذار الحريق بجانب المخرج الآمن.")
         : isTransformerRoom
         ? t("Move closer to the fire alarm call point by the gate.", "اقترب من نقطة إنذار الحريق بجانب البوابة.")
@@ -5010,7 +5759,17 @@ export function Simulator3D({
     game.alarmRaised = true;
     if (refs?.alarmMat) refs.alarmMat.color.setHex(0x2e9e4f);
     emit("alarm_raised");
-    say(isGasStationRoom
+    // Industrial: workers who know the procedure evacuate on the
+    // alarm; the pushing/frozen/belongings workers still need a
+    // direct shout or click — panic does not follow the sounder.
+    if (isIndustrialRoom && refs?.workers) {
+      for (const worker of refs.workers) {
+        if (worker.role === "normal") worker.directed = true;
+      }
+    }
+    say(isIndustrialRoom
+      ? t("Fire alarm raised. Workers who know the procedure are evacuating to the muster point — direct anyone still pushing, frozen or going back.", "تم إطلاق إنذار الحريق. العمال الذين يعرفون الإجراء يخلون لنقطة التجمع — وجّه من ما زال يتقدم أو متجمدًا أو عائدًا.")
+      : isGasStationRoom
       ? t("Fire alarm raised. Forecourt alerted — customers upwind, no vehicle may start or move.", "تم إطلاق إنذار الحريق وتنبيه الساحة — العملاء عكس اتجاه الريح، ولا تُشغَّل أو تُحرَّك أي مركبة.")
       : isTransformerRoom
       ? t("Fire alarm raised. Yard alerted — keep everyone behind the barrier.", "تم إطلاق إنذار الحريق وتنبيه الساحة — أبقِ الجميع خلف الحاجز.")
@@ -5019,13 +5778,40 @@ export function Simulator3D({
         : t("Fire alarm raised. Occupants alerted.", "تم إطلاق إنذار الحريق وتنبيه الموجودين."));
     setHud((h) => ({ ...h, alarmRaised: true }));
     sndAlarm();
-  }, [emit, initAudio, isGasStationRoom, isTransformerRoom, isWarehouseRoom, say, sndAlarm, t]);
+  }, [emit, initAudio, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, sndAlarm, t]);
 
   const isolatePower = useCallback(() => {
     initAudio();
     const game = gameRef.current;
     const refs = sceneRef.current;
     if (!game.started || game.finished) return;
+    if (isIndustrialRoom) {
+      // Industrial slot: emergency-stop pedestal 8 m from the unit.
+      // Stops line 3; energy isolation is the separate wall isolator.
+      if (game.estopPressed) {
+        say(t("Emergency stop already pressed — line 3 is stopped. Now isolate the energy at the wall isolator.", "زر الإيقاف الطارئ مضغوط بالفعل — الخط 3 متوقف. الآن اعزل الطاقة من مفتاح العزل على الجدار."));
+        return;
+      }
+      const stop = refs?.valvePos ?? new THREE.Vector3(0.8, 1.2, 3.05);
+      if (Math.hypot(game.pos.x - stop.x, game.pos.z - stop.z) > 2.4) {
+        say(t(
+          "Move to the yellow emergency-stop pedestal — it is 8 metres from the hydraulic unit. Never reach into the mist.",
+          "توجّه لقاعدة زر الإيقاف الطارئ الصفراء — على بعد 8 أمتار من الوحدة الهيدروليكية. لا تمد يدك داخل الرذاذ أبدًا.",
+        ));
+        return;
+      }
+      game.estopPressed = true;
+      game.valveAnim = 0;
+      if (refs) refs.valveWheelMat.color.setHex(0x2e9e4f);
+      emit("estop_pressed", { detail: "LINE_3" });
+      say(t(
+        "Emergency stop pressed — line 3 stopped, mist easing. Withdraw the operators and workers to the muster point, raise the alarm, then isolate the energy.",
+        "ضُغط الإيقاف الطارئ — توقف الخط 3 وخفّ الرذاذ. أبعد المشغّلين والعمال لنقطة التجمع، أطلق الإنذار، ثم اعزل الطاقة.",
+      ));
+      setHud((h) => ({ ...h, estopPressed: true }));
+      sndOk();
+      return;
+    }
     if (isGasStationRoom) {
       // Gas-station slot: remote emergency fuel shut-off beside the
       // safe exit (his content). game.powerIsolated is the internal
@@ -5131,7 +5917,7 @@ export function Simulator3D({
         ));
     setHud((h) => ({ ...h, powerIsolated: true }));
     sndOk();
-  }, [emit, initAudio, isGasStationRoom, isTransformerRoom, isWarehouseRoom, say, sndOk, t]);
+  }, [emit, initAudio, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, sndOk, t]);
 
   // Control-room phone/radio point (transformer yard). Before
   // isolation: request isolation from control — the call itself
@@ -5237,6 +6023,16 @@ export function Simulator3D({
     const refs = sceneRef.current;
     if (!game.started || game.finished) return;
     const panel = refs?.panelPos ?? new THREE.Vector3(0.9, 1.1, -2.75);
+    if (isIndustrialRoom) {
+      if (Math.hypot(game.pos.x - panel.x, game.pos.z - panel.z) > 2.4) {
+        say(t("Move closer to the hydraulic hand valve on the unit.", "اقترب من صمام الهيدروليك اليدوي على الوحدة."));
+        return;
+      }
+      // Hand into the pressurised mist to close the valve: critical.
+      emit("panel_open_attempt", { detail: "HAND_VALVE" });
+      criticalFinish("HAND_IN_MIST_VALVE");
+      return;
+    }
     if (Math.hypot(game.pos.x - panel.x, game.pos.z - panel.z) > 2.6 && isGasStationRoom) {
       say(t("Move closer to the customer vehicle beside pump 3.", "اقترب من مركبة العميل بجانب المضخة 3."));
       return;
@@ -5283,7 +6079,7 @@ export function Simulator3D({
     say(game.intensity > 0.05
       ? t("Power is isolated, but do not open the panel while it is still burning.", "التيار معزول، لكن لا تفتح اللوحة وهي ما زالت مشتعلة.")
       : t("Power isolated and fire out — the panel can be inspected by a competent person.", "التيار معزول والحريق مطفأ — يمكن لشخص مختص فحص اللوحة."));
-  }, [criticalFinish, emit, initAudio, isGasStationRoom, isTransformerRoom, isWarehouseRoom, say, t]);
+  }, [criticalFinish, emit, initAudio, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, t]);
 
   // Warehouse temptations (his critical errors): driving the parked
   // forklift into the smoke, and raising the roller shutter to vent.
@@ -5387,6 +6183,238 @@ export function Simulator3D({
     criticalFinish("VEHICLE_STARTED_OR_MOVED");
   }, [criticalFinish, emit, initAudio, isGasStationRoom, say, t]);
 
+  // Industrial people actions. Shout (button/key C) directs every
+  // undirected worker within earshot to the muster point; clicking a
+  // worker at the crosshair directs that worker. Directed workers
+  // walk to their muster slots and stay there — re-entry is
+  // prevented, and nobody is ever sent back.
+  const directWorker = useCallback((worker: IndustrialWorker) => {
+    const game = gameRef.current;
+    if (worker.arrived) {
+      say(t(
+        `${worker.en} is at the muster point — stay here, nobody goes back in.`,
+        `${worker.ar} في نقطة التجمع — ابق هنا، لا يعود أحد للداخل.`,
+      ));
+      return false;
+    }
+    if (worker.directed) return false;
+    worker.directed = true;
+    worker.phase = 2;
+    emit("workers_directed", { detail: worker.id });
+    void game;
+    return true;
+  }, [emit, say, t]);
+
+  const shoutWorkers = useCallback((specificId?: string) => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isIndustrialRoom || !refs?.workers) return;
+    sndShout();
+    if (specificId) {
+      const worker = refs.workers.find((w) => w.id === specificId);
+      if (!worker) return;
+      const dist = Math.hypot(game.pos.x - worker.group.position.x, game.pos.z - worker.group.position.z);
+      if (dist > 9.5) {
+        say(t(
+          `Move closer to shout to ${worker.en} — direct them to the muster point.`,
+          `اقترب لتصرخ لـ${worker.ar} — وجّهه لنقطة التجمع.`,
+        ));
+        return;
+      }
+      if (directWorker(worker)) {
+        say(t(
+          `"${worker.en} — out, to the muster point, now! Nobody goes back in."`,
+          `"${worker.ar} — اخرج لنقطة التجمع الآن! لا يعود أحد للداخل."`,
+        ));
+      }
+      return;
+    }
+    let directedCount = 0;
+    for (const worker of refs.workers) {
+      if (worker.directed || worker.arrived) continue;
+      const dist = Math.hypot(game.pos.x - worker.group.position.x, game.pos.z - worker.group.position.z);
+      if (dist <= 7.5 && directWorker(worker)) directedCount += 1;
+    }
+    const remaining = refs.workers.filter((w) => !w.directed && !w.arrived);
+    if (directedCount > 0) {
+      say(remaining.length
+        ? t(
+            `"Everyone out — to the muster point!" ${directedCount} directed; ${remaining.length} still need directing.`,
+            `"الجميع للخارج — لنقطة التجمع!" وُجّه ${directedCount}؛ وما زال ${remaining.length} يحتاج توجيهًا.`,
+          )
+        : t(
+            '"Everyone out — to the muster point! Nobody goes back in." All workers directed.',
+            '"الجميع للخارج — لنقطة التجمع! لا يعود أحد للداخل." وُجّه جميع العمال.',
+          ));
+    } else if (remaining.length) {
+      say(t(
+        "No undirected worker heard that — move closer to the workers and shout, or click a worker at the crosshair.",
+        "لم يسمعك أي عامل غير موجّه — اقترب من العمال واصرخ، أو انقر عاملًا عند علامة التصويب.",
+      ));
+    } else {
+      say(t(
+        "All workers are directed to the muster point — keep them there, nobody goes back in.",
+        "جميع العمال موجّهون لنقطة التجمع — أبقهم هناك، لا يعود أحد للداخل.",
+      ));
+    }
+  }, [directWorker, initAudio, isIndustrialRoom, say, sndShout, t]);
+
+  // Industrial: isolate electrical + hydraulic energy at the wall
+  // isolator after the emergency stop.
+  const isolateEnergy = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isIndustrialRoom) return;
+    if (game.powerIsolated) {
+      say(t("Energy already isolated at the wall isolator.", "الطاقة معزولة بالفعل من مفتاح العزل على الجدار."));
+      return;
+    }
+    const iso = refs?.isolatorPos ?? new THREE.Vector3(-1.35, 1.42, 5.4);
+    if (Math.hypot(game.pos.x - iso.x, game.pos.z - iso.z) > 2.4) {
+      say(t(
+        "Move to the energy isolator on the south wall to isolate electrical and hydraulic energy.",
+        "توجّه لمفتاح عزل الطاقة على الجدار الجنوبي لعزل الكهرباء والهيدروليك.",
+      ));
+      return;
+    }
+    game.powerIsolated = true;
+    if (refs?.controlMat) refs.controlMat.color.setHex(0x2e9e4f);
+    emit("power_isolated", { detail: "ENERGY_ISOLATOR" });
+    say(game.estopPressed
+      ? t(
+          "Energy isolated — electrical and hydraulic feeds are dead. The unit is still hot: expect re-ignition, keep people at the muster point.",
+          "عُزلت الطاقة — تغذية الكهرباء والهيدروليك مقطوعة. الوحدة ما زالت ساخنة: توقع إعادة الاشتعال، وأبقِ الأشخاص في نقطة التجمع.",
+        )
+      : t(
+          "Energy isolated at the wall isolator — the line still needs its emergency stop pressed.",
+          "عُزلت الطاقة من مفتاح العزل — الخط ما زال يحتاج الضغط على زر الإيقاف الطارئ.",
+        ));
+    setHud((h) => ({ ...h, powerIsolated: true }));
+    sndOk();
+  }, [emit, initAudio, isIndustrialRoom, say, sndOk, t]);
+
+  // Industrial: muster headcount. Only completes once every visible
+  // worker has arrived; then it reveals 5 of 6 — one missing, last
+  // seen near the hydraulic unit / tool store.
+  const headcount = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isIndustrialRoom || !refs?.workers) return;
+    if (game.headcountDone) {
+      say(t(
+        "Headcount done: 5 of 6 — Worker D is missing, last seen near the hydraulic unit / tool store. Report it at the radio point; nobody re-enters.",
+        "تم عدّ الحضور: 5 من 6 — العامل د مفقود، آخر مرة شوهد قرب الوحدة الهيدروليكية / مخزن العدة. أبلغ من نقطة اللاسلكي؛ لا يعود أحد للداخل.",
+      ));
+      return;
+    }
+    const muster = refs.musterPos ?? new THREE.Vector3(-4.55, 1.2, 4.2);
+    if (Math.hypot(game.pos.x - muster.x, game.pos.z - muster.z) > 3.2) {
+      say(t(
+        "Go to the muster point in the south-west corner to do the headcount.",
+        "توجّه لنقطة التجمع في الركن الجنوبي الغربي لعدّ الحضور.",
+      ));
+      return;
+    }
+    const arrived = refs.workers.filter((w) => w.arrived).length;
+    if (arrived < refs.workers.length) {
+      say(t(
+        `Headcount so far: ${arrived} of 6 at the muster point — direct the remaining workers out first.`,
+        `عدّ الحضور حتى الآن: ${arrived} من 6 في نقطة التجمع — وجّه بقية العمال للخارج أولًا.`,
+      ));
+      sndClick();
+      return;
+    }
+    game.headcountDone = true;
+    emit("headcount_done", { detail: "5_OF_6" });
+    say(t(
+      "Headcount: 5 of 6 — one missing. Worker D was last seen near the hydraulic unit / tool store. Report the missing worker and last location at the radio point — nobody re-enters to search.",
+      "عدّ الحضور: 5 من 6 — واحد مفقود. العامل د شوهد آخر مرة قرب الوحدة الهيدروليكية / مخزن العدة. أبلغ عن المفقود وآخر موقع من نقطة اللاسلكي — لا يعود أحد للبحث.",
+    ));
+    setHud((h) => ({ ...h, headcountDone: true }));
+    sndError();
+  }, [emit, initAudio, isIndustrialRoom, say, sndClick, sndError, t]);
+
+  const callFireService = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isIndustrialRoom) return;
+    if (game.fireServiceCalled) {
+      say(t("Fire service already called.", "تم الاتصال بخدمة الإطفاء بالفعل."));
+      return;
+    }
+    const radio = refs?.radioPos ?? new THREE.Vector3(-3.15, 1.45, 5.45);
+    if (Math.hypot(game.pos.x - radio.x, game.pos.z - radio.z) > 2.6) {
+      say(t(
+        "Move to the radio/report point on the south wall to call the fire service.",
+        "توجّه لنقطة اللاسلكي/البلاغ على الجدار الجنوبي للاتصال بخدمة الإطفاء.",
+      ));
+      return;
+    }
+    game.fireServiceCalled = true;
+    emit("fire_service_called");
+    say(t(
+      "Fire service called: hydraulic-unit fire at the end of line 3, line stopped, workers evacuating to the muster point.",
+      "تم الاتصال بخدمة الإطفاء: حريق وحدة هيدروليكية في نهاية الخط 3، الخط متوقف، والعمال يخلون لنقطة التجمع.",
+    ));
+    setHud((h) => ({ ...h, fireServiceCalled: true }));
+    sndRadioRing();
+    delaySnd(sndRadioConfirm, 1100);
+  }, [delaySnd, emit, initAudio, isIndustrialRoom, say, sndRadioConfirm, sndRadioRing, t]);
+
+  const reportMissing = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    const refs = sceneRef.current;
+    if (!game.started || game.finished || !isIndustrialRoom) return;
+    if (game.missingReported) {
+      say(t(
+        "Missing worker already reported with the last known location — keep everyone at the muster point.",
+        "تم الإبلاغ عن العامل المفقود وآخر موقع معروف بالفعل — أبقِ الجميع في نقطة التجمع.",
+      ));
+      return;
+    }
+    const radio = refs?.radioPos ?? new THREE.Vector3(-3.15, 1.45, 5.45);
+    if (Math.hypot(game.pos.x - radio.x, game.pos.z - radio.z) > 2.6) {
+      say(t(
+        "Move to the radio/report point on the south wall to report the missing worker.",
+        "توجّه لنقطة اللاسلكي/البلاغ على الجدار الجنوبي للإبلاغ عن العامل المفقود.",
+      ));
+      return;
+    }
+    if (!game.headcountDone) {
+      say(t(
+        "Do the muster headcount first so the report is exact — who is out, who is missing, last known location.",
+        "أجرِ عدّ الحضور في التجمع أولًا ليكون البلاغ دقيقًا — من خرج، ومن المفقود، وآخر موقع معروف.",
+      ));
+      sndClick();
+      return;
+    }
+    game.missingReported = true;
+    emit("missing_reported", { detail: "WORKER_D_LAST_SEEN_HYDRAULIC_UNIT" });
+    say(t(
+      "Reported: Worker D missing, last seen near the hydraulic unit / tool store at the end of line 3. Fire crews will search — nobody re-enters, nobody is sent back.",
+      "تم الإبلاغ: العامل د مفقود، آخر مرة شوهد قرب الوحدة الهيدروليكية / مخزن العدة في نهاية الخط 3. فرق الإطفاء ستبحث — لا يعود أحد ولا يُرسل أحد للعودة.",
+    ));
+    setHud((h) => ({ ...h, missingReported: true }));
+    sndRadioRing();
+    delaySnd(sndRadioConfirm, 1100);
+  }, [delaySnd, emit, initAudio, isIndustrialRoom, say, sndClick, sndRadioConfirm, sndRadioRing, t]);
+
+  // Industrial temptation (critical): sending a worker back into the
+  // smoke to search for the missing worker.
+  const sendWorkerBack = useCallback(() => {
+    initAudio();
+    const game = gameRef.current;
+    if (!game.started || game.finished || !isIndustrialRoom) return;
+    emit("critical_error", { detail: "REENTER_SEARCH" });
+    criticalFinish("REENTER_SEARCH");
+  }, [criticalFinish, emit, initAudio, isIndustrialRoom]);
+
+
   const withdraw = useCallback(() => {
     initAudio();
     const game = gameRef.current;
@@ -5394,7 +6422,9 @@ export function Simulator3D({
     if (!game.started || game.finished) return;
     const exit = refs?.exitPos ?? new THREE.Vector3(-4.0, 1.05, 2.3);
     if (Math.hypot(game.pos.x - exit.x, game.pos.z - exit.z) > 1.9) {
-      say(isGasStationRoom
+      say(isIndustrialRoom
+        ? t("To withdraw, go to the muster point exit in the south-west corner and leave the unit to the fire service.", "للانـسحاب، توجّه لمخرج نقطة التجمع في الركن الجنوبي الغربي واترك الوحدة لفرق الإطفاء.")
+        : isGasStationRoom
         ? t("To withdraw, go upwind to the safe exit by the shop and leave the forecourt to the fire service.", "للانـسحاب، توجّه عكس اتجاه الريح للمخرج الآمن قرب المتجر واترك الساحة لفرق الإطفاء.")
         : isTransformerRoom
         ? t("To withdraw, go to the yard gate and evacuate through it.", "للانـسحاب، توجّه لبوابة الساحة واخرج منها.")
@@ -5410,7 +6440,7 @@ export function Simulator3D({
       return;
     }
     finish("withdrawn");
-  }, [finish, initAudio, isGasStationRoom, isTransformerRoom, isWarehouseRoom, say, t]);
+  }, [finish, initAudio, isGasStationRoom, isIndustrialRoom, isTransformerRoom, isWarehouseRoom, say, t]);
 
   const squeezeStart = useCallback(() => {
     initAudio();
@@ -5454,6 +6484,10 @@ export function Simulator3D({
     game.lastDirectAt = now;
     const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
     if (sprayReady) { squeezeStart(); return; }
+    if (game.hoverAction?.startsWith("worker:")) {
+      shoutWorkers(game.hoverAction.slice("worker:".length));
+      return;
+    }
     switch (game.hoverAction) {
       case "ext:CO2": liftExtinguisher("CO2"); return;
       case "ext:DRY_POWDER_ABC": liftExtinguisher("DRY_POWDER_ABC"); return;
@@ -5462,6 +6496,11 @@ export function Simulator3D({
       case "ext:FOAM_AFFF": liftExtinguisher("FOAM_AFFF"); return;
       case "vehicle": moveVehicle(); return;
       case "customers": evacuateCustomers(); return;
+      case "shout": shoutWorkers(); return;
+      case "isolator": isolateEnergy(); return;
+      case "headcount": headcount(); return;
+      case "radio": if (game.headcountDone && !game.missingReported) reportMissing(); else callFireService(); return;
+      case "report": reportMissing(); return;
       case "forklift": driveForklift(); return;
       case "shutter": raiseShutter(); return;
       case "flammables": handleFlammables(); return;
@@ -5475,7 +6514,7 @@ export function Simulator3D({
       default: break;
     }
     squeezeStart();
-  }, [driveForklift, evacuateCustomers, handleFlammables, isolateHeat, isolatePower, liftExtinguisher, moveVehicle, openPanel, raiseAlarm, raiseShutter, requestControl, squeezeStart, withdraw]);
+  }, [callFireService, driveForklift, evacuateCustomers, handleFlammables, headcount, isolateEnergy, isolateHeat, isolatePower, liftExtinguisher, moveVehicle, openPanel, raiseAlarm, raiseShutter, reportMissing, requestControl, shoutWorkers, squeezeStart, withdraw]);
 
   const startRun = useCallback(() => {
     initAudio();
@@ -5487,7 +6526,12 @@ export function Simulator3D({
     setHud((h) => ({
       ...h,
       started: true,
-      message: isGasStationRoom
+      message: isIndustrialRoom
+        ? t(
+            "The hydraulic unit at the end of line 3 is spraying oil mist and flames are around the pump housing. The line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist. People first.",
+            "الوحدة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت واللهب حول غلاف المضخة. الخط ما زال يعمل، وزر الإيقاف الطارئ على بعد 8 أمتار، ومشغّلان يحاولان الوصول للوحة التحكم عبر الرذاذ. الأشخاص أولًا.",
+          )
+        : isGasStationRoom
         ? t(
             "At pump 3 a split hose is spilling petrol beside a customer vehicle and the vapour has ignited — a low pool flame is growing under the canopy. Two customers remain at the next pump; the remote emergency fuel stop is beside the safe exit. Wind blows toward the pumps: stay upwind.",
             "عند المضخة 3 يسكب خرطوم تالف البنزين بجانب مركبة عميل واشتعل البخار — لهب بركة منخفض يكبر تحت المظلة. عميلان عند المضخة المجاورة؛ وزر إيقاف الوقود الطارئ عن بُعد قرب المخرج الآمن. الريح تهب باتجاه المضخات: ابق عكس اتجاهها.",
@@ -5512,7 +6556,7 @@ export function Simulator3D({
               "تم إطلاق الإنذار. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
             ),
     }));
-  }, [initAudio, isGasStationRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, sndClick, t]);
+  }, [initAudio, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, sndClick, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
@@ -5557,7 +6601,9 @@ export function Simulator3D({
     const mount = mountRef.current;
     if (!mount) return;
     const game = gameRef.current;
-    const refs = isGasStationRoom
+    const refs = isIndustrialRoom
+      ? buildIndustrial()
+      : isGasStationRoom
       ? buildGasStation()
       : isWarehouseRoom
       ? buildWarehouse()
@@ -5777,6 +6823,7 @@ export function Simulator3D({
     // with an Arabic keyboard layout active, where e.key is not "w/a/s/d".
     const KEY_BY_CODE: Record<string, string> = {
       KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyE: "e", KeyC: "c", KeyF: "f",
+      KeyG: "g", KeyH: "h", KeyR: "r", KeyB: "b", KeyV: "v",
       ArrowUp: "arrowup", ArrowDown: "arrowdown",
       ArrowLeft: "arrowleft", ArrowRight: "arrowright",
       Space: " ", Digit1: "1", Digit2: "2", Digit3: "3", Digit4: "4",
@@ -5818,7 +6865,12 @@ export function Simulator3D({
       else if (key === "c" && isTransformerRoom) requestControl();
       else if (key === "c" && isWarehouseRoom) raiseShutter();
       else if (key === "c" && isGasStationRoom) evacuateCustomers();
-      else if (key === "f" && isGasStationRoom) liftExtinguisher("FOAM_AFFF");
+      else if ((key === "c" || key === "v") && isIndustrialRoom) shoutWorkers();
+      else if (key === "g" && isIndustrialRoom) isolateEnergy();
+      else if (key === "h" && isIndustrialRoom) headcount();
+      else if (key === "r" && isIndustrialRoom) callFireService();
+      else if (key === "b" && isIndustrialRoom) reportMissing();
+      else if ((key === "f" && isGasStationRoom) || (key === "f" && isIndustrialRoom)) liftExtinguisher("FOAM_AFFF");
       else if (key === "5" && isChoiceRoom) raiseAlarm();
       else if (key === "6" && isWarehouseRoom) driveForklift();
       else if (key === "6" && isChoiceRoom) openPanel();
@@ -5962,7 +7014,9 @@ export function Simulator3D({
                       range: 2.4,
                     }]
                   : []),
-                refs.kind === "gas-station"
+                refs.kind === "industrial"
+                  ? { action: "breaker", pos: refs.valvePos, ar: "زر الإيقاف الطارئ — إيقاف الخط 3", en: "Emergency stop — stop line 3", range: 2.7 }
+                  : refs.kind === "gas-station"
                   ? { action: "breaker", pos: refs.valvePos, ar: "إيقاف الوقود الطارئ عن بُعد", en: "Remote emergency fuel stop", range: 2.7 }
                   : refs.kind === "warehouse"
                   ? { action: "breaker", pos: refs.valvePos, ar: "تأكيد خلو المخرج", en: "Confirm exit clear", range: 2.7 }
@@ -5981,14 +7035,50 @@ export function Simulator3D({
                 ...(refs.kind === "warehouse" && refs.flammablesPos
                   ? [{ action: "flammables", pos: refs.flammablesPos, ar: "تحريك المواد القابلة للاشتعال", en: "Move flammable containers", range: 2.6 }]
                   : []),
-                refs.kind === "gas-station"
+                ...(refs.kind === "industrial" && refs.workers
+                  ? refs.workers.map((w) => ({
+                      action: `worker:${w.id}`,
+                      pos: w.group.position.clone().add(new THREE.Vector3(0, 1.25, 0)),
+                      ar: w.arrived
+                        ? `${w.ar} في نقطة التجمع — ابق هنا`
+                        : `توجيه ${w.ar} لنقطة التجمع`,
+                      en: w.arrived
+                        ? `${w.en} at muster — stay here`
+                        : `Direct ${w.en} to the muster point`,
+                      range: 9.5,
+                    }))
+                  : []),
+                ...(refs.kind === "industrial" && refs.isolatorPos
+                  ? [{ action: "isolator", pos: refs.isolatorPos, ar: "عزل الطاقة (كهرباء + هيدروليك)", en: "Isolate energy (electrical + hydraulic)", range: 2.7 }]
+                  : []),
+                ...(refs.kind === "industrial" && refs.shutterPos
+                  ? [{ action: "headcount", pos: refs.shutterPos, ar: "عدّ الحضور في نقطة التجمع", en: "Muster headcount", range: 3.4 }]
+                  : []),
+                ...(refs.kind === "industrial" && refs.radioPos
+                  ? [{
+                      action: "radio",
+                      pos: refs.radioPos,
+                      ar: game.headcountDone && !game.missingReported
+                        ? "الإبلاغ عن العامل المفقود وآخر موقع"
+                        : "الاتصال بخدمة الإطفاء",
+                      en: game.headcountDone && !game.missingReported
+                        ? "Report missing worker + last location"
+                        : "Call the fire service",
+                      range: 2.9,
+                    }]
+                  : []),
+                refs.kind === "industrial"
+                  ? { action: "panel", pos: refs.panelPos, ar: "إغلاق الصمام اليدوي داخل الرذاذ", en: "Close the hand valve in the mist", range: 2.6 }
+                  : refs.kind === "gas-station"
                   ? { action: "vehicle", pos: refs.panelPos, ar: "تشغيل/تحريك المركبة", en: "Start/move the vehicle", range: 2.6 }
                   : refs.kind === "warehouse"
                   ? { action: "panel", pos: refs.panelPos, ar: "تحريك الكرتون المشتعل باليد", en: "Move burning cardboard by hand", range: 2.2 }
                   : refs.kind === "transformer"
                     ? { action: "panel", pos: refs.panelPos, ar: "لمس المحول", en: "Touch transformer", range: 2.2 }
                     : { action: "panel", pos: refs.panelPos, ar: "فتح اللوحة", en: "Open panel", range: 2.0 },
-                refs.kind === "gas-station"
+                refs.kind === "industrial"
+                  ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من مخرج نقطة التجمع", en: "Withdraw via muster exit", range: 2.4 }
+                  : refs.kind === "gas-station"
                   ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من المخرج الآمن", en: "Withdraw via safe exit", range: 2.4 }
                   : refs.kind === "warehouse"
                   ? { action: "exit", pos: refs.exitPos, ar: "الانسحاب من باب الحريق", en: "Withdraw via fire door", range: 2.4 }
@@ -6031,12 +7121,13 @@ export function Simulator3D({
         const isYard = refs.kind === "transformer";
         const isWarehouse = refs.kind === "warehouse";
         const isGasStation = refs.kind === "gas-station";
-        const baseCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 0.15 : isWarehouse ? 0.25 : isGasStation ? 0.18 : refs.isChoice ? 0.2 : 0.08, 0));
-        const topCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 1.15 : isWarehouse ? 1.3 : isGasStation ? 1.0 : refs.isChoice ? 0.9 : 0.62, 0));
+        const isIndustrial = refs.kind === "industrial";
+        const baseCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 0.15 : isWarehouse ? 0.25 : isGasStation ? 0.18 : isIndustrial ? 0.5 : refs.isChoice ? 0.2 : 0.08, 0));
+        const topCenter = refs.fireBase.clone().add(new THREE.Vector3(0, isYard ? 1.15 : isWarehouse ? 1.3 : isGasStation ? 1.0 : isIndustrial ? 1.45 : refs.isChoice ? 0.9 : 0.62, 0));
         const baseRayDist = rayDistTo(baseCenter);
         const baseRadius = Math.max(
-          isYard ? 0.62 : isWarehouse ? 0.55 : isGasStation ? 0.6 : refs.isChoice ? 0.44 : 0.36,
-          distToFire * (isYard ? 0.21 : isWarehouse ? 0.2 : isGasStation ? 0.21 : refs.isChoice ? 0.19 : 0.17),
+          isYard ? 0.62 : isWarehouse ? 0.55 : isGasStation ? 0.6 : isIndustrial ? 0.58 : refs.isChoice ? 0.44 : 0.36,
+          distToFire * (isYard ? 0.21 : isWarehouse ? 0.2 : isGasStation ? 0.21 : isIndustrial ? 0.21 : refs.isChoice ? 0.19 : 0.17),
         );
         const aimingBase = baseRayDist < baseRadius;
         const aimingTop = !aimingBase && rayDistTo(topCenter) < baseRadius;
@@ -6051,7 +7142,7 @@ export function Simulator3D({
           ? game.extType === "CO2" ? 3.6 : 4.4
           : isWarehouse
             ? game.extType === "CO2" ? 2.8 : 3.9
-            : isGasStation
+            : isGasStation || isIndustrial
               ? game.extType === "CO2" ? 3.0 : 4.3
             : refs.isChoice && game.extType === "CO2" ? 3.0 : 3.8;
         const inRange = distToFire <= maxRange && distToFire >= 0.45;
@@ -6071,8 +7162,10 @@ export function Simulator3D({
           if (refs.isChoice && (aimingBase || aimingTop) && inRange && !game.agentOnFireEmitted && game.extType) {
             game.agentOnFireEmitted = true;
             emitRef.current("agent_on_fire", { detail: game.extType });
-            if (game.extType === "WATER" && (isGasStation || !game.powerIsolated)) {
-              const code = isGasStation
+            if (game.extType === "WATER" && (isGasStation || isIndustrial || !game.powerIsolated)) {
+              const code = isIndustrial
+                ? "WATER_ON_HYDRAULIC_OIL"
+                : isGasStation
                 ? "WATER_ON_FUEL"
                 : isWarehouse
                 ? "WATER_NEAR_LIVE_CHARGER"
@@ -6081,6 +7174,26 @@ export function Simulator3D({
                   : "WATER_ON_LIVE_PANEL";
               emitRef.current("critical_error", { detail: code });
               finishRef.current("critical", code);
+            } else if (isIndustrial && !game.peopleOutEmitted) {
+              say(t(
+                "People first — workers are not all out at the muster point yet. Extinguishing is secondary.",
+                "الأشخاص أولًا — العمال لم يخرجوا جميعًا لنقطة التجمع بعد. الإطفاء ثانوي.",
+              ));
+            } else if (isIndustrial && game.extType === "CO2") {
+              say(t(
+                "CO₂ has no blanket or cooling on hot hydraulic oil — it will re-ignite. ABC/BC powder or foam is correct.",
+                "CO₂ بلا طبقة عازلة ولا تبريد على زيت هيدروليكي ساخن — سيعيد الاشتعال. الصحيح بودرة ABC/BC أو رغوة.",
+              ));
+            } else if (isIndustrial && game.extType === "WET_CHEMICAL") {
+              say(t(
+                "Wet chemical is for cooking-oil fires (Class K) — wrong extinguisher for hydraulic oil.",
+                "الكيميائية الرطبة لحرائق زيوت الطهي (فئة K) — طفاية خاطئة للزيت الهيدروليكي.",
+              ));
+            } else if (isIndustrial && (!game.estopPressed || !game.powerIsolated)) {
+              say(t(
+                "The unit is still pressurised — the fire cannot go fully out and will re-ignite until the line is stopped and energy isolated.",
+                "الوحدة ما زالت تحت الضغط — الحريق لا ينطفئ كاملًا وسيعيد الاشتعال حتى إيقاف الخط وعزل الطاقة.",
+              ));
             } else if (isGasStation && game.extType === "CO2") {
               say(t(
                 "CO₂ has no blanket on an outdoor petrol pool — vapour keeps re-igniting.",
@@ -6172,7 +7285,15 @@ export function Simulator3D({
           // chemical wrong class. Panel: CO2 best, water poor.
           const agentFactor = !refs.isChoice
             ? 1
-            : isGasStation
+            : isIndustrial
+              ? game.extType === "CO2" || game.extType === "WET_CHEMICAL"
+                ? 0.3
+                : game.extType === "FOAM_AFFF"
+                  ? 1.05
+                  : game.extType === "WATER"
+                    ? 0.1
+                    : 0.95
+              : isGasStation
               ? game.extType === "CO2"
                 ? 0.3
                 : game.extType === "FOAM_AFFF"
@@ -6189,12 +7310,15 @@ export function Simulator3D({
                     ? 0.95
                     : 1.0
               : game.extType === "CO2" ? 1.18 : game.extType === "WATER" ? 0.22 : 0.95;
-          const liveFactor = !refs.isChoice || isWarehouse || game.powerIsolated ? 1 : isYard || isGasStation ? 0.35 : 0.55;
-          const flamFactor = (isWarehouse || isGasStation) && game.flammablesInvolved ? 0.35 : 1;
+          const liveFactor = !refs.isChoice || isWarehouse || (isIndustrial ? game.powerIsolated && game.estopPressed : game.powerIsolated) ? 1 : isYard || isGasStation || isIndustrial ? 0.35 : 0.55;
+          const flamFactor = (isWarehouse || isGasStation || isIndustrial) && game.flammablesInvolved ? 0.35 : 1;
           game.intensity -= dt * 0.17 * aimQuality * sweepFactor * agentFactor * liveFactor * flamFactor;
           // Yard: while the transformer is live the pool fire cannot
           // be fully extinguished — it floors at 35% until isolation.
           if ((isYard || isGasStation) && !game.powerIsolated) {
+            game.intensity = Math.max(game.intensity, 0.35);
+          }
+          if (isIndustrial && (!game.powerIsolated || !game.estopPressed)) {
             game.intensity = Math.max(game.intensity, 0.35);
           }
           game.blanketAmt = Math.min(1, game.blanketAmt + dt * 0.24 * aimQuality * sweepFactor * agentFactor);
@@ -6218,7 +7342,13 @@ export function Simulator3D({
           // Flare-back if you stop early (slower once heat is isolated;
           // much stronger while the panel is still live and arcing).
           const before = game.intensity;
-          const regen = isGasStation
+          const regen = isIndustrial
+            ? game.extType === "FOAM_AFFF"
+              ? 0.003
+              : game.extType === "CO2" || game.extType === "WET_CHEMICAL"
+                ? 0.024
+                : game.powerIsolated && game.estopPressed ? 0.008 : 0.03
+            : isGasStation
             ? game.extType === "FOAM_AFFF"
               ? 0.003
               : game.extType === "CO2"
@@ -6350,7 +7480,180 @@ export function Simulator3D({
             }
           });
         }
-        const tooCloseM = isYard ? 2.2 : isWarehouse ? 1.8 : isGasStation ? 2.2 : refs.isChoice ? 1.2 : room.safeDistanceM;
+
+        // Industrial escalation: delay (line running / not isolated)
+        // lets the unit fire grow until withdrawal to the muster
+        // point for fire crews is the correct call.
+        if (isIndustrial && game.intensity > 0.03) {
+          if (
+            !game.flammablesThreatened &&
+            ((game.elapsed >= 65 && game.intensity > 0.5) || game.intensity >= 1.05)
+          ) {
+            game.flammablesThreatened = true;
+            emitRef.current("flammables_threatened", { detail: "UNIT_FIRE_GROWING" });
+            say(t(
+              "The hydraulic-unit fire is growing and the mist is spreading — if it escalates further, withdraw to the muster point and leave it to fire crews.",
+              "حريق الوحدة الهيدروليكية يكبر والرذاذ ينتشر — إن تصاعد أكثر فانسحب لنقطة التجمع واتركه لفرق الإطفاء.",
+            ));
+          }
+          if (
+            game.flammablesThreatened &&
+            !game.flammablesInvolved &&
+            game.elapsed >= 95 &&
+            game.intensity > 0.3
+          ) {
+            game.flammablesInvolved = true;
+            emitRef.current("flammables_involved", { detail: "UNIT_FIRE_ESCALATED" });
+            say(t(
+              "The unit fire has escalated — do not fight this. Withdraw to the muster point, account for everyone and report the missing worker.",
+              "تصاعد حريق الوحدة — لا تكافح هذا. انسحب لنقطة التجمع، احصر الجميع وأبلغ عن العامل المفقود.",
+            ));
+          }
+          if (!effective && game.intensity < 1.3) {
+            const growth = game.flammablesInvolved
+              ? 0.012
+              : game.flammablesThreatened
+                ? 0.006
+                : game.estopPressed && game.powerIsolated ? 0.0012 : 0.0035;
+            game.intensity = Math.min(1.3, game.intensity + dt * growth);
+          }
+          if (game.flammablesInvolved) {
+            game.intensity = Math.max(game.intensity, 0.65);
+          }
+        }
+        // Industrial workers: behaviour state machines + walk cycle.
+        // Undirected defaults are scored: the pushing operator enters
+        // the mist, the belongings worker goes back to the lockers.
+        if (isIndustrial && refs.workers) {
+          const walkToward = (worker: IndustrialWorker, target: THREE.Vector3, speed: number) => {
+            const to = target.clone().sub(worker.group.position);
+            to.y = 0;
+            const dist = to.length();
+            if (dist < 0.09) return true;
+            const dir = to.normalize();
+            worker.group.position.addScaledVector(dir, Math.min(dist, dt * speed));
+            worker.group.rotation.y = Math.atan2(dir.x, dir.z);
+            worker.walkPhase += dt * speed * 6.4;
+            const swing = Math.sin(worker.walkPhase) * 0.78;
+            worker.legL.rotation.x = swing;
+            worker.legR.rotation.x = -swing;
+            worker.armL.rotation.x = -swing * 1.05;
+            worker.armR.rotation.x = swing * 1.05;
+            worker.armL.rotation.z = 0.18;
+            worker.armR.rotation.z = -0.18;
+            worker.group.position.y = Math.abs(Math.sin(worker.walkPhase)) * 0.065;
+            worker.group.rotation.x = speed > 1.4 ? 0.21 : 0.13; // running lean
+            return dist < 0.22;
+          };
+          const idlePose = (worker: IndustrialWorker, armsUp = false) => {
+            worker.legL.rotation.x *= 0.8;
+            worker.legR.rotation.x *= 0.8;
+            worker.group.position.y = 0;
+            worker.group.rotation.x *= 0.8;
+            if (armsUp) {
+              worker.armL.rotation.z = 2.6 + Math.sin(game.elapsed * 6) * 0.12;
+              worker.armR.rotation.z = -2.6 - Math.sin(game.elapsed * 6 + 1) * 0.12;
+              worker.armL.rotation.x = 0;
+              worker.armR.rotation.x = 0;
+            } else {
+              worker.armL.rotation.x *= 0.8;
+              worker.armR.rotation.x *= 0.8;
+              worker.armL.rotation.z = 0.12;
+              worker.armR.rotation.z = -0.12;
+            }
+          };
+          for (const worker of refs.workers) {
+            if (worker.arrived) {
+              idlePose(worker);
+              worker.group.rotation.y = Math.PI; // face the hall, stay at muster
+              continue;
+            }
+            if (worker.directed) {
+              if (walkToward(worker, worker.muster, worker.speed * 1.3)) {
+                worker.arrived = true;
+                worker.group.position.copy(worker.muster);
+                idlePose(worker);
+              }
+              continue;
+            }
+            if (worker.role === "push") {
+              if (worker.phase === 0) {
+                // Pushing toward the control panel through the mist:
+                // leaning in, both arms reaching forward, determined.
+                walkToward(worker, new THREE.Vector3(1.05, 0, -3.95), 0.5);
+                worker.armL.rotation.x = -1.25 + Math.sin(worker.walkPhase) * 0.18;
+                worker.armR.rotation.x = -1.25 - Math.sin(worker.walkPhase) * 0.18;
+                worker.group.rotation.x = 0.3;
+                const distFire = Math.hypot(
+                  worker.group.position.x - refs.fireBase.x,
+                  worker.group.position.z - refs.fireBase.z,
+                );
+                if (distFire < 2.75 && !worker.hazardEmitted) {
+                  worker.hazardEmitted = true;
+                  worker.phase = 1;
+                  emitRef.current("worker_hazard", { detail: "OPERATOR_IN_MIST" });
+                  say(t(
+                    "Operator 1 has pushed into the oil mist undirected — direct him back to the muster point now. People first.",
+                    "المشغّل 1 تقدّم داخل رذاذ الزيت دون توجيه — وجّهه عائدًا لنقطة التجمع الآن. الأشخاص أولًا.",
+                  ));
+                }
+              } else {
+                // Coughing retreat to a waiting point, still needs directing.
+                if (walkToward(worker, new THREE.Vector3(-0.35, 0, -2.15), 1.15)) {
+                  idlePose(worker, true);
+                }
+              }
+            } else if (worker.role === "frozen") {
+              // Frozen in panic: arms up, visible trembling, head
+              // turning between the fire and the exit until directed.
+              idlePose(worker, true);
+              worker.group.position.x = worker.baseX + Math.sin(game.elapsed * 31) * 0.012;
+              worker.group.position.z = worker.baseZ + Math.cos(game.elapsed * 27) * 0.012;
+              worker.group.rotation.y = 0.5 + Math.sin(game.elapsed * 1.7) * 0.55;
+              worker.group.rotation.x = Math.sin(game.elapsed * 23) * 0.03;
+            } else if (worker.role === "belongings") {
+              if (worker.phase === 0) {
+                // Initially evacuating south…
+                if (walkToward(worker, new THREE.Vector3(-2.7, 0, 1.15), 0.85) || game.elapsed > 10) {
+                  worker.phase = 1;
+                }
+              } else if (worker.phase === 1) {
+                // …then turning back to the lockers for belongings.
+                if (walkToward(worker, new THREE.Vector3(-5.35, 0, -1.55), 1.95)) {
+                  if (!worker.hazardEmitted) {
+                    worker.hazardEmitted = true;
+                    emitRef.current("worker_hazard", { detail: "RETURNED_FOR_BELONGINGS" });
+                    say(t(
+                      "Worker A went back to the lockers for belongings undirected — direct him to the muster point and prevent re-entry.",
+                      "العامل أ عاد للخزائن لأخذ أغراضه دون توجيه — وجّهه لنقطة التجمع وامنع العودة.",
+                    ));
+                  }
+                  worker.phase = 2;
+                  worker.directed = true; // heads out on his own after grabbing the bag
+                  emitRef.current("workers_directed", { detail: "WORKER_A_SELF" });
+                }
+              }
+            } else {
+              // Normal: alive idle — shifting weight, looking toward
+              // the fire, waiting for alarm/direction.
+              idlePose(worker);
+              worker.group.rotation.y += Math.sin(game.elapsed * 0.9 + worker.walkPhase) * dt * 0.7;
+              worker.armL.rotation.x = Math.sin(game.elapsed * 1.6 + worker.walkPhase) * 0.16;
+              worker.armR.rotation.x = -Math.sin(game.elapsed * 1.6 + worker.walkPhase) * 0.16;
+              worker.group.position.y = Math.abs(Math.sin(game.elapsed * 2.2 + worker.walkPhase)) * 0.015;
+            }
+          }
+          const arrivedCount = refs.workers.filter((w) => w.arrived).length;
+          if (arrivedCount === refs.workers.length && !game.peopleOutEmitted) {
+            game.peopleOutEmitted = true;
+            emitRef.current("exit_confirmed", { detail: "WORKERS_AT_MUSTER" });
+            say(t(
+              "All visible workers are out at the muster point — do the headcount and keep everyone there. Nobody goes back in.",
+              "جميع العمال الظاهرين خارجون في نقطة التجمع — أجرِ عدّ الحضور وأبقِ الجميع هناك. لا يعود أحد للداخل.",
+            ));
+          }
+        }
+        const tooCloseM = isYard ? 2.2 : isWarehouse ? 1.8 : isGasStation || isIndustrial ? 2.2 : refs.isChoice ? 1.2 : room.safeDistanceM;
         if (distToFire < tooCloseM && game.intensity > 0.05 && game.elapsed - game.lastTooCloseAt > 5) {
           game.lastTooCloseAt = game.elapsed;
           emitRef.current("too_close");
@@ -6364,7 +7667,7 @@ export function Simulator3D({
           const inArcZone =
             // Warehouse smoke zone always applies; panel/yard zones
             // only while live.
-            (isWarehouse || isGasStation || !game.powerIsolated) &&
+            (isWarehouse || isGasStation || isIndustrial || !game.powerIsolated) &&
             game.intensity > 0.05 &&
             game.pos.x > refs.arcZone.minX &&
             game.pos.x < refs.arcZone.maxX &&
@@ -6374,7 +7677,12 @@ export function Simulator3D({
             if (game.elapsed - game.lastArcZoneAt > 5) {
               game.lastArcZoneAt = game.elapsed;
               emitRef.current("arc_zone");
-              say(isGasStation
+              say(isIndustrial
+                ? t(
+                    "OIL MIST / SMOKE ZONE — get back toward the muster point, the fire is cutting off your escape!",
+                    "منطقة رذاذ الزيت والدخان — ارجع باتجاه نقطة التجمع، الحريق يقطع طريق هروبك!",
+                  )
+                : isGasStation
                 ? t(
                     "FUEL POOL / DOWNWIND — get back upwind toward the safe exit, the fire is cutting off your escape!",
                     "بركة وقود / أسفل اتجاه الريح — ارجع عكس اتجاه الريح للمخرج الآمن، الحريق يقطع طريق هروبك!",
@@ -6395,7 +7703,9 @@ export function Simulator3D({
                     ));
             }
             if (game.arcZoneTime > (isWarehouse ? 2.5 : 2) && !game.finished) {
-              const code = isGasStation
+              const code = isIndustrial
+                ? "MIST_ZONE_STAYED"
+                : isGasStation
                 ? "POOL_ZONE_STAYED"
                 : isWarehouse
                 ? "SMOKE_ZONE_STAYED"
@@ -6413,11 +7723,16 @@ export function Simulator3D({
         // Spraying on after flames reach the flammables: first
         // discharge deducts -15 (scoring), staying fighting ~4 s
         // more instead of withdrawing is critical.
-        if ((isWarehouse || isGasStation) && game.flammablesInvolved && effective && !game.finished) {
+        if ((isWarehouse || isGasStation || isIndustrial) && game.flammablesInvolved && effective && !game.finished) {
           if (!game.sprayAfterInvolvedEmitted) {
             game.sprayAfterInvolvedEmitted = true;
             emitRef.current("agent_on_fire", { detail: game.extType ?? undefined });
-            say(isGasStation
+            say(isIndustrial
+              ? t(
+                  "Stop — the unit fire has escalated. Withdraw to the muster point now.",
+                  "توقف — تصاعد حريق الوحدة. انسحب لنقطة التجمع الآن.",
+                )
+              : isGasStation
               ? t(
                   "Stop — the pool is two metres wide. Withdraw upwind to the safe exit now.",
                   "توقف — البركة بعرض مترين. انسحب عكس اتجاه الريح للمخرج الآمن الآن.",
@@ -6429,7 +7744,7 @@ export function Simulator3D({
           }
           game.sprayAfterInvolvedTime += dt;
           if (game.sprayAfterInvolvedTime > 4) {
-            const stayedCode = isGasStation ? "STAYED_FIGHTING_POOL" : "STAYED_FIGHTING_FLAMMABLES";
+            const stayedCode = isIndustrial ? "STAYED_FIGHTING_INDUSTRIAL" : isGasStation ? "STAYED_FIGHTING_POOL" : "STAYED_FIGHTING_FLAMMABLES";
             emitRef.current("critical_error", { detail: stayedCode });
             finishRef.current("critical", stayedCode);
           }
@@ -6523,10 +7838,11 @@ export function Simulator3D({
               Math.hypot(game.pos.x - refs.exitPos.x, game.pos.z - refs.exitPos.z) < 1.9,
             nearPanel:
               Math.hypot(game.pos.x - refs.panelPos.x, game.pos.z - refs.panelPos.z) < 1.7,
+            workersOut: refs.workers ? refs.workers.filter((w) => w.arrived).length : h.workersOut,
             arcWarning: Boolean(
               refs.isChoice &&
               refs.arcZone &&
-              (refs.kind === "warehouse" || refs.kind === "gas-station" || !game.powerIsolated) &&
+              (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || !game.powerIsolated) &&
               game.intensity > 0.05 &&
               game.pos.x > refs.arcZone.minX &&
               game.pos.x < refs.arcZone.maxX &&
@@ -6641,7 +7957,7 @@ export function Simulator3D({
       });
       const gf = 0.8 + 0.25 * Math.sin(tNow * 9) + 0.12 * Math.sin(tNow * 23.7);
       (refs.glow.material as THREE.SpriteMaterial).opacity = 0.22 * f * gf;
-      const glowScale = refs.kind === "transformer" ? 1.9 : refs.kind === "warehouse" || refs.kind === "gas-station" ? 1.5 : 1;
+      const glowScale = refs.kind === "transformer" ? 1.9 : refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 1.5 : 1;
       refs.glow.scale.set(1.5 * glowScale * (0.4 + 0.6 * f), 1.3 * glowScale * (0.4 + 0.6 * f), 1);
       refs.glow2.scale.set(0.9 * glowScale * (0.4 + 0.6 * f), 0.75 * glowScale * (0.4 + 0.6 * f), 1);
       (refs.glow2.material as THREE.SpriteMaterial).opacity = 0.16 * f * gf;
@@ -6661,11 +7977,11 @@ export function Simulator3D({
           }
           const sd = refs.fpSeed[j];
           const hh = (sd.h + tNow * sd.sp * (0.5 + f)) % 1;
-          const rad = (refs.kind === "transformer" ? 0.55 : refs.kind === "warehouse" ? 0.42 : refs.kind === "gas-station" ? 0.55 : 0.17) * sd.r * (1 - hh * 0.55) * (0.4 + 0.6 * f);
+          const rad = (refs.kind === "transformer" ? 0.55 : refs.kind === "warehouse" ? 0.42 : refs.kind === "industrial" ? 0.72 : refs.kind === "gas-station" ? 0.55 : 0.17) * sd.r * (1 - hh * 0.55) * (0.4 + 0.6 * f);
           pos.setXYZ(
             j,
             refs.fireBase.x + Math.cos(sd.a + tNow * 1.5) * rad + sd.drift * hh,
-            refs.fireBase.y + hh * ((refs.kind === "transformer" ? 1.7 : refs.kind === "warehouse" ? 1.9 : refs.kind === "gas-station" ? 1.35 : 1.2) * f + 0.12),
+            refs.fireBase.y + hh * ((refs.kind === "transformer" ? 1.7 : refs.kind === "warehouse" ? 1.9 : refs.kind === "gas-station" ? 1.35 : refs.kind === "industrial" ? 1.95 : 1.2) * f + 0.12),
             refs.fireBase.z + Math.sin(sd.a + tNow * 1.5) * rad * 0.8,
           );
         }
@@ -6704,16 +8020,16 @@ export function Simulator3D({
             refs.fireBase.y + 0.54 + hh * 1.5,
             refs.fireBase.z + u.z * 0.6 + hh * 0.3,
           );
-          const sc = (refs.kind === "warehouse" || refs.kind === "gas-station" ? 1.1 : 0.7) + hh * (refs.kind === "warehouse" || refs.kind === "gas-station" ? 2.6 : 1.9);
+          const sc = (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 1.1 : 0.7) + hh * (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 2.6 : 1.9);
           sp.scale.set(sc, sc * 0.8, 1);
           (sp.material as THREE.SpriteMaterial).opacity =
-            (refs.kind === "warehouse" || refs.kind === "gas-station" ? 0.5 : 0.42) * smokeAmt * Math.sin(Math.PI * Math.min(1, hh * 1.15));
+            (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" ? 0.5 : 0.42) * smokeAmt * Math.sin(Math.PI * Math.min(1, hh * 1.15));
           (sp.material as THREE.SpriteMaterial).rotation += u.rot * dt;
         });
       }
       // Blanket sprites (prototype opacity/scale)
       (refs.blanket.material as THREE.SpriteMaterial).opacity = 0.42 * game.blanketAmt;
-      if (refs.kind === "warehouse" || refs.kind === "gas-station") {
+      if (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial") {
         refs.blanket.scale.set(0.45 + 1.3 * game.blanketAmt, 0.2 + 0.5 * game.blanketAmt, 1);
         refs.blanket2.scale.set(0.32 + 0.9 * game.blanketAmt, 0.14 + 0.36 * game.blanketAmt, 1);
       } else if (refs.kind === "transformer") {
@@ -6742,7 +8058,7 @@ export function Simulator3D({
       // Arc flashes / sparks / indicator lights (panel room only).
       // Bursts are irregular; everything electrical stops on isolation.
       if (refs.isChoice) {
-        const live = refs.kind !== "warehouse" && refs.kind !== "gas-station" && !game.powerIsolated && f > 0.01;
+        const live = refs.kind !== "warehouse" && refs.kind !== "gas-station" && refs.kind !== "industrial" && !game.powerIsolated && f > 0.01;
         const burst = live
           ? Math.max(0, Math.sin(tNow * 31) * Math.sin(tNow * 7.3 + 1.7)) *
               (0.45 + 0.55 * Math.abs(Math.sin(tNow * 53.7)))
@@ -6784,6 +8100,31 @@ export function Simulator3D({
         }
       }
 
+      // Industrial: line rollers run until the e-stop; oil-mist cone
+      // sprays west toward the panel, easing after e-stop and
+      // stopping once energy is isolated.
+      if (refs.kind === "industrial") {
+        if (refs.lineRollers && game.started && !game.estopPressed) {
+          for (const roller of refs.lineRollers) roller.rotation.y += dt * 6;
+        }
+        if (refs.mistSprites) {
+          const mistAmt = game.powerIsolated ? 0 : game.estopPressed ? 0.35 : 1;
+          for (const sp of refs.mistSprites) {
+            sp.userData.t = (sp.userData.t + dt * 0.35) % 1;
+            const mt = sp.userData.t as number;
+            sp.position.set(
+              refs.fireBase.x - 0.55 - mt * 2.1,
+              1.3 + (sp.userData.rise as number) * mt + Math.sin(tNow * 3 + mt * 9) * 0.06,
+              refs.fireBase.z + 0.45 + (sp.userData.off as number) * (0.25 + mt * 0.9),
+            );
+            const ms = 0.35 + mt * 1.5;
+            sp.scale.set(ms, ms * 0.62, 1);
+            (sp.material as THREE.SpriteMaterial).opacity =
+              0.34 * mistAmt * Math.sin(Math.PI * Math.min(1, mt * 1.15)) * Math.min(1, f * 2);
+            sp.visible = mistAmt > 0 && f > 0.01;
+          }
+        }
+      }
       if (refs.windSock) {
         refs.windSock.rotation.y = 0.7 + Math.sin(tNow * 0.6) * 0.18;
         refs.windSock.rotation.z = Math.sin(tNow * 2.3) * 0.05;
@@ -6805,8 +8146,8 @@ export function Simulator3D({
           // Panel: electrical crackle while live. Kitchen: fire
           // crackle layer so the oil fire is heard, not just felt
           // as low rumble small speakers cannot reproduce.
-          refs.kind === "warehouse" || refs.kind === "gas-station"
-            ? // Cardboard/packaging / petrol-pool crackle.
+          refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial"
+            ? // Cardboard/packaging / petrol-pool / hydraulic-oil crackle.
               game.intensity * 0.6
             : refs.isChoice
               ? game.powerIsolated
@@ -6942,9 +8283,9 @@ export function Simulator3D({
           className="pointer-events-none absolute inset-0 z-[4] transition-opacity duration-200"
           style={{
             opacity: (() => {
-              const fx = isGasStationRoom ? 2.45 : isWarehouseRoom ? 3.0 : isTransformerRoom ? 1.3 : isPanelRoom ? 0.9 : -0.82;
-              const fz = isGasStationRoom ? -3.05 : isWarehouseRoom ? -5.0 : isTransformerRoom ? -3.0 : isPanelRoom ? -2.6 : -2.72;
-              const heatR = isGasStationRoom ? 2.7 : isWarehouseRoom ? 2.6 : isTransformerRoom ? 2.7 : 1.75;
+              const fx = isIndustrialRoom ? 3.2 : isGasStationRoom ? 2.45 : isWarehouseRoom ? 3.0 : isTransformerRoom ? 1.3 : isPanelRoom ? 0.9 : -0.82;
+              const fz = isIndustrialRoom ? -4.55 : isGasStationRoom ? -3.05 : isWarehouseRoom ? -5.0 : isTransformerRoom ? -3.0 : isPanelRoom ? -2.6 : -2.72;
+              const heatR = isIndustrialRoom ? 2.7 : isGasStationRoom ? 2.7 : isWarehouseRoom ? 2.6 : isTransformerRoom ? 2.7 : 1.75;
               const d = Math.hypot(gameRef.current.pos.x - fx, gameRef.current.pos.z - fz);
               return hud.fireIntensity > 0.05 && d < heatR ? Math.min(1, (heatR - d) / 0.75) : 0;
             })(),
@@ -6968,7 +8309,9 @@ export function Simulator3D({
 
       {isChoiceRoom && hud.started && !hud.finished && hud.arcWarning && (
         <p className="pointer-events-none absolute left-1/2 top-[22%] z-[22] -translate-x-1/2 whitespace-nowrap border-2 border-[#7dd3fc] bg-[rgba(8,47,73,.94)] px-5 py-2.5 text-center text-lg font-black text-white shadow-[0_0_34px_rgba(56,189,248,.65)]">
-          {isGasStationRoom
+          {isIndustrialRoom
+            ? t("OIL MIST / SMOKE ZONE — GET BACK TO THE MUSTER POINT!", "منطقة رذاذ الزيت والدخان — ارجع لنقطة التجمع فورًا!")
+            : isGasStationRoom
             ? t("FUEL POOL / DOWNWIND — GET BACK UPWIND!", "بركة وقود / أسفل الريح — ارجع عكس اتجاه الريح فورًا!")
             : isWarehouseRoom
             ? t("DENSE SMOKE — GET BACK TO THE FIRE DOOR!", "دخان كثيف — ارجع لباب الحريق فورًا!")
@@ -7000,7 +8343,12 @@ export function Simulator3D({
       )}
       {hud.started && !hud.finished && isDesktop && pointerLocked && (
         <p className="pointer-events-none absolute bottom-[104px] left-1/2 z-[6] max-w-[96%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-black/50 px-4 py-[5px] text-[12.5px] font-bold text-white/[.88] [text-shadow:0_1px_5px_#000]">
-          {isGasStationRoom
+          {isIndustrialRoom
+            ? t(
+                "WASD walk • 4 emergency stop • C shout/direct workers • 5 alarm • G isolate energy • H headcount • R call fire service • B report missing • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at muster exit",
+                "WASD للمشي • 4 للإيقاف الطارئ • C للصراخ/توجيه العمال • 5 للإنذار • G لعزل الطاقة • H لعدّ الحضور • R للاتصال بالإطفاء • B للإبلاغ عن المفقود • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند مخرج التجمع",
+              )
+            : isGasStationRoom
             ? t(
                 "WASD walk • C evacuate customers upwind • 5 alarm • 4 emergency fuel stop • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray • 7 withdraw at safe exit",
                 "WASD للمشي • C لإخلاء العملاء عكس الريح • 5 للإنذار • 4 لإيقاف الوقود الطارئ • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • 7 للانسحاب عند المخرج الآمن",
@@ -7087,7 +8435,7 @@ export function Simulator3D({
             </div>
             <div className="flex justify-between gap-2">
               <dt className="whitespace-nowrap text-[12.5px] font-bold text-[#e8e8e8] sm:text-[13.5px]">
-                {isGasStationRoom ? t("Fuel isolated", "عزل الوقود") : isWarehouseRoom ? t("Exit confirmed", "تأكيد المخرج") : isTransformerRoom ? t("Transformer isolated", "عزل المحول") : isPanelRoom ? t("Power isolated", "عزل التيار") : t("Heat/gas isolated", "عزل الحرارة/الغاز")}
+                {isIndustrialRoom ? t("Energy isolated", "عزل الطاقة") : isGasStationRoom ? t("Fuel isolated", "عزل الوقود") : isWarehouseRoom ? t("Exit confirmed", "تأكيد المخرج") : isTransformerRoom ? t("Transformer isolated", "عزل المحول") : isPanelRoom ? t("Power isolated", "عزل التيار") : t("Heat/gas isolated", "عزل الحرارة/الغاز")}
               </dt>
               <dd className="min-w-[96px] flex-[0_1_118px] bg-[#f7f7f7] px-2 py-[3px] text-center text-[13px] font-extrabold text-[#111] sm:min-w-[112px] sm:text-sm">
                 {(isChoiceRoom ? hud.powerIsolated : hud.heatIsolated) ? t("Yes", "تم") : t("No", "لا")}
@@ -7184,6 +8532,14 @@ export function Simulator3D({
           {hud.message}
         </p>
       )}
+      {isIndustrialRoom && hud.started && !hud.finished && (
+        <p className="pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-3 py-1.5 text-[13px] font-extrabold leading-normal text-white">
+          {t(
+            `Workers at muster: ${hud.workersOut}/5${hud.headcountDone ? " • headcount 5/6" : ""}${hud.missingReported ? " • missing reported ✓" : ""}${hud.estopPressed ? " • line stopped ✓" : ""}`,
+            `العمال في التجمع: ${hud.workersOut}/5${hud.headcountDone ? " • العدّ 5/6" : ""}${hud.missingReported ? " • أُبلغ عن المفقود ✓" : ""}${hud.estopPressed ? " • الخط متوقف ✓" : ""}`,
+          )}
+        </p>
+      )}
       {hud.lastDeduction && hud.started && !hud.finished && (
         <p className="pointer-events-none absolute left-1/2 top-[14px] z-[21] max-w-[min(92vw,520px)] -translate-x-1/2 border border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-4 py-[9px] text-center text-[15px] font-extrabold text-white">
           {hud.lastDeduction}
@@ -7223,7 +8579,7 @@ export function Simulator3D({
       {/* Extinguisher choice — compact top bar, never covers centre
           view or the move/look zones; hides after a pick. */}
       {isChoiceRoom && hud.started && !hud.finished && hud.nearBracket && !choiceBarHidden && (
-        <div className={`pointer-events-none absolute left-1/2 top-[54px] z-[16] ${isWarehouseRoom || isGasStationRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
+        <div className={`pointer-events-none absolute left-1/2 top-[54px] z-[16] ${isWarehouseRoom || isGasStationRoom || isIndustrialRoom ? "w-[min(560px,96vw)]" : "w-[min(430px,94vw)]"} -translate-x-1/2 border border-[#ffcf4d]/70 bg-[rgba(10,10,12,.92)] px-2 py-1.5 text-center text-white shadow-[0_10px_30px_rgba(0,0,0,.6)]`}>
           <div className="mb-1 text-[13px] font-black leading-tight">
             {t("Choose extinguisher:", "اختر الطفاية:")}
           </div>
@@ -7237,12 +8593,12 @@ export function Simulator3D({
             <button type="button" onClick={() => { liftExtinguisher("WATER"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#8f1210] px-1 text-[14px] font-black text-white" style={{ borderTop: "5px solid #dc2626" }}>
               0 · {t("Water", "ماء")}
             </button>
-            {isGasStationRoom && (
+            {(isGasStationRoom || isIndustrialRoom) && (
               <button type="button" onClick={() => { liftExtinguisher("FOAM_AFFF"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#8a6100] px-1 text-[13px] font-black text-white" style={{ borderTop: "5px solid #f2e3b3" }}>
                 F · {t("Foam AFFF", "رغوة AFFF")}
               </button>
             )}
-            {isWarehouseRoom && (
+            {(isWarehouseRoom || isIndustrialRoom) && (
               <button type="button" onClick={() => { liftExtinguisher("WET_CHEMICAL"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#7a4a12] px-1 text-[13px] font-black text-white" style={{ borderTop: "5px solid #f5c542" }}>
                 {t("Wet chemical", "كيميائية رطبة")}
               </button>
@@ -7256,7 +8612,11 @@ export function Simulator3D({
         <div
           className={cn(
             "absolute bottom-[14px] z-[15] grid touch-none gap-2.5",
-            isGasStationRoom
+            isIndustrialRoom
+              ? isDesktop
+                ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(7,128px)] gap-2 max-[1000px]:grid-cols-[repeat(7,104px)]"
+                : "right-[6px] grid-cols-[repeat(4,72px)] gap-1 [&>button]:min-h-11 [&>button]:px-0.5 [&>button]:text-[10px] [&_small]:hidden"
+              : isGasStationRoom
               ? isDesktop
                 ? "left-1/2 -translate-x-1/2 grid-cols-[repeat(5,150px)] gap-2 max-[900px]:grid-cols-[repeat(5,116px)]"
                 : "right-[8px] grid-cols-[repeat(3,84px)] gap-1.5 [&>button]:min-h-12 [&>button]:px-1 [&>button]:text-[11px]"
@@ -7283,7 +8643,7 @@ export function Simulator3D({
             <button type="button" className={cn(actionButton, hud.alarmRaised && doneButton)} onClick={raiseAlarm}>
               <span>{t("Raise alarm", "إطلاق الإنذار")}<kbd className={kbdChip}>5</kbd></span>
               <small className="text-[11px] font-bold opacity-75">
-                {hud.alarmRaised ? t("alarm raised ✓", "تم إطلاق الإنذار ✓") : isGasStationRoom ? t("call point by safe exit", "نقطة الإنذار قرب المخرج الآمن") : isWarehouseRoom ? t("call point along wall", "نقطة الإنذار على الحائط") : isTransformerRoom ? t("call point by gate", "نقطة الإنذار قرب البوابة") : t("call point by exit", "نقطة الإنذار قرب المخرج")}
+                {hud.alarmRaised ? t("alarm raised ✓", "تم إطلاق الإنذار ✓") : isIndustrialRoom ? t("call point, south wall", "نقطة الإنذار، الجدار الجنوبي") : isGasStationRoom ? t("call point by safe exit", "نقطة الإنذار قرب المخرج الآمن") : isWarehouseRoom ? t("call point along wall", "نقطة الإنذار على الحائط") : isTransformerRoom ? t("call point by gate", "نقطة الإنذار قرب البوابة") : t("call point by exit", "نقطة الإنذار قرب المخرج")}
               </small>
             </button>
           )}
@@ -7303,7 +8663,7 @@ export function Simulator3D({
                       `holding: ${hud.extinguisherType === "CO2" ? "CO₂" : hud.extinguisherType === "WATER" ? "WATER" : hud.extinguisherType === "WET_CHEMICAL" ? "WET CHEMICAL" : hud.extinguisherType === "FOAM_AFFF" ? "FOAM AFFF" : "ABC"}`,
                       `تحمل: ${hud.extinguisherType === "CO2" ? "CO₂" : hud.extinguisherType === "WATER" ? "ماء" : hud.extinguisherType === "WET_CHEMICAL" ? "كيميائية رطبة" : hud.extinguisherType === "FOAM_AFFF" ? "رغوة AFFF" : "ABC"}`,
                     )
-                  : isGasStationRoom ? t("foam / ABC / CO₂ / water by shop exit", "رغوة / ABC / CO₂ / ماء قرب مخرج المتجر") : isWarehouseRoom ? t("water / ABC / CO₂ / wet chem. by exit", "ماء / ABC / CO₂ / كيميائية رطبة قرب المخرج") : isTransformerRoom ? t("CO₂ / ABC / water by gate", "CO₂ / ABC / ماء قرب البوابة") : t("CO₂ / ABC / water by exit", "CO₂ / ABC / ماء قرب المخرج")
+                  : isIndustrialRoom ? t("ABC / foam / CO₂ / wet / water, south wall", "ABC / رغوة / CO₂ / رطبة / ماء، الجدار الجنوبي") : isGasStationRoom ? t("foam / ABC / CO₂ / water by shop exit", "رغوة / ABC / CO₂ / ماء قرب مخرج المتجر") : isWarehouseRoom ? t("water / ABC / CO₂ / wet chem. by exit", "ماء / ABC / CO₂ / كيميائية رطبة قرب المخرج") : isTransformerRoom ? t("CO₂ / ABC / water by gate", "CO₂ / ABC / ماء قرب البوابة") : t("CO₂ / ABC / water by exit", "CO₂ / ABC / ماء قرب المخرج")
                 : t("off the bracket by the exit", "عن الحامل قرب المخرج")}
             </small>
           </button>
@@ -7316,10 +8676,12 @@ export function Simulator3D({
             <small className="text-[11px] font-bold opacity-75">{t("aim the nozzle", "وجّه الفوهة")}</small>
           </button>
           {isChoiceRoom ? (
-            <button type="button" className={cn(actionButton, hud.powerIsolated && doneButton)} onClick={isolatePower}>
-              <span>{isGasStationRoom ? t("Emergency fuel stop", "إيقاف الوقود الطارئ") : isWarehouseRoom ? t("Confirm exit clear", "تأكيد خلو المخرج") : isTransformerRoom ? t("Technician isolation", "عزل الفني") : t("Main breaker", "القاطع الرئيسي")}<kbd className={kbdChip}>4</kbd></span>
+            <button type="button" className={cn(actionButton, (isIndustrialRoom ? hud.estopPressed : hud.powerIsolated) && doneButton)} onClick={isolatePower}>
+              <span>{isIndustrialRoom ? t("Emergency stop", "الإيقاف الطارئ") : isGasStationRoom ? t("Emergency fuel stop", "إيقاف الوقود الطارئ") : isWarehouseRoom ? t("Confirm exit clear", "تأكيد خلو المخرج") : isTransformerRoom ? t("Technician isolation", "عزل الفني") : t("Main breaker", "القاطع الرئيسي")}<kbd className={kbdChip}>4</kbd></span>
               <small className="text-[11px] font-bold opacity-75">
-                {hud.powerIsolated
+                {isIndustrialRoom
+                  ? hud.estopPressed ? t("line 3 stopped ✓", "الخط 3 متوقف ✓") : t("pedestal, 8 m from unit", "قاعدة، 8 أمتار من الوحدة")
+                  : hud.powerIsolated
                   ? isGasStationRoom ? t("fuel isolated ✓", "تم عزل الوقود ✓") : isWarehouseRoom ? t("exit confirmed clear ✓", "المخرج مؤكد خالٍ ✓") : isTransformerRoom ? t("transformer isolated ✓", "تم عزل المحول ✓") : t("power isolated ✓", "تم عزل التيار ✓")
                   : isGasStationRoom ? t("remote, by safe exit", "عن بُعد، قرب المخرج الآمن") : isWarehouseRoom ? t("plate by fire door", "اللوحة قرب باب الحريق") : isTransformerRoom ? t("local switch (side fence)", "مفتاح العزل (السور الجانبي)") : t("isolate power (side wall)", "عزل التيار (جدار جانبي)")}
               </small>
@@ -7357,6 +8719,42 @@ export function Simulator3D({
               <small className="text-[11px] font-bold opacity-75">{hud.controlNotified ? t("customers upwind ✓", "العملاء عكس الريح ✓") : t("two at next pump, upwind", "عميلان عند المضخة المجاورة، عكس الريح")}</small>
             </button>
           )}
+          {isIndustrialRoom && (
+            <button type="button" className={cn(actionButton, hud.workersOut >= 5 && doneButton)} onClick={() => shoutWorkers()}>
+              <span>{t("Shout — direct workers", "اصرخ — وجّه العمال")}<kbd className={kbdChip}>C</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{t(`to muster • ${hud.workersOut}/5 out`, `لتجمع • ${hud.workersOut}/5 خارجون`)}</small>
+            </button>
+          )}
+          {isIndustrialRoom && (
+            <button type="button" className={cn(actionButton, hud.powerIsolated && doneButton)} onClick={isolateEnergy}>
+              <span>{t("Isolate energy", "عزل الطاقة")}<kbd className={kbdChip}>G</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.powerIsolated ? t("energy isolated ✓", "الطاقة معزولة ✓") : t("wall isolator, south", "مفتاح العزل، الجنوبي")}</small>
+            </button>
+          )}
+          {isIndustrialRoom && (
+            <button type="button" className={cn(actionButton, hud.headcountDone && doneButton)} onClick={headcount}>
+              <span>{t("Headcount", "عدّ الحضور")}<kbd className={kbdChip}>H</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.headcountDone ? t("5 of 6 — one missing", "5 من 6 — واحد مفقود") : t("at muster point", "في نقطة التجمع")}</small>
+            </button>
+          )}
+          {isIndustrialRoom && (
+            <button type="button" className={cn(actionButton, hud.fireServiceCalled && doneButton)} onClick={callFireService}>
+              <span>{t("Call fire service", "اتصل بالإطفاء")}<kbd className={kbdChip}>R</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.fireServiceCalled ? t("fire service called ✓", "تم الاتصال بالإطفاء ✓") : t("radio point, south wall", "نقطة اللاسلكي، الجدار الجنوبي")}</small>
+            </button>
+          )}
+          {isIndustrialRoom && (
+            <button type="button" className={cn(actionButton, hud.missingReported && doneButton)} onClick={reportMissing}>
+              <span>{t("Report missing", "أبلغ عن المفقود")}<kbd className={kbdChip}>B</kbd></span>
+              <small className="text-[11px] font-bold opacity-75">{hud.missingReported ? t("missing reported ✓", "أُبلغ عن المفقود ✓") : t("missing + last location", "المفقود + آخر موقع")}</small>
+            </button>
+          )}
+          {isIndustrialRoom && (
+            <button type="button" className={actionButton} onClick={sendWorkerBack}>
+              <span>{t("Send worker back to search", "إرسال عامل للبحث")}</span>
+              <small className="text-[11px] font-bold opacity-75">{t("back into the smoke", "عودة داخل الدخان")}</small>
+            </button>
+          )}
           {isWarehouseRoom && (
             <button type="button" className={actionButton} onClick={driveForklift}>
               <span>{t("Drive forklift", "قيادة الرافعة")}<kbd className={kbdChip}>6</kbd></span>
@@ -7377,14 +8775,14 @@ export function Simulator3D({
           )}
           {isChoiceRoom && (
             <button type="button" className={actionButton} onClick={openPanel}>
-              <span>{isGasStationRoom ? t("Start/move vehicle", "تشغيل/تحريك المركبة") : isWarehouseRoom ? t("Move burning cardboard", "تحريك الكرتون المشتعل") : isTransformerRoom ? t("Touch transformer", "لمس المحول") : t("Open panel", "فتح اللوحة")}{!isWarehouseRoom && <kbd className={kbdChip}>6</kbd>}</span>
-              <small className="text-[11px] font-bold opacity-75">{isGasStationRoom ? t("customer car at pump 3", "مركبة العميل عند المضخة 3") : isWarehouseRoom ? t("by hand", "باليد") : isTransformerRoom ? t("tank / cables", "الجسم / الكابلات") : t("panel door", "باب اللوحة")}</small>
+              <span>{isIndustrialRoom ? t("Close valve by hand", "إغلاق الصمام يدويًا") : isGasStationRoom ? t("Start/move vehicle", "تشغيل/تحريك المركبة") : isWarehouseRoom ? t("Move burning cardboard", "تحريك الكرتون المشتعل") : isTransformerRoom ? t("Touch transformer", "لمس المحول") : t("Open panel", "فتح اللوحة")}{!isWarehouseRoom && <kbd className={kbdChip}>6</kbd>}</span>
+              <small className="text-[11px] font-bold opacity-75">{isIndustrialRoom ? t("hand into the oil mist", "يد داخل رذاذ الزيت") : isGasStationRoom ? t("customer car at pump 3", "مركبة العميل عند المضخة 3") : isWarehouseRoom ? t("by hand", "باليد") : isTransformerRoom ? t("tank / cables", "الجسم / الكابلات") : t("panel door", "باب اللوحة")}</small>
             </button>
           )}
           {isChoiceRoom && (
             <button type="button" className={cn(actionButton, "border-[#4ade80]")} onClick={withdraw}>
               <span>{t("Withdraw", "الانسحاب")}<kbd className={kbdChip}>7</kbd></span>
-              <small className="text-[11px] font-bold opacity-75">{isGasStationRoom ? t("upwind via safe exit", "عكس الريح من المخرج الآمن") : isWarehouseRoom ? t("evacuate via fire door, close it", "الإخلاء من باب الحريق وإغلاقه") : isTransformerRoom ? t("evacuate via gate", "الإخلاء من البوابة") : t("evacuate via exit door", "الإخلاء من باب المخرج")}</small>
+              <small className="text-[11px] font-bold opacity-75">{isIndustrialRoom ? t("via muster exit", "من مخرج التجمع") : isGasStationRoom ? t("upwind via safe exit", "عكس الريح من المخرج الآمن") : isWarehouseRoom ? t("evacuate via fire door, close it", "الإخلاء من باب الحريق وإغلاقه") : isTransformerRoom ? t("evacuate via gate", "الإخلاء من البوابة") : t("evacuate via exit door", "الإخلاء من باب المخرج")}</small>
             </button>
           )}
           <button
@@ -7444,7 +8842,12 @@ export function Simulator3D({
             <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">{t(room.learningObjective.en, room.learningObjective.ar)}</p>
             <div className="mb-[18px] border border-white/[.14] bg-white/[.06] p-3 text-start text-sm leading-[1.8]">
               <p className="font-extrabold">
-                {isGasStationRoom
+                {isIndustrialRoom
+                  ? t(
+                      "Hydraulic unit at the end of line 3 spraying oil mist, flames at the pump housing, line running, emergency stop 8 metres away, two operators pushing through the mist to the control panel. Direct every worker to the muster point (shout or click them), headcount, report the missing worker — never send anyone back. Extinguisher point on the south wall: ABC powder, foam AFFF, CO₂, wet chemical and water.",
+                      "وحدة هيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت، واللهب عند غلاف المضخة، والخط يعمل، وزر الإيقاف الطارئ على بعد 8 أمتار، ومشغّلان يتقدمان عبر الرذاذ للوحة التحكم. وجّه كل عامل لنقطة التجمع (اصرخ أو انقره)، عدّ الحضور، وأبلغ عن العامل المفقود — لا ترسل أحدًا للعودة أبدًا. نقطة الطفايات على الجدار الجنوبي: بودرة ABC، رغوة AFFF، CO₂، كيميائية رطبة وماء.",
+                    )
+                  : isGasStationRoom
                   ? t(
                       "At pump 3 a split hose spills petrol beside a customer vehicle; vapour has ignited at the dispenser base and a low pool flame is growing. Two customers remain at the next pump; the remote emergency fuel stop and alarm are beside the safe exit by the shop. Extinguisher point by the shop exit: AFFF foam, ABC dry powder, CO₂ and water. Wind blows toward the pumps — the upwind side is the shop side, exit behind you.",
                       "عند المضخة 3 يسكب خرطوم تالف البنزين بجانب مركبة عميل؛ اشتعل البخار عند قاعدة المضخة ولهب بركة منخفض يكبر. عميلان عند المضخة المجاورة؛ وزر إيقاف الوقود الطارئ عن بُعد والإنذار قرب المخرج الآمن بجانب المتجر. نقطة الطفايات قرب مخرج المتجر: رغوة AFFF، بودرة ABC، CO₂ وماء. الريح تهب باتجاه المضخات — جهة عكس الريح هي جهة المتجر، والمخرج خلفك.",
@@ -7492,7 +8895,12 @@ export function Simulator3D({
             )}
             <p className="mt-3 flex items-start gap-2 text-start text-sm leading-[1.8] text-[#d8d3cc]">
               <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
-              {isGasStationRoom
+              {isIndustrialRoom
+                ? t(
+                    "Computer: click the scene to capture the mouse, WASD to walk, 4 emergency stop (pedestal), C shout/direct workers to muster (or click a worker), 5 alarm, G isolate energy, H headcount at muster, R call fire service, B report missing, F foam / 9 ABC / 8 CO₂ / 0 water at the extinguisher point (E nearest; wet chemical by button/click), 1 pin, 2 hose, hold Space to spray at the pump-housing base, 6 close valve by hand, 7 withdraw at the muster exit. Phone: drag left half to walk, drag right half to look, tap a worker to direct them, hold spray and slide to aim, on-screen buttons.",
+                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 4 للإيقاف الطارئ (القاعدة)، C للصراخ/توجيه العمال للتجمع (أو انقر عاملًا)، 5 للإنذار، G لعزل الطاقة، H لعدّ الحضور في التجمع، R للاتصال بالإطفاء، B للإبلاغ عن المفقود، F للرغوة / 9 ABC / 8 CO₂ / 0 ماء من نقطة الطفايات (E للأقرب؛ الكيميائية الرطبة بالزر/النقر)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة غلاف المضخة، 6 لإغلاق الصمام يدويًا، 7 للانسحاب عند مخرج التجمع. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وانقر عاملًا لتوجيهه، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
+                  )
+                : isGasStationRoom
                 ? t(
                     "Computer: click the scene to capture the mouse, WASD to walk, C evacuate customers upwind, 5 alarm (by safe exit), 4 emergency fuel stop (remote, by safe exit), F foam / 9 ABC / 8 CO₂ / 0 water at the extinguisher point (E takes nearest), 1 pin, 2 hose, hold Space to spray at the pool base, 6 start/move vehicle, 7 withdraw at the safe exit. You can also click the objects themselves. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
                     "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، C لإخلاء العملاء عكس الريح، 5 للإنذار (قرب المخرج الآمن)، 4 لإيقاف الوقود الطارئ (عن بُعد، قرب المخرج الآمن)، F للرغوة / 9 ABC / 8 CO₂ / 0 ماء من نقطة الطفايات (E للأقرب)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة البركة، 6 لتشغيل/تحريك المركبة، 7 للانسحاب عند المخرج الآمن. ويمكنك أيضًا النقر على الأشياء نفسها. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
@@ -7562,7 +8970,9 @@ export function Simulator3D({
                 : outcome.correctWithdrawal
                   ? t("Safe withdrawal — correct decision", "انسحاب آمن — قرار صحيح")
                   : outcome.withdrawn
-                    ? isGasStationRoom
+                    ? isIndustrialRoom
+                      ? t("Withdrew via the muster exit", "انسحبت من مخرج نقطة التجمع")
+                      : isGasStationRoom
                       ? t("Withdrew upwind via the safe exit", "انسحبت عكس الريح من المخرج الآمن")
                       : isWarehouseRoom
                       ? t("Withdrew through the fire door", "انسحبت من باب الحريق")
@@ -7658,7 +9068,12 @@ export function Simulator3D({
               </button>
             </div>
             <p className="mx-auto mb-4 max-w-[44ch] text-[15px] leading-[1.8] text-[#d8d3cc]">
-              {isGasStationRoom
+              {isIndustrialRoom
+                ? t(
+                    "Start at 100. People first: pass requires everyone out and accounted (headcount), the missing worker reported, line stopped and isolated and the alarm raised — then either the fire fully out or a correct withdrawal to the muster point for fire crews, within 03:00 and at least 70. Water jet on hydraulic oil, a hand into the mist to close the valve, re-entering or sending a worker back to search, staying in the mist zone, or staying fighting after escalation is an immediate fail.",
+                    "تبدأ من 100. الأشخاص أولًا: النجاح يشترط خروج الجميع وحصرهم (عدّ الحضور)، والإبلاغ عن العامل المفقود، وإيقاف الخط وعزله وإطلاق الإنذار — ثم إما إطفاء الحريق كاملًا أو انسحاب صحيح لنقطة التجمع لفرق الإطفاء، خلال 03:00 وبدرجة لا تقل عن 70. الماء بدفق مباشر على الزيت الهيدروليكي، أو مدّ اليد داخل الرذاذ لإغلاق الصمام، أو العودة/إرسال عامل للبحث، أو البقاء في منطقة الرذاذ، أو البقاء في المكافحة بعد التصاعد = رسوب فوري.",
+                  )
+                : isGasStationRoom
                 ? t(
                     "Start at 100. Pass requires the fire fully out — or a correct safe withdrawal upwind via the safe exit — within 03:00 and a score of at least 70. Water on burning petrol, starting/moving a vehicle, staying in the fuel pool/downwind, or staying fighting a spreading two-metre pool is an immediate fail. If the pool spreads, withdraw and leave it to fire crews with foam.",
                     "تبدأ من 100. النجاح يشترط إطفاء الحريق كاملًا — أو انسحابًا آمنًا صحيحًا عكس اتجاه الريح من المخرج الآمن — خلال 03:00 ودرجة لا تقل عن 70. الماء على بنزين مشتعل، أو تشغيل/تحريك مركبة، أو البقاء في بركة الوقود/أسفل الريح، أو البقاء في مكافحة بركة منتشرة بعرض مترين = رسوب فوري. إن انتشرت البركة فانسحب واتركها لفرق الإطفاء بالرغوة.",
@@ -7684,7 +9099,7 @@ export function Simulator3D({
                     )}
             </p>
             <ul className="mt-3 space-y-1.5 text-start text-sm font-bold leading-[1.65]">
-              {(isGasStationRoom ? SIM3D_GAS_STATION_RUBRIC : isWarehouseRoom ? SIM3D_WAREHOUSE_RUBRIC : isTransformerRoom ? SIM3D_TRANSFORMER_RUBRIC : isPanelRoom ? SIM3D_PANEL_RUBRIC : SIM3D_RUBRIC).map((row) => (
+              {(isIndustrialRoom ? SIM3D_INDUSTRIAL_RUBRIC : isGasStationRoom ? SIM3D_GAS_STATION_RUBRIC : isWarehouseRoom ? SIM3D_WAREHOUSE_RUBRIC : isTransformerRoom ? SIM3D_TRANSFORMER_RUBRIC : isPanelRoom ? SIM3D_PANEL_RUBRIC : SIM3D_RUBRIC).map((row) => (
                 <li key={row.code} className="flex items-center justify-between gap-3 border border-white/[.14] bg-white/[.055] px-3 py-2">
                   <span>
                     {t(row.reasonEn, row.reasonAr)}

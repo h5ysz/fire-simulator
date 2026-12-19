@@ -19,7 +19,7 @@
 //
 // Banks are keyed by scenarioCode: the kitchen bank is admin-editable
 // (defaults.sim3dQuestions, factory default SIM3D_QUESTIONS); the panel,
-// transformer, warehouse and gas-station rooms use their code banks below. Either
+// transformer, warehouse, gas-station and industrial rooms use their code banks below. Either
 // way the bank is frozen into the pending attempt at submit time.
 
 export interface Sim3dQuestion {
@@ -427,12 +427,94 @@ export const SIM3D_GAS_STATION_QUESTIONS: Sim3dQuestion[] = [
   },
 ];
 
+
+export const SIM3D_INDUSTRIAL_QUESTIONS: Sim3dQuestion[] = [
+  {
+    id: "industrial-mist-hazard",
+    textEn: "The hydraulic unit at the end of line 3 sprays a fine oil mist and flames show at the pump housing, line still running. What is the priority hazard?",
+    textAr: "الوحدة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت ناعم واللهب عند غلاف المضخة والخط يعمل. ما الخطر ذو الأولوية؟",
+    options: [
+      { id: "a", en: "Pressurised hydraulic oil can spray and flash, and the running line keeps feeding energy to the fire", ar: "الزيت الهيدروليكي المضغوط قد يرشّ ويشتعل، والخط العامل يغذي الحريق بالطاقة" },
+      { id: "b", en: "The floor may be oily near the pump", ar: "قد تكون الأرضية زيتية قرب المضخة" },
+      { id: "c", en: "The production target may be missed", ar: "قد لا يتحقق هدف الإنتاج" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "industrial-first-action",
+    textEn: "Two operators are pushing toward the control panel through the oil mist. What do you do first?",
+    textAr: "مشغّلان يتقدمان نحو لوحة التحكم عبر رذاذ الزيت. ماذا تفعل أولًا؟",
+    options: [
+      { id: "a", en: "Reach into the mist to close the hydraulic valve by hand", ar: "أمدّ يدي داخل الرذاذ لإغلاق الصمام الهيدروليكي يدويًا" },
+      { id: "b", en: "Stop the line with the emergency stop, shout the operators and workers back to the muster point, and raise the alarm", ar: "أوقف الخط بزر الإيقاف الطارئ، وأصرخ للمشغّلين والعمال بالانسحاب لنقطة التجمع، وأطلق الإنذار" },
+      { id: "c", en: "Grab an extinguisher and fight the fire while the operators are still in the mist", ar: "آخذ طفاية وأكافح الحريق والمشغّلان ما زالا داخل الرذاذ" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "industrial-extinguisher-choice",
+    textEn: "A small hydraulic-oil fire (Class B) remains after isolation. If trained and the exit is clear, which extinguisher is suitable?",
+    textAr: "بقي حريق زيت هيدروليكي صغير (فئة B) بعد العزل. إذا كنت مدربًا والمخرج واضح، ما الطفاية المناسبة؟",
+    options: [
+      { id: "a", en: "Water jet on the burning oil", ar: "ماء بدفق مباشر على الزيت المشتعل" },
+      { id: "b", en: "ABC/BC dry chemical or foam for Class B liquids, only with the source isolated and exit clear", ar: "مسحوق جاف ABC/BC أو رغوة لسوائل فئة B، فقط مع عزل المصدر ووضوح المخرج" },
+      { id: "c", en: "Class K wet chemical, the best choice here", ar: "كيميائية رطبة فئة K، وهي الخيار الأفضل هنا" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "industrial-headcount-missing",
+    textEn: "At the muster point the headcount is 5 of 6 — one worker is missing, last seen near the hydraulic unit. What is correct?",
+    textAr: "في نقطة التجمع العدّ 5 من 6 — عامل واحد مفقود، آخر مرة شوهد قرب الوحدة الهيدروليكية. ما الصحيح؟",
+    options: [
+      { id: "a", en: "Report the missing worker and last known location to the fire service at the radio point; nobody re-enters", ar: "أبلغ خدمة الإطفاء عن المفقود وآخر موقع معروف من نقطة اللاسلكي؛ ولا يعود أحد للداخل" },
+      { id: "b", en: "Send the fittest worker back in to search the smoke", ar: "أرسل أقدر عامل للعودة والبحث داخل الدخان" },
+      { id: "c", en: "Wait quietly — he will probably turn up, no need to report", ar: "أنتظر بهدوء — غالبًا سيظهر، لا حاجة للإبلاغ" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "industrial-belongings",
+    textEn: "During evacuation a worker turns back toward the lockers for his belongings. What do you do?",
+    textAr: "أثناء الإخلاء يستدير عامل عائدًا نحو الخزائن لأخذ أغراضه. ماذا تفعل؟",
+    options: [
+      { id: "a", en: "Let him go — it only takes a moment", ar: "أتركه يذهب — لحظة واحدة فقط" },
+      { id: "b", en: "Shout/direct him back to the muster point and prevent re-entry; belongings are never worth it", ar: "أصرخ عليه وأوجّهه عائدًا لنقطة التجمع وأمنع العودة؛ الأغراض لا تستحق أبدًا" },
+      { id: "c", en: "Go with him to help carry things out faster", ar: "أذهب معه لمساعدته على حمل الأغراض بسرعة" },
+    ],
+    correctId: "b",
+  },
+  {
+    id: "industrial-reignition",
+    textEn: "The line is stopped and isolated but the hydraulic unit is still hot and oil-soaked. What must you expect?",
+    textAr: "الخط متوقف ومعزول لكن الوحدة الهيدروليكية ما زالت ساخنة ومشبعة بالزيت. ماذا يجب أن تتوقع؟",
+    options: [
+      { id: "a", en: "Re-ignition — keep the area clear, let trained responders tackle it with powder/foam and watch the unit", ar: "عودة الاشتعال — أبقِ المنطقة خالية، واترك المستجيبين المدربين يعالجونها بالبودرة/الرغوة وراقب الوحدة" },
+      { id: "b", en: "It is safe to restart the line once flames are out", ar: "آمن إعادة تشغيل الخط بمجرد انطفاء اللهب" },
+      { id: "c", en: "A water jet will cool it quickly and safely", ar: "نفاثة الماء ستبردها بسرعة وأمان" },
+    ],
+    correctId: "a",
+  },
+  {
+    id: "industrial-sequence",
+    textEn: "Correct sequence for an industrial equipment fire with people at risk?",
+    textAr: "التسلسل الصحيح لحريق معدات صناعية مع وجود أشخاص في خطر؟",
+    options: [
+      { id: "a", en: "Close the valve by hand in the mist → stop the line → call for help", ar: "إغلاق الصمام يدويًا داخل الرذاذ ← إيقاف الخط ← طلب المساعدة" },
+      { id: "b", en: "Water jet first → isolate → evacuate", ar: "نفاثة ماء أولًا ← عزل ← إخلاء" },
+      { id: "c", en: "Emergency stop → withdraw operators/workers to muster → alarm → isolate energy → call fire service → headcount and report missing → powder/foam only if trained", ar: "الإيقاف الطارئ ← انسحاب المشغّلين والعمال للتجمع ← الإنذار ← عزل الطاقة ← الاتصال بالإطفاء ← عدّ الحضور والإبلاغ عن المفقود ← بودرة/رغوة فقط إذا كنت مدربًا" },
+    ],
+    correctId: "c",
+  },
+];
+
 /** Question bank for a scenario (kitchen bank is the legacy default). */
 export function getSim3dQuestions(scenarioCode?: string): Sim3dQuestion[] {
   if (scenarioCode === "ELECTRICAL_PANEL_FIRE") return SIM3D_PANEL_QUESTIONS;
   if (scenarioCode === "ELECTRICAL_TRANSFORMER_FIRE") return SIM3D_TRANSFORMER_QUESTIONS;
   if (scenarioCode === "WAREHOUSE_FIRE") return SIM3D_WAREHOUSE_QUESTIONS;
   if (scenarioCode === "GASOLINE_FIRE") return SIM3D_GAS_STATION_QUESTIONS;
+  if (scenarioCode === "INDUSTRIAL_EQUIPMENT_FIRE") return SIM3D_INDUSTRIAL_QUESTIONS;
   return SIM3D_QUESTIONS;
 }
 
