@@ -597,6 +597,278 @@ function buildExtinguisher(scale = 1, variant: ExtinguisherVariant = "WET_CHEMIC
   return g;
 }
 
+// ── Realistic human figure (industrial workers + archive crowd) ────
+// One articulated, human-proportioned figure shared by both people
+// rooms: curved torso/hips, face + hair/scarf/helmet, upper arm +
+// forearm + hand, thigh + shin + shoe. The room builders keep their
+// own labels/roles; animation drives leg/arm groups exactly as
+// before, with shin/forearm groups for knee/elbow bend.
+interface HumanFigure {
+  group: THREE.Group;
+  upperBody: THREE.Group;
+  headGroup: THREE.Group;
+  legL: THREE.Group; legR: THREE.Group;
+  shinL: THREE.Group; shinR: THREE.Group;
+  armL: THREE.Group; armR: THREE.Group;
+  forearmL: THREE.Group; forearmR: THREE.Group;
+}
+interface HumanOptions {
+  top: number; trousers: number; skin: number; hair: number;
+  scarf?: number; helmet?: number; vest?: number;
+  dress?: number; tie?: number; beard?: boolean; child?: boolean;
+  gloves?: number; shoes?: number; sleeves?: number;
+}
+function buildRealisticHuman(opts: HumanOptions): HumanFigure {
+  const g = new THREE.Group();
+  g.rotation.order = "YXZ";
+  const fabric = (color: number) => {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    const cx = cv.getContext("2d")!;
+    cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 128; i += 3) {
+      cx.fillStyle = i % 6 ? "rgba(0,0,0,0.10)" : "rgba(255,255,255,0.16)";
+      cx.fillRect(i, 0, 1, 128); cx.fillRect(0, i, 128, 1);
+    }
+    for (let i = 0; i < 500; i += 1) {
+      cx.fillStyle = `rgba(0,0,0,${0.03 + (i % 5) * 0.012})`;
+      cx.fillRect((i * 37) % 128, (i * 53) % 128, 2, 1);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ color, map: tex, roughness: 0.92 });
+  };
+  const topMat = fabric(opts.top);
+  const trouserMat = fabric(opts.trousers);
+  const skinMat = protoMat(opts.skin, 0.62);
+  const hairMat = protoMat(opts.hair, 0.92);
+  const shoeMat = protoMat(opts.shoes ?? 0x1d1f24, 0.55);
+  const sleeveMat = fabric(opts.sleeves ?? opts.top);
+  const darkMat = protoMat(0x171310, 0.7);
+
+  const ball = (
+    r: number, sx: number, sy: number, sz: number,
+    material: THREE.Material, x: number, y: number, z: number,
+    parent: THREE.Object3D, shadow = false,
+  ) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 13), material);
+    mesh.scale.set(sx, sy, sz);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = shadow;
+    parent.add(mesh);
+    return mesh;
+  };
+  const limb = (
+    r: number, len: number, material: THREE.Material,
+    x: number, y: number, z: number, parent: THREE.Object3D,
+  ) => {
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 5, 12), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // Legs: thigh → knee → shin → shoe with toe + sole.
+  const makeLeg = (side: -1 | 1) => {
+    const leg = new THREE.Group();
+    leg.position.set(0.105 * side, 0.88, 0);
+    g.add(leg);
+    const thigh = limb(0.095, 0.23, trouserMat, 0, -0.2, 0, leg);
+    thigh.scale.set(1, 1, 1.12);
+    ball(0.074, 1, 1, 1, trouserMat, 0, -0.42, 0.012, leg, true); // knee
+    const shin = new THREE.Group();
+    shin.position.set(0, -0.42, 0);
+    leg.add(shin);
+    const calf = limb(0.07, 0.23, trouserMat, 0, -0.19, -0.008, shin);
+    calf.scale.set(0.92, 1, 1.08);
+    protoCyl(0.062, 0.066, 0.07, trouserMat, 0, -0.39, 0, shin, 14); // trouser cuff
+    const shoe = ball(0.075, 1.05, 0.55, 1.95, shoeMat, 0, -0.445, 0.055, shin, true);
+    shoe.rotation.x = -0.04;
+    protoBox(0.13, 0.028, 0.29, protoMat(0x111318, 0.7), 0, -0.475, 0.055, shin, false); // sole
+    return { leg, shin };
+  };
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
+
+  // Upper body group (lowered as one piece for the wheelchair pose).
+  const upperBody = new THREE.Group();
+  g.add(upperBody);
+  ball(0.19, 1.08, 0.62, 0.78, trouserMat, 0, 0.9, 0, upperBody, true); // hips/pelvis
+  const torsoProfile = [
+    new THREE.Vector2(0.001, -0.34), new THREE.Vector2(0.155, -0.33),
+    new THREE.Vector2(0.185, -0.2), new THREE.Vector2(0.175, -0.04),
+    new THREE.Vector2(0.205, 0.14), new THREE.Vector2(0.215, 0.26),
+    new THREE.Vector2(0.17, 0.35), new THREE.Vector2(0.08, 0.4),
+    new THREE.Vector2(0.001, 0.41),
+  ];
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 28), topMat);
+  torso.scale.set(1.16, 1, 0.74);
+  torso.position.set(0, 1.18, 0);
+  torso.castShadow = true;
+  torso.receiveShadow = true;
+  upperBody.add(torso);
+  ball(0.19, 1.28, 0.58, 0.76, topMat, 0, 1.43, 0, upperBody, true); // shoulders/chest
+  if (opts.dress !== undefined) {
+    // Long tunic/abaya skirt over the hips, legs still visible below.
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.31, 0.62, 20, 1, true),
+      protoMat(opts.dress, 0.88),
+    );
+    skirt.scale.set(1.08, 1, 0.8);
+    skirt.position.set(0, 0.78, 0);
+    skirt.castShadow = true;
+    upperBody.add(skirt);
+  }
+  // Collar + front placket so clothing reads as clothing, not a block.
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 20), sleeveMat);
+  collar.rotation.x = Math.PI / 2 - 0.18;
+  collar.position.set(0, 1.5, 0.018);
+  upperBody.add(collar);
+  protoBox(0.035, 0.34, 0.012, sleeveMat, 0, 1.28, 0.148, upperBody, false);
+  if (opts.tie !== undefined) {
+    const tie = protoBox(0.055, 0.34, 0.014, protoMat(opts.tie, 0.7), 0, 1.3, 0.158, upperBody, false);
+    tie.rotation.x = 0.05;
+    ball(0.032, 1, 1.25, 0.55, protoMat(opts.tie, 0.7), 0, 1.485, 0.145, upperBody);
+  }
+  if (opts.vest !== undefined) {
+    // Hi-vis vest shell over the work shirt + reflective bands.
+    const vestMat = protoMat(opts.vest, 0.72);
+    const vest = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 28), vestMat);
+    vest.scale.set(1.22, 1.02, 0.8);
+    vest.position.set(0, 1.18, 0);
+    vest.castShadow = true;
+    upperBody.add(vest);
+    const stripeMat = protoMat(0xd7dde6, 0.32, 0.45);
+    for (const y of [1.08, 1.33]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.026, 8, 28), stripeMat);
+      band.rotation.x = Math.PI / 2;
+      band.scale.set(1.2, 0.78, 1);
+      band.position.set(0, y, 0);
+      upperBody.add(band);
+    }
+    protoBox(0.055, 0.42, 0.014, stripeMat, -0.11, 1.22, 0.155, upperBody, false);
+    protoBox(0.055, 0.42, 0.014, stripeMat, 0.11, 1.22, 0.155, upperBody, false);
+  }
+
+  // Arms: shoulder → upper arm → elbow → forearm → hand.
+  const makeArm = (side: -1 | 1) => {
+    const arm = new THREE.Group();
+    arm.position.set(0.265 * side, 1.44, 0);
+    arm.rotation.z = 0.14 * side;
+    upperBody.add(arm);
+    ball(0.075, 1, 1.12, 1, sleeveMat, 0, -0.02, 0, arm, true); // shoulder
+    limb(0.07, 0.18, sleeveMat, 0, -0.17, 0, arm); // upper arm
+    const forearm = new THREE.Group();
+    forearm.position.set(0, -0.33, 0);
+    forearm.rotation.x = -0.22; // natural elbow bend
+    arm.add(forearm);
+    ball(0.048, 1, 1, 1, sleeveMat, 0, 0, 0, forearm, true); // elbow
+    limb(0.057, 0.16, opts.gloves !== undefined ? sleeveMat : skinMat, 0, -0.15, 0, forearm);
+    const handMat = opts.gloves !== undefined ? protoMat(opts.gloves, 0.8) : skinMat;
+    const hand = ball(0.052, 0.82, 1.35, 0.48, handMat, 0, -0.34, 0.012, forearm, true);
+    hand.rotation.x = 0.12;
+    ball(0.026, 0.7, 1.5, 0.7, handMat, -0.038 * side, -0.32, 0.035, forearm); // thumb
+    for (let f = 0; f < 4; f += 1) {
+      const finger = limb(0.011, 0.045, handMat, -0.03 + f * 0.02, -0.425, 0.018, forearm);
+      finger.rotation.x = 0.18;
+    }
+    return { arm, forearm };
+  };
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+
+  // Neck + head with face.
+  protoCyl(0.052, 0.062, 0.13, skinMat, 0, 1.53, 0, upperBody, 14);
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.68, 0);
+  upperBody.add(headGroup);
+  const headScale = opts.child ? 1.18 : 1;
+  const skull = ball(0.125, 0.88 * headScale, 1.12 * headScale, 0.96 * headScale, skinMat, 0, 0.01, 0, headGroup, true);
+  void skull;
+  ball(0.09, 0.82 * headScale, 0.78 * headScale, 0.82 * headScale, skinMat, 0, -0.085, 0.028, headGroup); // jaw/chin
+  ball(0.032, 0.62, 1.05, 0.9, skinMat, 0, -0.018, 0.122, headGroup); // nose
+  ball(0.03, 0.42, 0.85, 0.62, skinMat, -0.112, -0.01, 0, headGroup); // ears
+  ball(0.03, 0.42, 0.85, 0.62, skinMat, 0.112, -0.01, 0, headGroup);
+  for (const side of [-1, 1] as const) {
+    ball(0.021, 1.15, 0.72, 0.42, protoMat(0xf4ede4, 0.35), 0.044 * side, 0.03, 0.11, headGroup); // eye white
+    ball(0.011, 1, 1, 0.45, protoMat(0x3a2415, 0.3), 0.044 * side, 0.03, 0.124, headGroup); // iris
+    ball(0.005, 1, 1, 0.4, darkMat, 0.044 * side, 0.03, 0.13, headGroup); // pupil
+    const lid = protoBox(0.042, 0.007, 0.01, skinMat, 0.044 * side, 0.047, 0.118, headGroup, false);
+    lid.rotation.z = -0.08 * side;
+    const brow = protoBox(0.05, 0.011, 0.012, hairMat, 0.046 * side, 0.068, 0.114, headGroup, false);
+    brow.rotation.z = -0.14 * side;
+    ball(0.034, 1, 0.62, 0.5, skinMat, 0.072 * side, -0.035, 0.09, headGroup); // cheek
+    ball(0.007, 1, 0.7, 0.5, darkMat, 0.014 * side, -0.052, 0.128, headGroup); // nostril
+  }
+  ball(0.026, 1.25, 0.42, 0.5, protoMat(0x9a5548, 0.65), 0, -0.078, 0.108, headGroup); // upper lip
+  ball(0.024, 1.2, 0.5, 0.55, protoMat(0xb06a5a, 0.65), 0, -0.092, 0.106, headGroup); // lower lip
+  if (opts.beard) {
+    const beard = ball(0.105, 0.86, 0.82, 0.82, hairMat, 0, -0.085, 0.045, headGroup, true);
+    beard.scale.z = 0.72;
+  }
+  if (opts.helmet !== undefined) {
+    const helmetMat = protoMat(opts.helmet, 0.38, 0.12);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.148, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), helmetMat,
+    );
+    dome.scale.set(0.94, 1.02, 1.04);
+    dome.position.set(0, 0.045, -0.004);
+    dome.castShadow = true;
+    headGroup.add(dome);
+    const brim = protoCyl(0.175, 0.18, 0.018, helmetMat, 0, 0.055, 0.006, headGroup, 26);
+    brim.scale.set(0.94, 1, 1.08);
+    const ridge = protoBox(0.035, 0.035, 0.22, helmetMat, 0, 0.185, 0, headGroup, false);
+    ridge.rotation.x = 0.04;
+    // Hair visible below the helmet at the back/sides.
+    ball(0.12, 0.9, 0.72, 0.94, hairMat, 0, 0.005, -0.035, headGroup);
+  } else if (opts.scarf !== undefined) {
+    const scarfMat = protoMat(opts.scarf, 0.9);
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.142, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.78), scarfMat,
+    );
+    cap.scale.set(0.94, 1.08, 1.02);
+    cap.position.set(0, 0.035, -0.022);
+    cap.castShadow = true;
+    headGroup.add(cap);
+    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.21, 0.42, 20, 1, true), scarfMat);
+    drape.scale.set(1.05, 1, 0.86);
+    drape.position.set(0, -0.24, -0.045);
+    drape.castShadow = true;
+    headGroup.add(drape);
+    const fold = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.02, 8, 24), scarfMat);
+    fold.rotation.x = Math.PI / 2 - 0.25;
+    fold.position.set(0, -0.075, 0.01);
+    headGroup.add(fold);
+  } else {
+    // Hair: shaped cap swept back + side volume, face fully visible.
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.133, 22, 15, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat,
+    );
+    hair.scale.set(0.92 * headScale, 1.08 * headScale, 1.0 * headScale);
+    hair.position.set(0, 0.045, -0.028);
+    hair.rotation.x = -0.16;
+    hair.castShadow = true;
+    headGroup.add(hair);
+    ball(0.115, 0.94, 0.78, 0.9, hairMat, 0, 0.01, -0.052, headGroup, true);
+    for (let i = -2; i <= 2; i += 1) {
+      const strand = ball(0.045, 0.55, 0.32, 2.1, hairMat, i * 0.038, 0.145 - Math.abs(i) * 0.012, -0.015, headGroup, true);
+      strand.rotation.x = -0.22;
+    }
+    if (opts.child) ball(0.045, 1, 1, 1, hairMat, 0, 0.16, -0.01, headGroup, true); // tuft
+  }
+
+  return {
+    group: g, upperBody, headGroup,
+    legL: leftLeg.leg, legR: rightLeg.leg,
+    shinL: leftLeg.shin, shinR: rightLeg.shin,
+    armL: leftArm.arm, armR: rightArm.arm,
+    forearmL: leftArm.forearm, forearmR: rightArm.forearm,
+  };
+}
+
 function hoseMesh(points: THREE.Vector3[], radius = 0.016): THREE.Mesh {
   const curve = new THREE.CatmullRomCurve3(points);
   const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, radius, 10), M.rubber);
@@ -629,8 +901,13 @@ interface IndustrialWorker {
   group: THREE.Group;
   legL: THREE.Group;
   legR: THREE.Group;
+  shinL: THREE.Group;
+  shinR: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
+  forearmL: THREE.Group;
+  forearmR: THREE.Group;
+  upperBody: THREE.Group;
   muster: THREE.Vector3;
   directed: boolean;
   arrived: boolean;
@@ -652,8 +929,13 @@ interface ArchivePerson {
   group: THREE.Group;
   legL: THREE.Group;
   legR: THREE.Group;
+  shinL: THREE.Group;
+  shinR: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
+  forearmL: THREE.Group;
+  forearmR: THREE.Group;
+  upperBody: THREE.Group;
   /** Wheelchair wheels (rotate while wheeling); empty for others. */
   wheels: THREE.Group[];
   /** idle | evacuating | blocked | returning | assisted | reunited | out */
@@ -4600,42 +4882,16 @@ function buildIndustrial(): SceneRefs {
     x: number, z: number, vest: number, helmet: number, skin: number,
     muster: THREE.Vector3, speed: number,
   ): IndustrialWorker => {
-    const g = new THREE.Group();
+    const figure = buildRealisticHuman({
+      top: 0x334155, sleeves: 0x334155, trousers: 0x2b3440,
+      skin, hair: 0x241812, vest, helmet,
+      gloves: 0x3a3f47, shoes: 0x1d1f24,
+      beard: id === "OPERATOR_1" || id === "WORKER_B",
+    });
+    const g = figure.group;
     g.position.set(x, 0, z);
-    g.rotation.order = "YXZ"; // yaw then forward lean, for alive walking
     scene.add(g);
-    const vestMat = protoMat(vest, 0.75);
-    const trouserMat = protoMat(0x2b3440, 0.85);
-    const skinMat = protoMat(skin, 0.7);
-    const stripeMat = protoMat(0xd7dde6, 0.35, 0.4);
-    const legL = new THREE.Group(); legL.position.set(-0.11, 0.84, 0); g.add(legL);
-    const legR = new THREE.Group(); legR.position.set(0.11, 0.84, 0); g.add(legR);
-    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legL);
-    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legR);
-    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legL, false);
-    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legR, false);
-    box(0.46, 0.64, 0.28, vestMat, 0, 1.16, 0, g); // hi-vis torso
-    box(0.48, 0.07, 0.3, stripeMat, 0, 1.08, 0, g, false); // reflective bands
-    box(0.48, 0.07, 0.3, stripeMat, 0, 1.32, 0, g, false);
-    box(0.1, 0.62, 0.05, stripeMat, 0, 1.16, 0.15, g, false);
-    const armL = new THREE.Group(); armL.position.set(-0.29, 1.42, 0); g.add(armL);
-    const armR = new THREE.Group(); armR.position.set(0.29, 1.42, 0); g.add(armR);
-    box(0.12, 0.6, 0.14, vestMat, 0, -0.28, 0, armL);
-    box(0.12, 0.6, 0.14, vestMat, 0, -0.28, 0, armR);
-    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armL, false);
-    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armR, false);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 20, 16), skinMat);
-    head.position.set(0, 1.66, 0);
-    head.castShadow = true;
-    g.add(head);
-    const helm = new THREE.Mesh(
-      new THREE.SphereGeometry(0.185, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-      protoMat(helmet, 0.4, 0.15),
-    );
-    helm.position.set(0, 1.7, 0);
-    helm.castShadow = true;
-    g.add(helm);
-    cyl(0.21, 0.21, 0.025, protoMat(helmet, 0.4, 0.15), 0, 1.7, 0, g, 24);
+    const { legL, legR, shinL, shinR, armL, armR, forearmL, forearmR, upperBody } = figure;
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
       map: plateTexture([ar, en], "#12233a", "#ffffff", 512, 192),
       transparent: true, depthWrite: false,
@@ -4645,7 +4901,7 @@ function buildIndustrial(): SceneRefs {
     label.renderOrder = 16;
     g.add(label);
     return {
-      id, ar, en, role, group: g, legL, legR, armL, armR, muster,
+      id, ar, en, role, group: g, legL, legR, shinL, shinR, armL, armR, forearmL, forearmR, upperBody, muster,
       directed: false, arrived: false, hazardEmitted: false,
       phase: 0, speed, walkPhase: rnd() * Math.PI * 2, baseX: x, baseZ: z,
     };
@@ -5359,55 +5615,21 @@ function buildArchive(): SceneRefs {
     opts: {
       top: number; trousers: number; skin: number; hair: number;
       scarf?: number; scale?: number; labelY?: number;
+      dress?: number; tie?: number; beard?: boolean; child?: boolean; shoes?: number;
     },
     outSlot: THREE.Vector3, speed: number,
   ): ArchivePerson => {
-    const g = new THREE.Group();
+    const figure = buildRealisticHuman({
+      top: opts.top, trousers: opts.trousers, skin: opts.skin, hair: opts.hair,
+      scarf: opts.scarf, dress: opts.dress, tie: opts.tie,
+      beard: opts.beard, child: opts.child, shoes: opts.shoes,
+    });
+    const g = figure.group;
     g.position.set(x, 0, z);
-    g.rotation.order = "YXZ";
     const sc = opts.scale ?? 1;
     g.scale.setScalar(sc);
     scene.add(g);
-    const topMat = protoMat(opts.top, 0.8);
-    const trouserMat = protoMat(opts.trousers, 0.85);
-    const skinMat = protoMat(opts.skin, 0.7);
-    const legL = new THREE.Group(); legL.position.set(-0.11, 0.84, 0); g.add(legL);
-    const legR = new THREE.Group(); legR.position.set(0.11, 0.84, 0); g.add(legR);
-    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legL);
-    box(0.16, 0.8, 0.19, trouserMat, 0, -0.4, 0, legR);
-    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legL, false);
-    box(0.18, 0.09, 0.3, M.black, 0, -0.8, 0.05, legR, false);
-    box(0.46, 0.64, 0.28, topMat, 0, 1.16, 0, g); // torso
-    box(0.48, 0.1, 0.3, protoMat(opts.trousers, 0.85), 0, 0.86, 0, g, false); // waistband
-    const armL = new THREE.Group(); armL.position.set(-0.29, 1.42, 0); g.add(armL);
-    const armR = new THREE.Group(); armR.position.set(0.29, 1.42, 0); g.add(armR);
-    box(0.12, 0.6, 0.14, topMat, 0, -0.28, 0, armL);
-    box(0.12, 0.6, 0.14, topMat, 0, -0.28, 0, armR);
-    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armL, false);
-    box(0.11, 0.14, 0.12, skinMat, 0, -0.62, 0, armR, false);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 20, 16), skinMat);
-    head.position.set(0, 1.66, 0);
-    head.castShadow = true;
-    g.add(head);
-    if (opts.scarf !== undefined) {
-      const scarfMat = protoMat(opts.scarf, 0.85);
-      const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.175, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.72), scarfMat,
-      );
-      cap.position.set(0, 1.68, -0.015);
-      cap.castShadow = true;
-      g.add(cap);
-      const drape = cyl(0.16, 0.24, 0.34, scarfMat, 0, 1.42, -0.03, g, 18);
-      drape.castShadow = false;
-    } else {
-      const hairCap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.163, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-        protoMat(opts.hair, 0.9),
-      );
-      hairCap.position.set(0, 1.7, -0.012);
-      hairCap.castShadow = true;
-      g.add(hairCap);
-    }
+    const { legL, legR, shinL, shinR, armL, armR, forearmL, forearmR, upperBody } = figure;
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
       map: plateTexture([ar, en], "#2a1c10", "#ffffff", 512, 192),
       transparent: true, depthWrite: false,
@@ -5417,7 +5639,7 @@ function buildArchive(): SceneRefs {
     label.renderOrder = 16;
     g.add(label);
     return {
-      id, ar, en, role, group: g, legL, legR, armL, armR, wheels: [],
+      id, ar, en, role, group: g, legL, legR, shinL, shinR, armL, armR, forearmL, forearmR, upperBody, wheels: [],
       state: "idle", directed: false, out: false, hazardEmitted: false,
       phase: 0, speed, walkPhase: rnd() * Math.PI * 2, baseX: x, baseZ: z,
       route: [], routeIdx: 0, dest: "main", outSlot, pauseUntil: 0,
@@ -5432,25 +5654,20 @@ function buildArchive(): SceneRefs {
     const p = buildPerson(
       "WHEELCHAIR_VISITOR", "زائرة على كرسي متحرك", "WHEELCHAIR VISITOR", "wheelchair",
       1.15, 2.05,
-      { top: 0x7a3a6b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0xe8e0d0, labelY: 1.85 },
+      { top: 0x7a3a6b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0xe8e0d0, dress: 0x6d335f, labelY: 1.85 },
       new THREE.Vector3(7.2, 0, 2.62), 1.05,
     );
     const g = p.group;
-    // Seat the figure: torso/head/arms lower, legs bent forward
-    g.children.forEach((child) => {
-      if (child !== p.legL && child !== p.legR && child !== p.armL && child !== p.armR) {
-        child.position.y -= 0.42;
-      }
-    });
-    p.armL.position.y -= 0.42;
-    p.armR.position.y -= 0.42;
-    for (const leg of [p.legL, p.legR]) {
+    // Seat the figure: upper body lowers as one piece, thighs forward,
+    // shins back down so the shoes rest on the footrest.
+    p.upperBody.position.y -= 0.42;
+    for (const [leg, shin] of [[p.legL, p.shinL], [p.legR, p.shinR]] as const) {
       leg.position.y = 0.52;
-      leg.rotation.x = -1.35; // thighs forward
-      leg.children[0].position.y = -0.22;
-      leg.children[0].scale.y = 0.55;
-      leg.children[1].position.set(0, -0.42, 0.16); // shoe on footrest
+      leg.rotation.x = -1.32; // thighs forward
+      shin.rotation.x = 1.22; // shins down to the footrest
     }
+    p.forearmL.rotation.x = -0.55;
+    p.forearmR.rotation.x = -0.55;
     // Wheelchair frame
     const frame = new THREE.Group();
     g.add(frame);
@@ -5495,7 +5712,7 @@ function buildArchive(): SceneRefs {
   const child = buildPerson(
     "CHILD", "طفل مختبئ", "HIDDEN CHILD", "child",
     -0.6, -0.55,
-    { top: 0xf2c41c, trousers: 0x2456a6, skin: 0xd8a878, hair: 0x2a1c10, scale: 0.62, labelY: 1.35 },
+    { top: 0xf2c41c, trousers: 0x2456a6, skin: 0xd8a878, hair: 0x2a1c10, scale: 0.62, child: true, shoes: 0xc0392b, labelY: 1.35 },
     sideSlot(8), 1.5,
   );
   // Crouched under the reading table, peeking out, arms up
@@ -5517,7 +5734,7 @@ function buildArchive(): SceneRefs {
   const mother = buildPerson(
     "MOTHER", "أم الطفل", "MOTHER", "mother",
     -3.55, 4.35,
-    { top: 0xc0392b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x33455c },
+    { top: 0xc0392b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x33455c, dress: 0xa93226 },
     mainSlot(7), 1.55,
   );
   mother.group.rotation.y = Math.PI; // facing into the hall, shouting
@@ -5527,7 +5744,7 @@ function buildArchive(): SceneRefs {
   const clerk = buildPerson(
     "ARCHIVE_CLERK", "موظف الأرشيف", "ARCHIVE CLERK", "clerk",
     4.55, -0.85,
-    { top: 0xe8e4da, trousers: 0x3a3f47, skin: 0x8a5a3b, hair: 0x1c130c },
+    { top: 0xe8e4da, trousers: 0x3a3f47, skin: 0x8a5a3b, hair: 0x1c130c, tie: 0x7a1f2b, beard: true },
     mainSlot(6), 1.6,
   );
   clerk.group.rotation.y = Math.PI; // facing the shelves/fire
@@ -5541,7 +5758,7 @@ function buildArchive(): SceneRefs {
   const filming = buildPerson(
     "FILMING_VISITOR", "زائر يصوّر", "FILMING VISITOR", "filming",
     -1.6, 2.55,
-    { top: 0x1d4ed8, trousers: 0x22252b, skin: 0xd8a878, hair: 0x1c130c },
+    { top: 0x1d4ed8, trousers: 0x22252b, skin: 0xd8a878, hair: 0x1c130c, shoes: 0xe8e4da },
     mainSlot(5), 1.6,
   );
   filming.group.rotation.y = Math.PI + 0.25; // phone up toward the fire, blocking aisle
@@ -5553,7 +5770,7 @@ function buildArchive(): SceneRefs {
   const liftVisitor = buildPerson(
     "LIFT_VISITOR", "زائر متجه للمصعد", "VISITOR → LIFT", "lift",
     -3.9, 1.35,
-    { top: 0x2e6b46, trousers: 0x5c4a33, skin: 0x6b4429, hair: 0x1c130c },
+    { top: 0x2e6b46, trousers: 0x5c4a33, skin: 0x6b4429, hair: 0x1c130c, beard: true },
     mainSlot(4), 1.6,
   );
   liftVisitor.group.rotation.y = -Math.PI / 2; // toward the lift (west)
@@ -5562,14 +5779,14 @@ function buildArchive(): SceneRefs {
   const visitorA = buildPerson(
     "VISITOR_A", "زائرة أ", "VISITOR A", "ordinary",
     -4.55, -2.55,
-    { top: 0xd8e021, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x9a3a5c },
+    { top: 0xd8e021, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x9a3a5c, dress: 0xb8c41c },
     mainSlot(0), 1.65,
   );
   visitorA.group.rotation.y = Math.PI;
   const visitorB = buildPerson(
     "VISITOR_B", "زائر ب", "VISITOR B", "ordinary",
     0.85, -2.35,
-    { top: 0xe8641c, trousers: 0x2b3440, skin: 0x8a5a3b, hair: 0x1c130c },
+    { top: 0xe8641c, trousers: 0x2b3440, skin: 0x8a5a3b, hair: 0x1c130c, beard: true },
     mainSlot(1), 1.7,
   );
   visitorB.group.rotation.y = 2.7;
@@ -9367,8 +9584,12 @@ export function Simulator3D({
             const swing = Math.sin(worker.walkPhase) * 0.78;
             worker.legL.rotation.x = swing;
             worker.legR.rotation.x = -swing;
+            worker.shinL.rotation.x = Math.max(0, -Math.cos(worker.walkPhase)) * 0.85;
+            worker.shinR.rotation.x = Math.max(0, Math.cos(worker.walkPhase)) * 0.85;
             worker.armL.rotation.x = -swing * 1.05;
             worker.armR.rotation.x = swing * 1.05;
+            worker.forearmL.rotation.x = -0.35 - Math.max(0, swing) * 0.35;
+            worker.forearmR.rotation.x = -0.35 - Math.max(0, -swing) * 0.35;
             worker.armL.rotation.z = 0.18;
             worker.armR.rotation.z = -0.18;
             worker.group.position.y = Math.abs(Math.sin(worker.walkPhase)) * 0.065;
@@ -9378,6 +9599,10 @@ export function Simulator3D({
           const idlePose = (worker: IndustrialWorker, armsUp = false) => {
             worker.legL.rotation.x *= 0.8;
             worker.legR.rotation.x *= 0.8;
+            worker.shinL.rotation.x *= 0.8;
+            worker.shinR.rotation.x *= 0.8;
+            worker.forearmL.rotation.x += (-0.22 - worker.forearmL.rotation.x) * 0.2;
+            worker.forearmR.rotation.x += (-0.22 - worker.forearmR.rotation.x) * 0.2;
             worker.group.position.y = 0;
             worker.group.rotation.x *= 0.8;
             if (armsUp) {
@@ -9498,6 +9723,14 @@ export function Simulator3D({
             person.group.rotation.y = Math.atan2(dir.x, dir.z);
             person.walkPhase += dt * speed * 6.4;
             const swing = Math.sin(person.walkPhase) * 0.78;
+            if (person.role !== "wheelchair") {
+              person.shinL.rotation.x = Math.max(0, -Math.cos(person.walkPhase)) * 0.85;
+              person.shinR.rotation.x = Math.max(0, Math.cos(person.walkPhase)) * 0.85;
+              if (person.role !== "clerk") {
+                person.forearmL.rotation.x = -0.35 - Math.max(0, swing) * 0.35;
+                person.forearmR.rotation.x = -0.35 - Math.max(0, -swing) * 0.35;
+              }
+            }
             if (person.role === "wheelchair") {
               // Arms push the rims; big wheels rotate with travel.
               person.armL.rotation.x = -0.7 + Math.sin(person.walkPhase) * 0.55;
