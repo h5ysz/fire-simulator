@@ -226,8 +226,8 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
         <Stat label={t("Total attempts", "إجمالي المحاولات")} value={stats.attempts} tone="amber" />
       </div>
 
-      <Card className="grid gap-4 p-4 sm:grid-cols-[auto_1fr_auto] sm:items-center qr-entry-card">
-        <div data-trainee-entry-qr className="rounded-xl border border-line-soft bg-white p-3 shadow-sm">
+      <Card className="grid gap-4 p-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center qr-entry-card">
+        <div data-trainee-entry-qr className="justify-self-center rounded-xl border border-line-soft bg-white p-3 shadow-sm">
           <QRCodeSVG
             value={origin ? `${origin}/simulate` : "/simulate"}
             size={132}
@@ -238,16 +238,16 @@ export function RoomsClient({ currentUserName }: { currentUserName: string }) {
             title={t("GCC LAB fixed trainee entry QR", "باركود دخول المتدربين الثابت لمختبر الخليج")}
           />
         </div>
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-slate-300">{t("Fixed trainee entry QR and link", "باركود ورابط دخول المتدربين الثابت")}</p>
-          <p className="mt-1 truncate text-sm font-mono text-sky" dir="ltr">
+        <div className="w-full min-w-0 text-center sm:text-start">
+          <p className="text-sm font-bold leading-relaxed text-slate-200">{t("Fixed trainee entry QR and link", "باركود ورابط دخول المتدربين الثابت")}</p>
+          <p className="mt-1 break-all text-sm font-mono leading-relaxed text-sky" dir="ltr">
             {origin ? `${origin}/simulate` : "/simulate"}
           </p>
-          <p className="mt-1 text-[11px] subtle">
+          <p className="mt-2 text-xs leading-relaxed subtle">
             {t("Print or display this QR. Trainees scan it, register their own details, and see only open rooms.", "اطبع الباركود أو اعرضه؛ يمسحه المتدربون، ويسجّلون بياناتهم بأنفسهم، ويرون الغرف المفتوحة فقط.")}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 sm:justify-end">
+        <div className="flex flex-wrap justify-center gap-2 sm:col-span-2 lg:justify-end">
           <Button onClick={() => void openProjectorView()} variant="primary">
             {t("Project QR", "عرض الباركود للبروجيكتور")}
           </Button>

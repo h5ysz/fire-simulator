@@ -114,8 +114,8 @@ export function TrainerEntryQr() {
 
   return (
     <>
-      <Card className="mt-4 grid gap-4 p-4 sm:grid-cols-[auto_1fr_auto] sm:items-center qr-entry-card">
-        <div ref={qrRef} data-my-entry-qr className="rounded-xl border border-line-soft bg-white p-3 shadow-sm">
+      <Card className="mt-4 grid gap-4 p-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center qr-entry-card">
+        <div ref={qrRef} data-my-entry-qr className="justify-self-center rounded-xl border border-line-soft bg-white p-3 shadow-sm">
           <QRCodeSVG
             value={url}
             size={132}
@@ -126,12 +126,12 @@ export function TrainerEntryQr() {
             title={t("My fixed trainee entry QR", "باركود دخول متدربيّ الثابت")}
           />
         </div>
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-slate-300">
+        <div className="w-full min-w-0 text-center sm:text-start">
+          <p className="text-sm font-bold leading-relaxed text-slate-200">
             {t("My fixed trainee entry QR", "باركود دخول متدربيّ الثابت")} — {entry.trainerName}
           </p>
-          <p className="mt-1 truncate text-sm font-mono text-sky" dir="ltr">{url}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t("QR course", "دورة الباركود")}>
+          <p className="mt-1 break-all text-sm font-mono leading-relaxed text-sky" dir="ltr">{url}</p>
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5 sm:justify-start" role="group" aria-label={t("QR course", "دورة الباركود")}>
             {(
               [
                 ["", "All courses", "كل الدورات"],
@@ -154,14 +154,14 @@ export function TrainerEntryQr() {
               </button>
             ))}
           </div>
-          <p className="mt-1 text-[11px] subtle">
+          <p className="mt-2 text-xs leading-relaxed subtle">
             {t(
               "Trainees who scan this QR are registered under your name; their results appear in your account only.",
               "المتدربون الذين يمسحون هذا الباركود يُسجَّلون باسمك، وتظهر نتائجهم في حسابك فقط.",
             )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 sm:justify-end">
+        <div className="flex flex-wrap justify-center gap-2 sm:col-span-2 lg:justify-end">
           <Button onClick={() => void openProjector()} variant="primary">
             <Projector className="h-4 w-4" />
             {t("Project QR", "عرض الباركود للبروجيكتور")}
