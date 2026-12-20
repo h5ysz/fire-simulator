@@ -44,6 +44,9 @@ export interface Sim3dRoomConfig {
   /** Environment builder key in the 3D engine. */
   environment: string;
   learningObjective: BilingualText;
+  /** Entry briefing: scenario, goal and general principles only.
+      Must never reveal the scored step order or correct answers. */
+  entryGuide: { about: BilingualText; goal: BilingualText; principles: BilingualText };
   fireSource: BilingualText;
   /** Fire class, e.g. "F/K (cooking oils)", "A", "B", "C/electrical". */
   fireClass: string;
@@ -79,6 +82,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     learningObjective: {
       ar: "إطفاء حريق زيت طهي على الموقد بالطفاية الصحيحة وبترتيب PASS، دون استخدام الماء، مع إغلاق مصدر الحرارة والغاز إن أمكن بأمان.",
       en: "Extinguish a cooking-oil stove fire with the correct extinguisher using PASS, never water, isolating heat/gas only if safe.",
+    },
+    entryGuide: {
+      about: { ar: "مطبخ فيه مقلاة زيت مشتعلة فوق الموقد، وطفاية معلقة قرب المخرج.", en: "A kitchen with a burning oil pan on the stove and an extinguisher mounted by the exit." },
+      goal: { ar: "إطفاء حريق المقلاة وإكمال المهمة بأمان داخل الوقت.", en: "Put out the pan fire and complete the mission safely in time." },
+      principles: { ar: "الأشخاص والإنذار مهمان، واختيار الطفاية المناسبة لنوع الحريق أساسي، والمخرج خلفك، والمسافة الآمنة تحميك. لا تحرّك المقلاة المشتعلة.", en: "People and the alarm matter, the extinguisher must suit the fire type, keep the exit behind you and a safe distance. Never move the burning pan." },
     },
     fireSource: { ar: "مقلاة زيت مشتعلة فوق الموقد — الحريق داخل المقلاة فقط", en: "Burning oil pan above the burner — fire in the pan only" },
     fireClass: "F/K (cooking oils & fats)",
@@ -132,6 +140,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       ar: "التعرف على أن حريق المحول لا يُقترب منه قبل العزل الكهربائي — من غرفة التحكم أو من الفني محليًا في الطوارئ، مع إبلاغ التحكم إلزاميًا في جميع الحالات — والتعامل فقط مع حريق صغير بعد التأكد من فصل التيار ومن مسافة آمنة.",
       en: "Recognise that a transformer fire must not be approached before electrical isolation — via the control room or the technician locally in an emergency, with control-room notification mandatory in all cases; only tackle a small fire after confirmed de-energisation, from a safe distance.",
     },
+    entryGuide: {
+      about: { ar: "ساحة محولات فيها محول زيتي مشتعل وحاجز أمان ونقطة اتصال بالتحكم وطفايات قرب البوابة.", en: "A transformer yard with a burning oil transformer, a safety barrier, a control contact point and extinguishers by the gate." },
+      goal: { ar: "إكمال مهمة إطفاء حريق المحول بأمان داخل الوقت.", en: "Complete the transformer-fire mission safely in time." },
+      principles: { ar: "المعدات الكهربائية خطرة وهي حية، والعزل والتواصل مع التحكم جزء من السلامة، واختيار الطفاية المناسبة والبقاء خلف الحاجز حتى تأكيد العزل يحميانك.", en: "Live electrical equipment is dangerous; isolation and control-room communication are part of safety, choose a suitable extinguisher and stay behind the barrier until isolation is confirmed." },
+    },
     fireSource: { ar: "محول زيتي: تسرب زيت مشتعل وقوس كهربائي عند العوازل", en: "Oil-filled transformer: burning oil leak and arcing at bushings" },
     fireClass: "B + electrical (live equipment)",
     extinguishers: [
@@ -183,6 +196,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     learningObjective: {
       ar: "المستودع بعرض 40 مترًا والأرفف تمتد بطوله: كومة كرتون مسطح مشتعلة بجانب ممر واللهب يلامس الرف السفلي لمواد التغليف والدخان يتجمع تحت السقف، وعبوات وبراميل دهانات ومذيبات قابلة للاشتعال موسومة في الخليج المجاور. الأشخاص أولًا، الإنذار ثانيًا، فرقة الحريق ثالثًا — والموظفون المدربون فقط يتعاملون مع حريق صغير ومخرج واضح خلفهم.",
       en: "The warehouse is 40 metres wide and the racking runs the full length: a stack of flattened cardboard is burning beside an aisle, flames reaching the lower shelf of packaging, smoke banking across the roof, with labeled flammable paint/solvent cans and drums in the adjacent bay. People first, alarm second, fire team third — only trained staff tackle a small fire with a clear exit behind them.",
+    },
+    entryGuide: {
+      about: { ar: "مستودع كراتين وأرفف، حريق كرتون بجانب ممر ودخان يتجمع، ومواد قابلة للاشتعال موسومة قريبة.", en: "A cardboard warehouse with racking, a cardboard fire beside an aisle, banking smoke and labeled flammables nearby." },
+      goal: { ar: "إطفاء حريق الكرتون وإكمال المهمة بأمان داخل الوقت.", en: "Put out the cardboard fire and complete the mission safely in time." },
+      principles: { ar: "الأشخاص أولًا، والمخرج خلفك، والدخان قد يخفي الطريق، واختيار الطفاية المناسبة لحريق المواد الصلبة مهم. لا تستخدم الرافعة داخل الدخان.", en: "People first, exit behind you, smoke can hide the route, and the extinguisher must suit solid-material fires. Never drive the forklift into smoke." },
     },
     fireSource: { ar: "كومة كرتون مسطح ومنصات مشتعلة بجانب ممر، لهب يلامس الرف السفلي لمواد التغليف؛ مخزن دهانات ومذيبات قابلة للاشتعال في الخليج المجاور", en: "Stack of flattened cardboard and pallets burning beside an aisle, flames reaching the lower shelf of packaging; flammable paint/solvent store in the adjacent bay" },
     fireClass: "A (paper/wood packaging)",
@@ -243,6 +261,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       ar: "خرطوم تالف عند المضخة 3 يسكب البنزين بجانب مركبة عميل واشتعل البخار عند قاعدة المضخة، وعميلان عند المضخة المجاورة وزر الإيقاف الطارئ عن بُعد قرب المخرج الآمن. الأشخاص أولًا: إخلاء العملاء عكس اتجاه الريح، الإنذار، عزل الوقود عن بُعد، ثم فقط إن بقي الحريق صغيرًا في بدايته رغوة/ABC من عكس الريح ومسافة آمنة والمخرج خلفك — وبركة بعرض مترين لفرق الإطفاء.",
       en: "A split hose at pump 3 spills petrol beside a customer vehicle and vapour ignites at the dispenser base; two customers are at the next pump and the remote emergency stop is beside the safe exit. People first: evacuate customers upwind, alarm, remote fuel isolation, then only if still small and incipient foam/ABC from upwind at a safe distance with the exit behind — a two-metre pool belongs to fire crews.",
     },
+    entryGuide: {
+      about: { ar: "محطة بنزين فيها تسرب ولهب عند مضخة، وعملاء قريبون، وريح تحمل الدخان واللهب.", en: "A petrol station with a leak and flame at a pump, customers nearby, and wind carrying smoke and flame." },
+      goal: { ar: "إكمال مهمة حريق المضخة بأمان داخل الوقت.", en: "Complete the pump-fire mission safely in time." },
+      principles: { ar: "الأشخاص أولًا، واتجاه الريح والمخرج خلفك مهمان، وعزل مصدر الوقود والإنذار جزء من السلامة، واختيار الطفاية المناسبة لحريق السوائل أساسي.", en: "People first; wind direction and an exit behind you matter, fuel isolation and the alarm are part of safety, and the extinguisher must suit liquid fires." },
+    },
     fireSource: { ar: "تسرب بنزين من خرطوم مضخة تالف اشتعل على ساحة المحطة حول مركبة عند المضخة 3", en: "Petrol leaking from a split dispenser hose, burning on the forecourt around a vehicle at pump 3" },
     fireClass: "B (flammable liquids)",
     extinguishers: [
@@ -301,6 +324,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     learningObjective: {
       ar: "قاعة أرشيف/مكتبة عامة: حريق سلة مهملات امتد لرف خشبي، ونحو 8 من الجمهور لا يعرفون المبنى، وزائرة على كرسي متحرك، وطفل انفصل عن أمه واختبأ تحت طاولة، وموظف أرشيف يريد الرجوع للوثائق، والدخان يهبط وقد يقطع المخرج الرئيسي. المتدرب قائد إخلاء لا مطفئ: إنذار وتوجيه واضح، تحويل الجمهور للمخرج الجانبي إذا قطعه الدخان، مساعدة الكرسي المتحرك ولمّ الطفل بأمه ومنع الموظف من الرجوع، حصر الحريق بإغلاق الباب من الخارج والاتصال بالإطفاء — والطفاية آخر شي ولحريق صغير فقط.",
       en: "A public archive/library hall: a waste-bin fire has spread to a wooden shelf, about 8 members of the public who do not know the building, a visitor in a wheelchair, a child separated from his mother hiding under a table, an archive clerk wanting to go back for documents, and smoke descending that may cut off the main exit. The trainee is an evacuation leader, not a firefighter: alarm and clear direction, reroute the public to the side exit if smoke cuts the main one, assist the wheelchair, reunite the child with his mother, stop the clerk going back, contain the fire by closing the door from outside and call the fire service — the extinguisher comes last, for a small fire only.",
+    },
+    entryGuide: {
+      about: { ar: "قاعة أرشيف عامة فيها زوار ودخان يهبط وحريق رف خشبي، ومخارج رئيسية وجانبية.", en: "A public archive hall with visitors, descending smoke, a wooden-shelf fire, and main and side exits." },
+      goal: { ar: "إخراج جميع الزوار بأمان وإكمال هدف الإخلاء داخل الوقت.", en: "Get every visitor out safely and complete the evacuation objective in time." },
+      principles: { ar: "الأشخاص قبل الممتلكات، والتوجيه الواضح ينقذ من لا يعرف المبنى، والدخان قد يغيّر المخرج الصالح، ولا تستخدم المصعد أثناء الحريق.", en: "People before property, clear direction saves those who do not know the building, smoke can change which exit is usable, and never use the lift during a fire." },
     },
     fireSource: { ar: "سلة مهملات مشتعلة امتدت لرف أرشيف خشبي وملفات، ودخان رمادي ينتشر في السقف ويهبط تدريجيًا", en: "Burning waste bin spread to a wooden archive shelf and files, grey smoke spreading across the ceiling and gradually descending" },
     fireClass: "A (ordinary combustibles)",
@@ -367,6 +395,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       ar: "الإنذار أولًا، عزل التيار من القاطع الرئيسي إن كان آمنًا، ثم CO₂ (مفضلة) أو ABC لحريق صغير من الجانب — لا ماء أبدًا ولا فتح للوحة ولا وقوف في منطقة القوس.",
       en: "Alarm first, isolate at the main breaker if safe, then CO₂ (preferred) or ABC on a small fire from the side — never water, never open the panel, never stand in the arc-flash zone.",
     },
+    entryGuide: {
+      about: { ar: "غرفة لوحات كهرباء فيها لوحة مشتعلة وقاطع رئيسي ومنطقة خطر محددة وطفايات قرب المخرج.", en: "An electrical panel room with a burning panel, a main breaker, a marked danger zone and extinguishers by the exit." },
+      goal: { ar: "إطفاء حريق اللوحة وإكمال المهمة بأمان داخل الوقت.", en: "Put out the panel fire and complete the mission safely in time." },
+      principles: { ar: "الكهرباء الحية خطرة، والعزل والإنذار جزء من السلامة، واختيار طفاية غير موصلة مهم، وابق خارج منطقة الخطر والمخرج خلفك.", en: "Live electricity is dangerous; isolation and the alarm are part of safety, a non-conductive extinguisher matters, stay out of the danger zone with the exit behind you." },
+    },
     fireSource: { ar: "لوحة توزيع: شرارة وقوس كهربائي وكابلات مشتعلة داخل اللوحة", en: "Distribution panel: arcing and burning cables inside the enclosure" },
     fireClass: "C/electrical (live equipment)",
     extinguishers: [
@@ -418,6 +451,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     learningObjective: {
       ar: "وحدة الطاقة الهيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت ناعم واللهب حول غلاف المضخة، والخط ما زال يعمل وزر الإيقاف الطارئ على بعد 8 أمتار ومشغّلان يحاولان الوصول للوحة التحكم عبر الرذاذ. الأشخاص أولًا: أوقف الخط، أبعد المشغّلين والعمال لنقطة التجمع، أطلق الإنذار، اعزل الطاقة، اتصل بالإطفاء، احصر العمال وأبلغ عن المفقود وآخر موقع — والإطفاء بالبودرة/الرغوة ثانوي فقط إن كنت مدربًا والمخرج واضح.",
       en: "The hydraulic power unit at the end of line 3 is spraying a fine oil mist with flames around the pump housing; the line is still running, the emergency stop is 8 metres away, and two operators are trying to reach the control panel through the mist. People first: stop the line, move the operators and workers to the muster point, raise the alarm, isolate energy, call the fire service, account for everyone and report the missing worker and last location — powder/foam extinguishing is secondary, only if trained with a clear exit.",
+    },
+    entryGuide: {
+      about: { ar: "منطقة صناعية فيها وحدة هيدروليكية مشتعلة وعمال متحركون ونقطة تجمع وخط إنتاج يعمل.", en: "An industrial area with a burning hydraulic unit, moving workers, a muster point and a running production line." },
+      goal: { ar: "حماية العمال وإكمال هدف الأشخاص والمهمة بأمان داخل الوقت.", en: "Protect the workers and complete the people objective and mission safely in time." },
+      principles: { ar: "الأشخاص أولًا، وحصر العمال والإبلاغ عن المفقود مهمان، وعزل الطاقة والإنذار جزء من السلامة، ولا ترجع لداخل الدخان للبحث.", en: "People first; accounting for workers and reporting anyone missing matter, energy isolation and the alarm are part of safety, and never re-enter smoke to search." },
     },
     fireSource: { ar: "وحدة هيدروليكية في نهاية الخط 3: رذاذ زيت مضغوط مشتعل ولهب حول غلاف المضخة والخراطيم", en: "Hydraulic unit at the end of line 3: burning pressurised oil mist and flames around the pump housing and hoses" },
     fireClass: "B (hydraulic oil) + machinery energy",
@@ -484,6 +522,11 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
     learningObjective: {
       ar: "رحلة واحدة طويلة: تجهيز السيارة وحزام الأمان والمرايا، ثم قيادة وقائية تتوقع الخطر قبل حدوثه — مسافة أمان، إشارات ومرايا قبل الانعطاف، علامات مرورية، مشاة، مطر وتجاوز — حتى الوصول بسلام. الانسحاب قبل الوصول = منسحب.",
       en: "One long journey: prepare the car, seatbelt and mirrors, then drive defensively anticipating hazards — following distance, indicators and mirrors before turns, traffic signs, pedestrians, rain and overtaking — until you arrive safely. Leaving before arrival = Withdrawn.",
+    },
+    entryGuide: {
+      about: { ar: "رحلة قيادة واحدة تبدأ من داخل السيارة وتواجه مواقف طريق متتابعة وعلامات مرورية.", en: "One driving journey starting inside the car, facing a sequence of road situations and traffic signs." },
+      goal: { ar: "الوصول بسلام وإكمال الرحلة داخل الوقت.", en: "Arrive safely and complete the journey in time." },
+      principles: { ar: "القيادة الوقائية توقّع قبل الخطر: انتباه وحذر والتزام بالقواعد، ومسافة أمان، وفحص المرايا، وإشارة قبل تغيير الاتجاه.", en: "Defensive driving anticipates before danger: attention, caution and rules, a safe gap, mirror checks, and signalling before changing direction." },
     },
     fireSource: { ar: "لا حريق — مخاطر الطريق في رحلة واحدة (مادة SAF18)", en: "No fire — road hazards in one journey (SAF18 material)" },
     fireClass: "Defensive driving (SAF18)",

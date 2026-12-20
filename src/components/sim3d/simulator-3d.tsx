@@ -11189,54 +11189,25 @@ export function Simulator3D({
             <h2 className="mb-1 text-[clamp(22px,5vw,30px)] font-black leading-tight">
               {t(room.title.en, room.title.ar)}
             </h2>
-            <p className="mx-auto mb-2.5 max-w-[52ch] text-[14px] leading-[1.65] text-[#d8d3cc]">{t(room.learningObjective.en, room.learningObjective.ar)}</p>
+            <div className="mb-2.5 grid gap-2 text-start sm:grid-cols-2">
+              {[
+                { title: t("About this room", "عن هذه الغرفة"), body: t(room.entryGuide.about.en, room.entryGuide.about.ar) },
+                { title: t("Mission goal", "هدف المهمة"), body: t(room.entryGuide.goal.en, room.entryGuide.goal.ar) },
+                { title: t("How to use it", "طريقة الاستخدام"), body: t("Computer: click the scene to capture the mouse, WASD/arrows to walk, mouse to aim at the center crosshair, and click objects or use the on-screen buttons/keys. Phone: drag the left half to walk, drag the right half to look, tap objects or buttons; hold spray and slide to aim. The action name appears at the crosshair when an object is in range.", "الكمبيوتر: انقر المشهد لالتقاط الفأرة، وامشِ بـWASD أو الأسهم، ووجّه بالفأرة نحو علامة التصويب في المنتصف، وانقر الأشياء أو استخدم أزرار الشاشة والمفاتيح. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وانقر الأشياء أو الأزرار؛ وامسك الرش وحرّك إصبعك للتوجيه. يظهر اسم الإجراء عند علامة التصويب عندما يكون الشيء في المدى.") },
+                { title: t("General safety principles", "مبادئ سلامة عامة"), body: t(room.entryGuide.principles.en, room.entryGuide.principles.ar) },
+              ].map((section) => (
+                <section key={section.title} className="border border-white/[.14] bg-white/[.06] p-2.5">
+                  <h3 className="mb-1 text-[13.5px] font-black text-[#ffd9a8]">{section.title}</h3>
+                  <p className="text-[13px] leading-[1.65] text-[#e8e2d9]">{section.body}</p>
+                </section>
+              ))}
+            </div>
             <p className="mx-auto mb-2.5 w-fit border border-[#ffcf4d]/70 bg-[rgba(120,72,4,.35)] px-3.5 py-1.5 text-[15px] font-black text-[#ffe9c9]">
               {t(`Mission duration: ${Math.round(room.scenarioSeconds / 60)} minutes (${formatTime(room.scenarioSeconds)})`, `مدة المهمة: ${Math.round(room.scenarioSeconds / 60)} دقائق (${formatTime(room.scenarioSeconds)})`)}
               <span className="mt-0.5 block text-[12.5px] font-extrabold leading-[1.55] text-[#ffd9a8]">
                 {t("You must confront and complete the mission: leaving or doing nothing until time expires is task not completed (-50).", "لازم تواجه المهمة وتكملها: الخروج أو عدم عمل أي شيء حتى انتهاء الوقت = المهمة لم تكتمل (خصم 50).")}
               </span>
             </p>
-            <div className="mb-2.5 border border-white/[.14] bg-white/[.06] p-2.5 text-start text-[13px] leading-[1.65]">
-              <p className="font-extrabold">
-                {isArchiveRoom
-                  ? t(
-                      "Public archive hall evacuation — the corridor fills with smoke. A waste-bin fire has spread to a wooden shelf among file boxes; grey smoke banks at the ceiling and descends. About nine visitors are inside: a wheelchair visitor by the reading tables, a child hiding under a table with the mother shouting to go back, an archive clerk returning for documents, a visitor filming and blocking the aisle, and another heading for the lift. Main exit south-west, step-free side emergency exit east, archive fire door to the corridor, emergency phones in the corridor and outside the side exit. Extinguisher point by the main exit: water, ABC powder, CO₂ and wet chemical — optional last, people first.",
-                      "إخلاء قاعة الأرشيف العامة — الممر يمتلئ دخانًا. امتد حريق سلة مهملات لرف خشبي بين صناديق الملفات؛ دخان رمادي يتجمع عند السقف ويهبط. نحو تسعة زوار بالداخل: زائرة على كرسي متحرك قرب طاولات القراءة، وطفل مختبئ تحت طاولة وأمه تصرخ وتريد الرجوع، وموظف أرشيف يعود للوثائق، وزائر يصوّر ويسد الممر، وآخر متجه للمصعد. المخرج الرئيسي جنوب غرب، ومخرج طوارئ جانبي بلا درج شرقًا، وباب أرشيف — باب حريق للممر، وهواتف طوارئ في الممر وخارج المخرج الجانبي. نقطة الطفايات قرب المخرج الرئيسي: ماء، بودرة ABC، CO₂ وكيميائية رطبة — اختيارية أخيرة، والأشخاص أولًا.",
-                    )
-                  : isIndustrialRoom
-                  ? t(
-                      "Hydraulic unit at the end of line 3 spraying oil mist, flames at the pump housing, line running, emergency stop 8 metres away, two operators pushing through the mist to the control panel. Direct every worker to the muster point (shout or click them), headcount, report the missing worker — never send anyone back. Extinguisher point on the south wall: ABC powder, foam AFFF, CO₂, wet chemical and water.",
-                      "وحدة هيدروليكية في نهاية الخط 3 ترشّ رذاذ زيت، واللهب عند غلاف المضخة، والخط يعمل، وزر الإيقاف الطارئ على بعد 8 أمتار، ومشغّلان يتقدمان عبر الرذاذ للوحة التحكم. وجّه كل عامل لنقطة التجمع (اصرخ أو انقره)، عدّ الحضور، وأبلغ عن العامل المفقود — لا ترسل أحدًا للعودة أبدًا. نقطة الطفايات على الجدار الجنوبي: بودرة ABC، رغوة AFFF، CO₂، كيميائية رطبة وماء.",
-                    )
-                  : isGasStationRoom
-                  ? t(
-                      "At pump 3 a split hose spills petrol beside a customer vehicle; vapour has ignited at the dispenser base and a low pool flame is growing. Two customers remain at the next pump; the remote emergency fuel stop and alarm are beside the safe exit by the shop. Extinguisher point by the shop exit: AFFF foam, ABC dry powder, CO₂ and water. Wind blows toward the pumps — the upwind side is the shop side, exit behind you.",
-                      "عند المضخة 3 يسكب خرطوم تالف البنزين بجانب مركبة عميل؛ اشتعل البخار عند قاعدة المضخة ولهب بركة منخفض يكبر. عميلان عند المضخة المجاورة؛ وزر إيقاف الوقود الطارئ عن بُعد والإنذار قرب المخرج الآمن بجانب المتجر. نقطة الطفايات قرب مخرج المتجر: رغوة AFFF، بودرة ABC، CO₂ وماء. الريح تهب باتجاه المضخات — جهة عكس الريح هي جهة المتجر، والمخرج خلفك.",
-                    )
-                  : isWarehouseRoom
-                  ? t(
-                      "A stack of flattened cardboard is burning beside the aisle, flames reaching the lower packaging shelf, smoke banking under the roof. A forklift is parked nearby with the keys in it; the main exit is behind you. Extinguisher point by the fire door: water, ABC dry powder, CO₂ and wet chemical. The alarm point is along the wall; the exit-confirmation plate is by the fire door.",
-                      "كومة كرتون مسطح مشتعلة بجانب الممر، واللهب يلامس الرف السفلي لمواد التغليف، والدخان يتجمع تحت السقف. رافعة شوكية متوقفة قربها والمفتاح فيها، والمخرج الرئيسي خلفك. نقطة الطفايات قرب باب الحريق: ماء، بودرة ABC، CO₂ وكيميائية رطبة. نقطة الإنذار على الحائط، ولوحة تأكيد خلو المخرج قرب باب الحريق.",
-                    )
-                  : isTransformerRoom
-                    ? t(
-                        "Extinguisher point by the gate: CO₂ (black), ABC dry powder (blue), water (red). Choose correctly — water/foam on a live transformer can kill. Isolation: request it from the control room at the phone/radio point by the gate, or the technician isolates locally at the switch on the side fence — both are correct in this emergency, but notifying the control room is mandatory in all cases before fighting the fire. Stay behind the marked safety barrier until isolation is confirmed.",
-                      "نقطة الطفايات قرب البوابة: CO₂ (أسود)، بودرة ABC (أزرق)، ماء (أحمر). اختر الصحيح — الماء/الرغوة على محول حي قد يقتل. العزل: اطلبه من غرفة التحكم من نقطة الهاتف/اللاسلكي قرب البوابة، أو يعزل الفني محليًا من المفتاح على السور الجانبي — كلاهما صحيح في حالة الطوارئ، لكن إبلاغ غرفة التحكم إلزامي في جميع الحالات قبل مكافحة الحريق. ابق خلف حاجز الأمان المحدد حتى تأكيد العزل.",
-                    )
-                  : isPanelRoom
-                    ? t(
-                        "Extinguisher point by the exit: CO₂ (black), ABC dry powder (blue), water (red). Choose correctly — water on a live panel can kill. Main breaker is on the side wall; stay out of the marked arc-flash zone.",
-                        "نقطة الطفايات قرب المخرج: CO₂ (أسود)، بودرة ABC (أزرق)، ماء (أحمر). اختر الصحيح — الماء على لوحة حية قد يقتل. القاطع الرئيسي على الجدار الجانبي؛ ابق خارج منطقة القوس المحددة.",
-                      )
-                    : t("Wet-chemical extinguisher — cooking-oil fires (Class F/K), wall-mounted by the exit.",
-                        "طفاية كيميائية رطبة — حرائق زيوت الطهي (Class F/K)، معلّقة على الحامل قرب المخرج.")}
-              </p>
-              <ul className="mt-1 list-inside list-disc">
-                {room.preSteps.map((step) => (
-                  <li key={step.en}>{t(step.en, step.ar)}</li>
-                ))}
-              </ul>
-            </div>
             {isAssessment ? (
               <p className="mt-3.5 flex items-start gap-2 border border-[rgba(255,176,58,.45)] bg-[rgba(255,176,58,.1)] px-3.5 py-[11px] text-start text-[13.5px] font-extrabold leading-[1.75] text-[#ffe3b8]">
                 <AlertTriangle className="mt-1 h-4 w-4 shrink-0" />
@@ -11254,43 +11225,6 @@ export function Simulator3D({
                 )}
               </p>
             )}
-            <p className="mt-2 flex items-start gap-2 text-start text-[12.5px] leading-[1.6] text-[#d8d3cc]">
-              <MousePointer2 className="mt-1 h-4 w-4 shrink-0" />
-              {isArchiveRoom
-                ? t(
-                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm (by main exit), C shout to direct visitors, V reroute to the side emergency exit, 6 direct to main exit, G direct nearest person (or click a person at the crosshair — assist the wheelchair visitor in person, reunite mother and child, stop the clerk/filming/lift visitors), R call fire service (phone in corridor or outside side exit), H sweep side room + under tables, 4/B archive fire door (close it from the corridor after everyone is out), 0 water / 9 ABC / 8 CO₂ at the extinguisher point (E nearest; wet chemical by button/click), 1 pin, 2 hose, hold Space to spray at the shelf/bin base, hold Shift or X to crouch under smoke, 7 withdraw at a valid exit. Phone: drag left half to walk, drag right half to look, tap a person to direct them, on-screen buttons.",
-                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار (قرب المخرج الرئيسي)، C للصراخ وتوجيه الزوار، V للتحويل لمخرج الطوارئ الجانبي، 6 للتوجيه للمخرج الرئيسي، G لتوجيه أقرب شخص (أو انقر شخصًا عند علامة التصويب — ساعد زائرة الكرسي المتحرك بنفسك، ولمّ الأم والطفل، وأوقف الموظف والمصوّر وزائر المصعد)، R للاتصال بالإطفاء (هاتف في الممر أو خارج المخرج الجانبي)، H لمسح الغرفة الجانبية وتحت الطاولات، 4/B لباب الأرشيف (أغلقه من الممر بعد خروج الجميع)، 0 ماء / 9 ABC / 8 CO₂ من نقطة الطفايات (E للأقرب؛ الكيميائية الرطبة بالزر/النقر)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة الرف/السلة، امسك Shift أو X للانخفاض تحت الدخان، 7 للانسحاب عند مخرج صالح. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وانقر شخصًا لتوجيهه، والأزرار على الشاشة.",
-                  )
-                : isIndustrialRoom
-                ? t(
-                    "Computer: click the scene to capture the mouse, WASD to walk, 4 emergency stop (pedestal), C shout/direct workers to muster (or click a worker), 5 alarm, G isolate energy, H headcount at muster, R call fire service, B report missing, F foam / 9 ABC / 8 CO₂ / 0 water at the extinguisher point (E nearest; wet chemical by button/click), 1 pin, 2 hose, hold Space to spray at the pump-housing base, 6 close valve by hand, 7 withdraw at the muster exit. Phone: drag left half to walk, drag right half to look, tap a worker to direct them, hold spray and slide to aim, on-screen buttons.",
-                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 4 للإيقاف الطارئ (القاعدة)، C للصراخ/توجيه العمال للتجمع (أو انقر عاملًا)، 5 للإنذار، G لعزل الطاقة، H لعدّ الحضور في التجمع، R للاتصال بالإطفاء، B للإبلاغ عن المفقود، F للرغوة / 9 ABC / 8 CO₂ / 0 ماء من نقطة الطفايات (E للأقرب؛ الكيميائية الرطبة بالزر/النقر)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة غلاف المضخة، 6 لإغلاق الصمام يدويًا، 7 للانسحاب عند مخرج التجمع. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وانقر عاملًا لتوجيهه، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
-                  )
-                : isGasStationRoom
-                ? t(
-                    "Computer: click the scene to capture the mouse, WASD to walk, C evacuate customers upwind, 5 alarm (by safe exit), 4 emergency fuel stop (remote, by safe exit), F foam / 9 ABC / 8 CO₂ / 0 water at the extinguisher point (E takes nearest), 1 pin, 2 hose, hold Space to spray at the pool base, 6 start/move vehicle, 7 withdraw at the safe exit. You can also click the objects themselves. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
-                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، C لإخلاء العملاء عكس الريح، 5 للإنذار (قرب المخرج الآمن)، 4 لإيقاف الوقود الطارئ (عن بُعد، قرب المخرج الآمن)، F للرغوة / 9 ABC / 8 CO₂ / 0 ماء من نقطة الطفايات (E للأقرب)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة البركة، 6 لتشغيل/تحريك المركبة، 7 للانسحاب عند المخرج الآمن. ويمكنك أيضًا النقر على الأشياء نفسها. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
-                  )
-                : isWarehouseRoom
-                ? t(
-                    "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm (along the wall), 4 confirm exit clear (by the fire door), 8 CO2 / 9 ABC / 0 water at the extinguisher point (E takes nearest; wet chemical by button/click), 1 pin, 2 hose, hold Space to spray at the base, 7 withdraw at the fire door. You can also click the objects themselves. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
-                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار (على الحائط)، 4 لتأكيد خلو المخرج (قرب باب الحريق)، E لاختيار/تبديل الطفاية من النقطة قرب باب الحريق (الكيميائية الرطبة بالزر/النقر)، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على القاعدة، 7 للانسحاب عند باب الحريق. ويمكنك أيضًا النقر على الأشياء نفسها. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
-                  )
-                : isTransformerRoom
-                  ? t(
-                      "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, C request isolation from / notify the control room (phone/radio by the gate), 4 technician isolation switch, 8 CO2 / 9 ABC / 0 water to choose at the point by the gate (E takes nearest), 1 pin, 2 hose, hold Space to spray at the pool base, 6 touch transformer, 7 withdraw at the gate. You can also click the objects themselves. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
-                    "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار، C لطلب العزل من التحكم/إبلاغه (الهاتف/اللاسلكي قرب البوابة)، 4 لمفتاح عزل الفني، E لاختيار/تبديل الطفاية من النقطة قرب البوابة، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على قاعدة البركة، 6 للمس المحول، 7 للانسحاب عند البوابة. ويمكنك أيضًا النقر على الأشياء نفسها. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
-                  )
-                : isPanelRoom
-                  ? t(
-                      "Computer: click the scene to capture the mouse, WASD to walk, 5 alarm, 8 CO2 / 9 ABC / 0 water to choose at the point by the exit (E takes nearest), 4 main breaker, 1 pin, 2 hose, hold Space to spray at the base, 6 open panel, 7 withdraw at the exit door. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
-                      "الكمبيوتر: انقر المشهد لالتقاط الفأرة، WASD للمشي، 5 للإنذار، E لاختيار/تبديل الطفاية من النقطة قرب المخرج، 4 للقاطع الرئيسي، 1 للمسمار، 2 للخرطوم، اضغط Space مطولًا للرش على القاعدة، 6 لفتح اللوحة، 7 للانسحاب عند باب المخرج. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
-                    )
-                  : t(
-                      "Computer: click the scene to capture the mouse (cursor hides), move the mouse to look/aim, WASD/arrows to walk, E lift extinguisher, 1 pin, 2 hose, 4 gas valve, hold Space or the left mouse button to spray. Press Esc to release the mouse — then the on-screen buttons are clickable again. Phone: drag left half to walk, drag right half to look, hold spray and slide to aim, on-screen buttons.",
-                      "الكمبيوتر: انقر على المشهد لالتقاط الفأرة (يختفي المؤشر)، حرّك الفأرة للنظر والتوجيه، وامشِ بـWASD أو الأسهم، E لرفع الطفاية، 1 للمسمار، 2 للخرطوم، 4 لمحبس الغاز، واضغط مطولًا على المسافة أو زر الفأرة الأيسر للرش. اضغط Esc لتحرير الفأرة — عندها تعود أزرار الشاشة قابلة للنقر. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وامسك الرش وحرّك إصبعك للتوجيه، والأزرار على الشاشة.",
-                    )}
-            </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2 border-t border-white/15 bg-[rgba(12,11,13,.98)] px-4 pb-3 pt-2.5 sm:px-[22px]">
               {/* Always visible even in short landscape viewports where
