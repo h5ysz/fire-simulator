@@ -881,7 +881,7 @@ function makeCar(color,isTruck){
     sh.quadraticCurveTo(L/2+.02,.82,L/2,.55);sh.lineTo(L/2,.38);sh.lineTo(-L/2,.38);
     var bodyGeo=new THREE.ExtrudeGeometry(sh,{depth:W-.24,bevelEnabled:true,bevelThickness:.12,bevelSize:.1,bevelSegments:3,steps:1});
     var body=new THREE.Mesh(bodyGeo,paint);
-    body.rotation.y=Math.PI/2;body.position.x=(W-.24)/2;body.castShadow=true;body.receiveShadow=true;grp.add(body);
+    body.rotation.y=Math.PI/2;body.position.x=-(W-.24)/2;body.castShadow=true;body.receiveShadow=true;grp.add(body);
     /* glasshouse inset + pillars + roof */
     var glass=ellipsoid(W*.40,.34,1.02,0x16324a,0,1.24,.14,.12);glass.material=glassMat();grp.add(glass);
     var roof=ellipsoid(W*.38,.10,.78,color,0,1.5,.16,.32);grp.add(roof);
