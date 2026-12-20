@@ -123,15 +123,19 @@ export async function ensureAdditiveSchema(): Promise<{
     let drivingScenarioMissing = false;
     try {
       const found = await client.execute({
-        sql: `SELECT "code" FROM "FireScenario"
-              WHERE "code" = ? AND "status" = 'PUBLISHED'
-                AND "isActive" = 1 AND "deletedAt" IS NULL
+        sql: `SELECT s."code" FROM "FireScenario" s
+              LEFT JOIN "SimulationRoom" r ON r."id" = s."roomId"
+              WHERE s."code" = ? AND s."status" = 'PUBLISHED'
+                AND s."isActive" = 1 AND s."deletedAt" IS NULL
+                AND r."code" = 'DEFENSIVE_DRIVING'
               LIMIT 1`,
         args: ["DEFENSIVE_DRIVING"],
       });
-      // Missing OR present-but-invisible (unpublished/inactive/deleted)
-      // both need the ensure-stages repair; otherwise the approved
-      // Defensive Driving course silently vanishes from the catalog.
+      // Missing, present-but-invisible (unpublished/inactive/deleted), or
+      // present without its SimulationRoom row/link all need the
+      // ensure-stages repair. The room row is what Admin > Simulation
+      // Rooms lists and what trainees can enter once opened; repairing
+      // only the scenario left the driving room absent there.
       drivingScenarioMissing = found.rows.length === 0;
     } catch {
       drivingScenarioMissing = false;

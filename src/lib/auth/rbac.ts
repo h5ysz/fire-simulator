@@ -39,7 +39,7 @@ export function isStaff(role: UserRole): boolean {
 }
 
 export const ROLE_LABEL: Record<UserRole, { en: string; ar: string }> = {
-  ADMIN: { en: "System administrator", ar: "مسؤول النظام" },
+  ADMIN: { en: "Administrator & trainer", ar: "مدير ومدرب" },
   TRAINER: { en: "Trainer", ar: "مدرب" },
   REVIEWER: { en: "Technical reviewer", ar: "مراجع فني" },
   TRAINEE: { en: "Trainee", ar: "متدرب" },

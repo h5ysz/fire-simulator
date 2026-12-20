@@ -31,7 +31,7 @@ export interface ShellUser {
 }
 
 const ROLE_LABEL: Record<string, { en: string; ar: string }> = {
-  ADMIN: { en: "System administrator", ar: "مسؤول النظام" },
+  ADMIN: { en: "Administrator & trainer", ar: "مدير ومدرب" },
   TRAINER: { en: "Trainer", ar: "مدرب" },
   REVIEWER: { en: "Technical reviewer", ar: "مراجع فني" },
   TRAINEE: { en: "Trainee", ar: "متدرب" },
