@@ -11194,7 +11194,7 @@ export function Simulator3D({
                 { title: t("About this room", "عن هذه الغرفة"), body: t(room.entryGuide.about.en, room.entryGuide.about.ar) },
                 { title: t("Mission goal", "هدف المهمة"), body: t(room.entryGuide.goal.en, room.entryGuide.goal.ar) },
                 { title: t("How to use it", "طريقة الاستخدام"), body: t("Computer: click the scene to capture the mouse, WASD/arrows to walk, mouse to aim at the center crosshair, and click objects or use the on-screen buttons/keys. Phone: drag the left half to walk, drag the right half to look, tap objects or buttons; hold spray and slide to aim. The action name appears at the crosshair when an object is in range.", "الكمبيوتر: انقر المشهد لالتقاط الفأرة، وامشِ بـWASD أو الأسهم، ووجّه بالفأرة نحو علامة التصويب في المنتصف، وانقر الأشياء أو استخدم أزرار الشاشة والمفاتيح. الجوال: اسحب النصف الأيسر للمشي، والنصف الأيمن للنظر، وانقر الأشياء أو الأزرار؛ وامسك الرش وحرّك إصبعك للتوجيه. يظهر اسم الإجراء عند علامة التصويب عندما يكون الشيء في المدى.") },
-                { title: t("General safety principles", "مبادئ سلامة عامة"), body: t(room.entryGuide.principles.en, room.entryGuide.principles.ar) },
+                
               ].map((section) => (
                 <section key={section.title} className="border border-white/[.14] bg-white/[.06] p-2.5">
                   <h3 className="mb-1 text-[13.5px] font-black text-[#ffd9a8]">{section.title}</h3>
@@ -11202,6 +11202,12 @@ export function Simulator3D({
                 </section>
               ))}
             </div>
+            <section className="mb-2.5 border border-[#ffcf4d]/60 bg-[rgba(120,72,4,.22)] p-2.5 text-start">
+              <h3 className="mb-1.5 text-[14px] font-black text-[#ffd9a8]">{t("Required procedures — in order", "الإجراءات المطلوبة — بالترتيب")}</h3>
+              <ol className="list-decimal space-y-1 ps-5 text-[13px] font-bold leading-[1.6] text-white">
+                {room.entryGuide.procedures.map((step) => <li key={step.en}>{t(step.en, step.ar)}</li>)}
+              </ol>
+            </section>
             <p className="mx-auto mb-2.5 w-fit border border-[#ffcf4d]/70 bg-[rgba(120,72,4,.35)] px-3.5 py-1.5 text-[15px] font-black text-[#ffe9c9]">
               {t(`Mission duration: ${Math.round(room.scenarioSeconds / 60)} minutes (${formatTime(room.scenarioSeconds)})`, `مدة المهمة: ${Math.round(room.scenarioSeconds / 60)} دقائق (${formatTime(room.scenarioSeconds)})`)}
               <span className="mt-0.5 block text-[12.5px] font-extrabold leading-[1.55] text-[#ffd9a8]">
