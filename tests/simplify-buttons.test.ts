@@ -25,3 +25,20 @@ describe("button simplification", () => {
     expect(fire).toContain("{settingsOpen && (");
   });
 });
+
+describe("simulator result shows mission outcome, not pass/fail", () => {
+  it("fire result headline is mission outcome", () => {
+    expect(fire).toContain("تم إطفاء الحريق ✓");
+    expect(fire).toContain("تم إنجاز المهمة ✓");
+    expect(fire).toContain("لم تُنجز المهمة");
+    expect(fire).not.toContain('t("Passed", "ناجح")');
+    expect(fire).not.toContain('t("Failed", "راسب")');
+  });
+  it("driving result headline is arrival outcome", () => {
+    expect(driving).toContain("وصلت بسلام ✓");
+    expect(driving).toContain("لم تُنجز المهمة");
+    expect(driving).not.toContain('T("ناجح ✓","Pass ✓")');
+    expect(driving).not.toContain('T("راسب","Fail")');
+    expect(driving).toContain('T("منسحب","Withdrawn")');
+  });
+});

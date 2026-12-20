@@ -2290,12 +2290,13 @@ function finishMission(kind){
 function deductSilent(pts,ar,en){state.deductions.push({pts:pts,ar:ar,en:en});}
 function renderResult(){
   var st=document.getElementById("resultStatus");
-  var pass=state.arrived&&state.score>=70;
+  /* Simulator result = mission outcome only; pass/fail is the final
+     combined score after the questions. */
   if(state.resultKind==="accidentPed"){st.textContent=T("حادث خطير","Serious accident");st.className="fail";}
   else if(state.resultKind==="accidentCar"||state.resultKind==="accidentCamel"){st.textContent=T("حادث","Accident");st.className="fail";}
   else if(state.withdrawn){st.textContent=T("منسحب","Withdrawn");st.className="withdrawn";}
-  else if(pass){st.textContent=T("ناجح ✓","Pass ✓");st.className="pass";}
-  else{st.textContent=T("راسب","Fail");st.className="fail";}
+  else if(state.arrived){st.textContent=T("وصلت بسلام ✓","Arrived safely ✓");st.className="pass";}
+  else{st.textContent=T("لم تُنجز المهمة","Mission not accomplished");st.className="fail";}
   st.id="resultStatus";
   document.getElementById("resultScore").innerHTML=state.score+" <small>/ 100</small>";
   document.getElementById("resultMsg").textContent=
@@ -2305,14 +2306,14 @@ function renderResult(){
       "You hit a camel on the road and stopped with hazard lights on; the mission ended at once. In camel-crossing areas slow down, stop and wait. Major accident: 911, never flee."):
     state.resultKind==="accidentCar"?T("اصطدمت بسيارة وتضررت السيارتان وتوقفت بأضواء الخطر، وانتهت المهمة فورًا ولا يمكن متابعة القيادة. حادث بسيط: اتصل بنجم، وكبير: 911، ولا تهرب أبدًا من موقع الحادث.",
       "You crashed into a car, both cars were damaged, and you stopped with hazard lights on; the mission ended at once and driving cannot continue. Minor accident: call Najm; major: 911. Never flee the scene."):
-    state.withdrawn?T("خرجت قبل الوصول، فالنتيجة «منسحب» وليست نجاحًا مهما كانت الدرجة. الانسحاب ليس حلًا — واجه المهمة حتى الوصول.",
-      "You left before arriving, so the result is Withdrawn, never a pass. Withdrawing is not a solution — face the mission through to arrival."):
-    state.timedOut?T("انتهى الوقت قبل إكمال الرحلة. من لا يكمل المهمة درجته تحت النجاح.",
-      "Time ran out before the journey was complete. Not completing the mission scores below the pass mark."):
-    pass?T("وصلت بسلام ووقفت بأمان. سائق وقائي: انتباه + حذر + التزام بالقواعد، توقّع مبكر ومسافة أمان وقرارات سليمة.",
+    state.withdrawn?T("خرجت قبل الوصول، فالنتيجة «منسحب» مهما كانت الدرجة. الانسحاب ليس حلًا — واجه المهمة حتى الوصول.",
+      "You left before arriving, so the result is Withdrawn whatever the score. Withdrawing is not a solution — face the mission through to arrival."):
+    state.timedOut?T("انتهى الوقت قبل إكمال الرحلة، فلم تُنجز المهمة.",
+      "Time ran out before the journey was complete, so the mission was not accomplished."):
+    state.score>=70?T("وصلت بسلام ووقفت بأمان. سائق وقائي: انتباه + حذر + التزام بالقواعد، توقّع مبكر ومسافة أمان وقرارات سليمة.",
       "You arrived and parked safely. Defensive driver: Attention + Caution + Rules, early anticipation, safe gaps, sound decisions."):
-    T("وصلت، لكن الخصومات أنزلت درجتك تحت 70. راجع التفاصيل أدناه: التوقّع المبكر يمنع أغلبها.",
-      "You arrived, but deductions took you below 70. Review the breakdown: early anticipation prevents most of them.");
+    T("وصلت بسلام، وراجع الخصومات أدناه: التوقّع المبكر يمنع أغلبها. النجاح يُحسم بالدرجة النهائية بعد الأسئلة.",
+      "You arrived safely; review the deductions below: early anticipation prevents most of them. Pass/fail is decided by the final score after the questions.");
   var contrib=(state.score*.7).toFixed(1);
   var mspsl=T("تذكّر: MSPSL عند التقاطعات والدوار والانعطاف (مرآة، إشارة، موقع، تخفيف، نظر)، وMSSSM عند تغيير المسار والتجاوز، وفحص المرايا كل 5–8 ثوانٍ.",
     "Remember: MSPSL at intersections, roundabouts and turns (Mirrors, Signal, Position, Slowdown, Look), MSSSM for lane changes and overtaking, mirror checks every 5–8 seconds.");

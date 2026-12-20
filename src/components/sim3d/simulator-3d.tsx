@@ -6629,6 +6629,7 @@ export function Simulator3D({
       const scored = scoreSim3dEvents(game.events, {
         requiresHeatIsolation: !isChoiceRoom,
         scenarioCode: room.scenarioCode,
+        scenarioSeconds: room.scenarioSeconds,
       });
       const fresh = scored.deductions.slice(game.deductionCount);
       game.deductionCount = scored.deductions.length;
@@ -6643,13 +6644,17 @@ export function Simulator3D({
       }));
       return scored;
     },
-    [isAr, isChoiceRoom, room.scenarioCode, sndError],
+    [isAr, isChoiceRoom, room.scenarioCode, room.scenarioSeconds, sndError],
   );
 
   const finish = useCallback(
-    (type: Simulator3DEndReason, detail?: string) => {
+    (rawType: Simulator3DEndReason, detail?: string) => {
       const game = gameRef.current;
       if (game.finished) return;
+      // Fire already out: any end path records the accomplished
+      // mission, never "ended with the fire still burning".
+      const type: Simulator3DEndReason =
+        rawType === "ended_early" && game.intensity <= 0.03 ? "fire_out" : rawType;
       game.finished = true;
       game.squeezing = false;
       game.keys.clear();
@@ -11326,12 +11331,20 @@ export function Simulator3D({
           <div className={cn("flex max-h-[calc(100dvh-1.25rem)] w-[min(560px,96vw)] flex-col overflow-hidden border border-white/[.28] bg-[rgba(12,11,13,.94)] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1rem)]")}>
             <div data-sim-scrollable className="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 sm:px-[22px]">
             {languageSwitcher}
-            <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("Test result", "نتيجة الاختبار")}</h2>
+            <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("Simulator result", "نتيجة المحاكي")}</h2>
             <div className="mb-0.5 mt-1 text-[52px] font-black leading-none" dir="ltr">
               {outcome.score}<small className="text-[22px] font-extrabold text-[#b9b2a8]"> / 100</small>
             </div>
-            <div className={cn("mb-3.5 mt-1 text-xl font-black", outcome.passed ? "text-[#4ade80]" : "text-[#ff6b52]")}>
-              {outcome.withdrawnStatus ? t("Withdrawn", "منسحب") : outcome.passed ? t("Passed", "ناجح") : t("Failed", "راسب")}
+            {/* Simulator result shows mission outcome only — pass/fail
+                belongs to the final combined score after questions. */}
+            <div className={cn("mb-3.5 mt-1 text-xl font-black", outcome.withdrawnStatus ? "text-[#ffb03a]" : outcome.fireOut || outcome.missionComplete ? "text-[#4ade80]" : "text-[#ff6b52]")}>
+              {outcome.withdrawnStatus
+                ? t("Withdrawn", "منسحب")
+                : outcome.fireOut
+                  ? t("Fire extinguished ✓", "تم إطفاء الحريق ✓")
+                  : outcome.missionComplete
+                    ? t("Mission accomplished ✓", "تم إنجاز المهمة ✓")
+                    : t("Mission not accomplished", "لم تُنجز المهمة")}
             </div>
             <p className="mt-1 text-sm text-[#d8d3cc]">
               {outcome.fireOut
@@ -11372,7 +11385,7 @@ export function Simulator3D({
                 <li className="border border-[rgba(74,222,128,.35)] bg-[rgba(74,222,128,.1)] px-3 py-2 text-center">{t("No deductions — clean run.", "لا خصومات — أداء نظيف.")}</li>
               )}
               <li className="flex items-center justify-between gap-2.5 border border-white/[.14] bg-white/[.055] px-3 py-2 text-[15px] font-black">
-                <span>{t("Final score", "الدرجة النهائية")}</span>
+                <span>{t("Simulator score", "درجة المحاكي")}</span>
                 <span dir="ltr">{outcome.score} / 100</span>
               </li>
             </ul>

@@ -1159,7 +1159,19 @@ export function scoreSim3dEvents(
   } = {},
 ): Sim3dScoreOutcome {
   const passScore = options.passScore ?? SIM3D_PASS_SCORE;
-  const scenarioSeconds = options.scenarioSeconds ?? SIM3D_SCENARIO_SECONDS;
+  // Default duration follows the room, not a flat 180s: gas/transformer/
+  // warehouse run 240s and industrial/archive 300s, so a fire put out
+  // at 200s in the gas station is complete, not a timeout.
+  const scenarioSeconds =
+    options.scenarioSeconds ??
+    (options.scenarioCode === SIM3D_GAS_STATION_SCENARIO_CODE ||
+    options.scenarioCode === SIM3D_TRANSFORMER_SCENARIO_CODE ||
+    options.scenarioCode === SIM3D_WAREHOUSE_SCENARIO_CODE
+      ? 240
+      : options.scenarioCode === SIM3D_INDUSTRIAL_SCENARIO_CODE ||
+          options.scenarioCode === SIM3D_ARCHIVE_SCENARIO_CODE
+        ? 300
+        : SIM3D_SCENARIO_SECONDS);
   const ordered = [...events].sort((a, b) => a.atSeconds - b.atSeconds);
   if (options.scenarioCode === SIM3D_DRIVING_SCENARIO_CODE) {
     return scoreDrivingEvents(ordered, passScore);
@@ -1660,10 +1672,8 @@ export function scoreSim3dEvents(
 
   const totalDeducted = deductions.reduce((sum, d) => sum + d.points, 0);
   const score = Math.max(0, Math.min(100, 100 + totalDeducted));
-  if (score < passScore) {
-    failReasonsAr.push(`الدرجة ${score} أقل من درجة النجاح ${passScore}`);
-    failReasonsEn.push(`Score ${score} is below the pass mark ${passScore}`);
-  }
+  // No pass-threshold wording on the simulator result: pass/fail is
+  // the final combined score after the questions.
 
   // Yaser's rule (2026-12-19): pass/fail is the score only. Critical
   // errors, fire not out, timeout and archive people gates are

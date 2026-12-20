@@ -34,7 +34,7 @@ describe("simulator entry-menu language switcher", () => {
   it("also renders it atop the result card", () => {
     const resultAt = source.indexOf("{/* Result overlay */}");
     const switcherAt = source.indexOf("{languageSwitcher}", resultAt);
-    const headingAt = source.indexOf('t("Test result", "نتيجة الاختبار")', resultAt);
+    const headingAt = source.indexOf('t("Simulator result", "نتيجة المحاكي")', resultAt);
     expect(resultAt).toBeGreaterThan(-1);
     expect(switcherAt).toBeGreaterThan(resultAt);
     expect(switcherAt).toBeLessThan(headingAt);
