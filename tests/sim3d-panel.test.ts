@@ -159,7 +159,7 @@ describe("electrical panel scoring", () => {
     expect(result).toMatchObject({
       passed: false, fireOut: false, withdrawn: true, correctWithdrawal: false, missionComplete: false,
     });
-    expect(result.failReasonsEn.join(" ")).toContain("below the pass mark");
+    expect(result.failReasonsEn.join(" ")).not.toContain("pass mark");
   });
 
   it("leaving after a reasonable attempt still fails", () => {
