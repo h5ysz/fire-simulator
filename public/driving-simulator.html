@@ -236,7 +236,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   <div id="controls">
     <div id="actionBar"></div>
     <div id="driveRow">
-      <div class="cluster">
+      <div class="cluster" id="steerCluster">
         <button class="pedal" id="leftBtn" type="button"><span class="ic">◀</span><span data-ar="يسار" data-en="Left">يسار</span></button>
         <button class="pedal" id="rightBtn" type="button"><span class="ic">▶</span><span data-ar="يمين" data-en="Right">يمين</span></button>
       </div>
@@ -1476,6 +1476,7 @@ var ACTIONS=[
  {id:"handbrake",ic:"🅿️",ar:"تحرير فرامل اليد",en:"Release handbrake"},
  {id:"blind",ic:"👀",ar:"فحص النقطة العمياء",en:"Check blind spot"}
 ];
+var vehicleCheckOpen=false;
 function renderActions(){
   var bar=document.getElementById("actionBar");if(!bar)return;
   bar.innerHTML="";
@@ -1487,14 +1488,25 @@ function renderActions(){
     b.onclick=onclick;bar.appendChild(b);return b;
   }
   bar.classList.toggle("prep",!state.movedOff);
+  var steer=document.getElementById("steerCluster");
+  if(steer)steer.style.display=state.movedOff?"":"none";
   if(!state.movedOff){
-    ACTIONS.forEach(function(a){
+    var ESSENTIAL=["seat","mirrors","belt","engine","handbrake","blind"];
+    var CHECKS=["dash","tires","lights","fuelroute"];
+    ACTIONS.filter(function(a){return ESSENTIAL.indexOf(a.id)>=0;}).forEach(function(a){
       addBtn(a.id,a.ic,T(a.ar,a.en),state.prep[a.id],a.id==="belt",function(){doPrep(a.id);});
     });
+    var doneChecks=CHECKS.filter(function(id){return state.prep[id];}).length;
+    addBtn("vehicleCheck","🔍",T("فحص السيارة","Vehicle check")+" "+doneChecks+"/4"+(vehicleCheckOpen?" ▾":" ▸"),
+      doneChecks===4,false,function(){vehicleCheckOpen=!vehicleCheckOpen;renderActions();});
+    if(vehicleCheckOpen){
+      ACTIONS.filter(function(a){return CHECKS.indexOf(a.id)>=0;}).forEach(function(a){
+        addBtn(a.id,a.ic,T(a.ar,a.en),state.prep[a.id],false,function(){doPrep(a.id);});
+      });
+    }
   }else{
     if(!state.prep.belt)addBtn("belt","🔗",T("ربط حزام الأمان","Fasten seatbelt"),false,true,function(){doPrep("belt");});
-    addBtn("checkL","👁️",T("مرآة يسار","Left mirror"),false,false,function(){doCheck(false,"left");});
-    addBtn("checkR","👁️",T("مرآة يمين","Right mirror"),false,false,function(){doCheck(false,"right");});
+    addBtn("checkBoth","👁️",T("مرايا","Mirrors"),false,false,function(){doCheck(false,"both");});
     addBtn("indL","◀",T("إشارة يسار","Indicator left"),state.indicator==="left",state.indicator==="left",
       function(){setIndicator("left");});
     addBtn("indR","▶",T("إشارة يمين","Indicator right"),state.indicator==="right",state.indicator==="right",

@@ -21,6 +21,7 @@ import {
   LogOut,
   MousePointer2,
   RotateCcw,
+  Settings,
   Volume2,
   VolumeX,
   X,
@@ -6522,6 +6523,7 @@ export function Simulator3D({
   const [qualitySetting, setQualitySetting] = useState<QualitySetting>("auto");
   const qualitySettingRef = useRef<QualitySetting>("auto");
   const [showRubric, setShowRubric] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
   const finishNotifiedRef = useRef(false);
@@ -10711,8 +10713,20 @@ export function Simulator3D({
         </button>
       )}
 
-      {/* Quality selector */}
-      <div className={cn("absolute end-[10px] top-[10px] z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5 border border-white/40 bg-[rgba(8,8,10,.85)] p-[3px] text-white", isPortrait && "end-2 top-2 w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] flex-nowrap justify-between gap-0.5 [&_button]:min-h-[32px] [&_button]:whitespace-nowrap [&_button]:px-1 [&_button]:text-[10.5px] [&_input]:w-[28px] [&_label]:gap-0.5 [&_label]:px-0.5 [&_label]:text-[10px]")}>
+      {/* Settings gear: quality/FOV/info/sound folded away so the
+          play screen keeps only mission buttons (owner request). */}
+      <button
+        type="button"
+        onClick={() => setSettingsOpen((v) => !v)}
+        aria-expanded={settingsOpen}
+        aria-label={t("Settings", "الإعدادات")}
+        title={t("Settings", "الإعدادات")}
+        className="absolute end-[10px] top-[10px] z-20 flex min-h-[40px] min-w-[40px] items-center justify-center border border-white/40 bg-[rgba(8,8,10,.85)] text-white"
+      >
+        <Settings className="h-5 w-5" />
+      </button>
+      {settingsOpen && (
+      <div className={cn("absolute end-[10px] top-[56px] z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5 border border-white/40 bg-[rgba(8,8,10,.85)] p-[3px] text-white", isPortrait && "end-2 top-[54px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] flex-nowrap justify-between gap-0.5 [&_button]:min-h-[32px] [&_button]:whitespace-nowrap [&_button]:px-1 [&_button]:text-[10.5px] [&_input]:w-[28px] [&_label]:gap-0.5 [&_label]:px-0.5 [&_label]:text-[10px]")}>
         <span className="hidden px-1 text-xs font-bold sm:block">{t("Graphics", "الجودة")}</span>
         {(["auto", "high", "balanced", "light"] as QualitySetting[]).map((setting) => (
           <button
@@ -10768,6 +10782,7 @@ export function Simulator3D({
           <span className="hidden lg:inline">{t("Sound", "الصوت")}</span>
         </button>
       </div>
+      )}
 
       {/* Objective pill + toast (prototype) */}
       {hud.started && !hud.finished && hud.message && (
