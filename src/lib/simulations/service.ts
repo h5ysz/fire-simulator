@@ -26,6 +26,7 @@ import { getSim3dRoom } from "@/components/sim3d/room-config";
 import { isAdmin, ownsAttempt } from "./ownership";
 import { trainerAttribution, trainerOwnerId } from "./trainer-attribution";
 import { loadSimulatorDefaults } from "./settings";
+import { ensureDrivingRoom } from "./driving-room-repair";
 import { gradeForPercent, passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultStatusFor } from "./grading";
 import {
   buildPendingQuestionsAnswers,
@@ -577,6 +578,7 @@ export async function startLinkedAttempt(link: {
  * exposed here.
  */
 export async function listPublicRooms() {
+  await ensureDrivingRoom();
   const rooms = await db.simulationRoom.findMany({
     where: { isOpen: true },
     orderBy: { refNumber: "asc" },

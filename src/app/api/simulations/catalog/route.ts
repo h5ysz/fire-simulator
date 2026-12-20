@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { handle, ok, requireUser } from "@/lib/api/http";
+import { ensureDrivingRoom } from "@/lib/simulations/driving-room-repair";
 
 /**
  * Trainee-facing catalogue: published, active scenarios only. The stage graph,
@@ -10,6 +11,7 @@ export async function GET() {
     const auth = await requireUser();
     if ("response" in auth) return auth.response;
 
+    await ensureDrivingRoom();
     const scenarios = await db.fireScenario.findMany({
       where: { status: "PUBLISHED", isActive: true, deletedAt: null },
       select: {

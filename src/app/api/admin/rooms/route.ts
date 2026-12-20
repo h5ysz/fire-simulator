@@ -3,6 +3,7 @@ import { fail, handle, ok, requireAction } from "@/lib/api/http";
 import { nextRefNumber } from "@/lib/api/ref-number";
 import { attemptOwnerWhere } from "@/lib/simulations/ownership-scope";
 import type { OwnerActor } from "@/lib/simulations/ownership";
+import { ensureDrivingRoom } from "@/lib/simulations/driving-room-repair";
 
 async function decorate(roomId: string, user: OwnerActor) {
   const owner = await attemptOwnerWhere(user);
@@ -29,6 +30,7 @@ export async function GET() {
     const auth = await requireAction("view-results");
     if ("response" in auth) return auth.response;
 
+    await ensureDrivingRoom();
     const rooms = await db.simulationRoom.findMany({
       include: {
         scenarios: {

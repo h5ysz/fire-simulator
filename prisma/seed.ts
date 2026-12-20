@@ -1764,7 +1764,10 @@ export async function ensureBuiltInStagesOnly() {
   console.log("Ensuring built-in scenario stages (extinguisher question included) …");
   let synced = 0;
   let absent = 0;
-  for (const spec of SCENARIOS) {
+  const orderedSpecs = [...SCENARIOS].sort((a, b) =>
+    a.code === "DEFENSIVE_DRIVING" ? -1 : b.code === "DEFENSIVE_DRIVING" ? 1 : 0,
+  );
+  for (const spec of orderedSpecs) {
     if (!spec.published) continue;
     const scenario = await db.fireScenario.findUnique({
       where: { code: spec.code },
