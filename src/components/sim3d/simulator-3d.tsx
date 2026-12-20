@@ -11129,12 +11129,12 @@ export function Simulator3D({
 
       {/* Objective pill + toast (prototype) */}
       {hud.started && !hud.finished && hud.message && !settingsOpen && !hud.lastDeduction && !hud.arcWarning && !hud.smokeWarning && !hud.mainExitCut && !(isChoiceRoom && hud.nearBracket && !choiceBarHidden) && (
-        <p className={cn("pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(30vw,300px)] rounded-xl bg-black/70 px-2.5 py-1 text-center text-[11.5px] font-bold leading-snug text-[#ffe9c9]", isPortrait && "line-clamp-3 end-auto left-1/2 top-[98px] w-[calc(100%-1rem)] max-w-[94vw] -translate-x-1/2 text-[11px]", "[@media_(max-height:500px)]:end-auto [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-[52px] [@media_(max-height:500px)]:line-clamp-2 [@media_(max-height:500px)]:max-w-[34vw] [@media_(max-height:500px)]:text-[10.5px]")}>
+        <p className={cn("pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(30vw,300px)] rounded-xl bg-black/70 px-2.5 py-1 text-center text-[11.5px] font-bold leading-snug text-[#ffe9c9]", isPortrait && "end-auto left-1/2 top-[98px] w-[calc(100%-1rem)] max-w-[94vw] -translate-x-1/2 text-[11px]", "[@media_(max-height:500px)]:end-auto [@media_(max-height:500px)]:left-auto [@media_(max-height:500px)]:right-2 [@media_(max-height:500px)]:top-[52px] [@media_(max-height:500px)]:max-w-[34vw] [@media_(max-height:500px)]:text-[10.5px]")}>
           {hud.message}
         </p>
       )}
       {isIndustrialRoom && hud.started && !hud.finished && !hud.objectiveKind && (
-        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[42vw] [@media_(max-height:500px)]:text-[11.5px]")}>
+        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[62vw] [@media_(max-height:500px)]:whitespace-nowrap [@media_(max-height:500px)]:text-[11px]")}>
           {t(
             `Workers at muster: ${hud.workersOut}/5${hud.headcountDone ? " • headcount 5/6" : ""}${hud.missingReported ? " • missing reported ✓" : ""}${hud.estopPressed ? " • line stopped ✓" : ""}`,
             `العمال في التجمع: ${hud.workersOut}/5${hud.headcountDone ? " • العدّ 5/6" : ""}${hud.missingReported ? " • أُبلغ عن المفقود ✓" : ""}${hud.estopPressed ? " • الخط متوقف ✓" : ""}`,
@@ -11142,7 +11142,7 @@ export function Simulator3D({
         </p>
       )}
       {isArchiveRoom && hud.started && !hud.finished && !hud.objectiveKind && (
-        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(72vw,430px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[42vw] [@media_(max-height:500px)]:text-[11.5px]")}>
+        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(72vw,430px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[62vw] [@media_(max-height:500px)]:whitespace-nowrap [@media_(max-height:500px)]:text-[11px]")}>
           {t(
             `Out: ${hud.workersOut}/${hud.peopleTotal || 9} • Main: ${hud.mainExitCut ? "CUT ⚠" : "open"} • Side: open • Smoke: ${hud.smokeExposure}%${hud.doorContained ? " • door ✓" : ""}${hud.fireServiceCalled ? " • fire service ✓" : ""}${hud.crouching ? " • crouching" : ""}`,
             `الخارجون: ${hud.workersOut}/${hud.peopleTotal || 9} • الرئيسي: ${hud.mainExitCut ? "مقطوع ⚠" : "مفتوح"} • الجانبي: مفتوح • الدخان: ${hud.smokeExposure}%${hud.doorContained ? " • الباب ✓" : ""}${hud.fireServiceCalled ? " • الإطفاء ✓" : ""}${hud.crouching ? " • منخفض" : ""}`,
@@ -11202,7 +11202,7 @@ export function Simulator3D({
             </div>
           )}
           {!joyBase && (
-            <span className={cn("pointer-events-none absolute bottom-[124px] left-[16px] rounded-full bg-black/45 px-3 py-1 text-[12px] font-bold text-white/85 [@media_(min-height:501px)]:bottom-[18px]", isPortrait && ((isArchiveRoom || isIndustrialRoom) ? "bottom-[282px] left-3 max-[360px]:bottom-[274px] min-[430px]:bottom-[304px]" : isChoiceRoom ? "bottom-[268px] left-3" : "bottom-[204px] left-3"))}>
+            <span className={cn("pointer-events-none absolute bottom-[124px] left-[16px] rounded-full bg-black/45 px-3 py-1 text-[12px] font-bold text-white/85", isPortrait && ((isArchiveRoom || isIndustrialRoom) ? "bottom-[282px] left-3 max-[360px]:bottom-[274px] min-[430px]:bottom-[304px]" : isChoiceRoom ? "bottom-[268px] left-3" : "bottom-[204px] left-3"))}>
               {t("Drag here to walk", "اسحب هنا للمشي")}
             </span>
           )}
@@ -11256,7 +11256,7 @@ export function Simulator3D({
                   ? "left-2 right-2 bottom-2 grid grid-cols-4 gap-1 [&>button]:min-h-[48px] [&>button]:px-0.5 [&>button]:py-1 [&>button]:text-[11px] [&_small]:hidden max-[360px]:[&>button]:min-h-[46px] max-[360px]:[&>button]:text-[10px] min-[430px]:[&>button]:min-h-[54px] min-[430px]:[&>button]:text-[12px]"
                   : "left-2 right-2 bottom-2 grid grid-cols-3 gap-1.5 [&>button]:min-h-[54px] [&>button]:px-0.5 [&>button]:text-[12.5px] [&_small]:hidden max-[360px]:gap-1 max-[360px]:[&>button]:min-h-[50px] max-[360px]:[&>button]:text-[11px] min-[430px]:[&>button]:min-h-[60px] min-[430px]:[&>button]:text-[14px]")
               : !isDesktop
-              ? "left-2 right-2 bottom-2 flex touch-pan-x gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth pb-1 [scrollbar-width:thin] [&>button]:min-h-[48px] [&>button]:min-w-[86px] [&>button]:shrink-0 [&>button]:px-1.5 [&>button]:py-1 [&>button]:text-[11px] [&_small]:hidden [&>button:last-child]:sticky [&>button:last-child]:right-0 [&>button:last-child]:z-[2] [&>button:last-child]:shadow-[-12px_0_18px_rgba(0,0,0,.65)]"
+              ? "left-2 right-[128px] bottom-2 flex touch-pan-x gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth pb-1 [scrollbar-width:thin] [&>button]:min-h-[48px] [&>button]:min-w-[86px] [&>button]:shrink-0 [&>button]:px-1.5 [&>button]:py-1 [&>button]:text-[11px] [&_small]:hidden"
               : isArchiveRoom
               ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(8,118px)] gap-1.5 max-[1050px]:grid-cols-[repeat(8,96px)] max-[820px]:grid-cols-[repeat(4,118px)] [&>button]:min-h-14 [&>button]:text-[13px]"
               : isIndustrialRoom
@@ -11459,7 +11459,7 @@ export function Simulator3D({
           )}
           <button
             type="button"
-            className={cn(actionButton, "border-[#ff9a86] bg-[rgba(120,16,10,.85)]", hud.spraying && "scale-[.97] bg-[#d92c1a]", isPortrait && "col-span-2 text-[15px]", !isDesktop && !isPortrait && "min-w-[112px] touch-none")}
+            className={cn(actionButton, "border-[#ff9a86] bg-[rgba(120,16,10,.85)]", hud.spraying && "scale-[.97] bg-[#d92c1a]", isPortrait && "col-span-2 text-[15px]", !isDesktop && !isPortrait && "fixed bottom-3 right-2 z-[16] h-[48px] w-[112px] touch-none shadow-[-12px_0_18px_rgba(0,0,0,.65)]")}
             onPointerDown={(e) => {
               e.preventDefault();
               // Capture only this pointer: other fingers keep moving/

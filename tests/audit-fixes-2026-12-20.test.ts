@@ -160,8 +160,23 @@ describe("entry guide only lists actions the room actually has", () => {
 });
 
 describe("fire HUD audit fixes are present", () => {
-  it("spray button is pinned in the landscape dock", () => {
-    expect(simulatorTsx).toContain("[&>button:last-child]:sticky");
+  it("spray button is pinned in a reserved zone beside the landscape dock", () => {
+    // Dock reserves 128px at the right edge; spray is fixed in that zone
+    // so it never overlaps the action button scrolling beneath it.
+    expect(simulatorTsx).toContain("right-[128px] bottom-2 flex touch-pan-x");
+    expect(simulatorTsx).toContain("fixed bottom-3 right-2 z-[16] h-[48px] w-[112px]");
+    expect(simulatorTsx).not.toContain("[&>button:last-child]:sticky");
+  });
+  it("start message is not line-clamped and clears the mother callout in landscape", () => {
+    expect(simulatorTsx).not.toContain("line-clamp-2");
+    expect(simulatorTsx).not.toContain("line-clamp-3");
+    expect(simulatorTsx).toContain("[@media_(max-height:500px)]:right-2 [@media_(max-height:500px)]:top-[52px] [@media_(max-height:500px)]:max-w-[34vw]");
+  });
+  it("archive/industrial status bar stays on one line in landscape", () => {
+    expect(simulatorTsx).toContain("[@media_(max-height:500px)]:max-w-[62vw] [@media_(max-height:500px)]:whitespace-nowrap");
+  });
+  it("joystick hint portrait offset is not overridden by a min-height variant", () => {
+    expect(simulatorTsx).not.toContain("[@media_(min-height:501px)]:bottom-[18px]");
   });
   it("portrait start yaw faces the fire in panel/warehouse/archive", () => {
     expect(simulatorTsx).toContain("PORTRAIT_START_YAW");
