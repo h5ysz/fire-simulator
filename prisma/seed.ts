@@ -1768,7 +1768,7 @@ export async function ensureBuiltInStagesOnly() {
     if (!spec.published) continue;
     const scenario = await db.fireScenario.findUnique({
       where: { code: spec.code },
-      select: { id: true },
+      select: { id: true, roomId: true },
     });
     if (!scenario) {
       // Additive creation for newly added built-in courses (Defensive
@@ -1816,12 +1816,48 @@ export async function ensureBuiltInStagesOnly() {
       continue;
     }
     if (spec.code === "DEFENSIVE_DRIVING") {
-      // The approved driving course must stay visible in the catalog:
-      // repair a present-but-unpublished/inactive/deleted row instead
-      // of only syncing its stages. Attempts/results are untouched.
+      // The approved driving course must stay visible in the catalog AND
+      // in Admin > Simulation Rooms: repair a present-but-unpublished/
+      // inactive/deleted scenario, and create/link its SimulationRoom
+      // when that row is missing or the scenario points elsewhere.
+      // Attempts/results are untouched; a newly created room starts
+      // closed like every built-in room until the admin opens it.
+      const roomSpec = ROOMS.find((room) => room.scenario === spec.code);
+      let roomId = scenario.roomId;
+      if (roomSpec) {
+        const admin = await db.user.findFirst({ where: { role: "ADMIN" }, select: { id: true } });
+        const existingRooms = await db.simulationRoom.findMany({ select: { refNumber: true } });
+        const nextRoomNumber =
+          existingRooms.reduce((max, room) => {
+            const match = /^RM-(\d+)$/.exec(room.refNumber);
+            return match ? Math.max(max, Number(match[1])) : max;
+          }, 0) + 1;
+        const room = await db.simulationRoom.upsert({
+          where: { code: roomSpec.code },
+          create: {
+            refNumber: `RM-${String(nextRoomNumber).padStart(6, "0")}`,
+            code: roomSpec.code,
+            name: roomSpec.name,
+            nameAr: roomSpec.nameAr,
+            description: roomSpec.description,
+            descriptionAr: roomSpec.descriptionAr,
+            isOpen: false,
+            createdBy: admin?.id ?? null,
+          },
+          // Preserve the admin's open/closed choice and sound setting.
+          update: {},
+        });
+        roomId = room.id;
+      }
       await db.fireScenario.update({
         where: { id: scenario.id },
-        data: { status: "PUBLISHED", isActive: true, deletedAt: null, publishedAt: new Date() },
+        data: {
+          status: "PUBLISHED",
+          isActive: true,
+          deletedAt: null,
+          publishedAt: new Date(),
+          ...(roomId ? { roomId } : {}),
+        },
       });
     }
     await syncBuiltInScenarioStages(scenario.id, spec);
