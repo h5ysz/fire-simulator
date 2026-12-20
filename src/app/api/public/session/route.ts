@@ -1,6 +1,7 @@
 import { handle, ok } from "@/lib/api/http";
 import { clearPublicSession, createPublicSession, getPublicSession } from "@/lib/public/session";
 import { resolveTrainerEntryCode } from "@/lib/simulations/trainer-entry";
+import { getOpenCourseSession } from "@/lib/simulations/course-session";
 import { db } from "@/lib/db";
 
 async function trainerName(trainerId: string | null): Promise<string | null> {
@@ -25,6 +26,7 @@ export async function GET() {
             trainerId: session.trainerId,
             trainerName: await trainerName(session.trainerId),
             course: session.course,
+            courseSessionId: session.courseSessionId,
           }
         : null,
     );
@@ -40,6 +42,9 @@ export async function POST(request: Request) {
     const trainer = await resolveTrainerEntryCode(
       typeof body?.trainerCode === "string" ? body.trainerCode : null,
     );
+    // The trainer's single fixed QR routes into whichever course session
+    // they currently have open; its course wins over any QR course param.
+    const openSession = trainer ? await getOpenCourseSession(trainer.id) : null;
     const session = await createPublicSession(
       {
         traineeName: String(body?.traineeName ?? ""),
@@ -51,7 +56,8 @@ export async function POST(request: Request) {
         examNo: body?.examNo ? String(body.examNo) : null,
       },
       trainer?.id ?? null,
-      body?.course === "DRIVING" || body?.course === "FIRE" ? body.course : null,
+      openSession?.course ?? (body?.course === "DRIVING" || body?.course === "FIRE" ? body.course : null),
+      openSession?.id ?? null,
     );
     return ok({
       traineeName: session.traineeName,
@@ -64,6 +70,10 @@ export async function POST(request: Request) {
       trainerId: session.trainerId,
       trainerName: trainer?.fullName ?? null,
       course: session.course,
+      courseSessionId: session.courseSessionId,
+      courseSession: openSession
+        ? { course: openSession.course, period: openSession.period, sessionDate: openSession.sessionDate }
+        : null,
     });
   });
 }

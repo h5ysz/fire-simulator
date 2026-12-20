@@ -24,8 +24,13 @@ interface Row {
   submittedAt: string | null;
   startedAt?: string | null;
   trainer: { id: string | null; name: string };
+  courseSession?: { id: string; course: string; period: string; sessionDate: string; trainerName?: string } | null;
   scenario: { code?: string; title: string; titleAr: string };
   result: { grade: string } | null;
+}
+
+interface SessionOption {
+  id: string; trainerName: string; course: string; period: string; sessionDate: string; status: string; traineeCount: number;
 }
 
 function GroupReport() {
@@ -34,6 +39,8 @@ function GroupReport() {
   const [date, setDate] = useState(todayInRiyadh());
   const [course, setCourse] = useState(params.get("course") === "DRIVING" || params.get("course") === "FIRE" ? params.get("course")! : "ALL");
   const [period, setPeriod] = useState("ALL");
+  const [sessionId, setSessionId] = useState("ALL");
+  const [sessions, setSessions] = useState<SessionOption[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -45,6 +52,8 @@ function GroupReport() {
     try {
       const query = new URLSearchParams({ groupDate: date });
       if (course !== "ALL") query.set("course", course);
+      if (sessionId !== "ALL") query.set("sessionId", sessionId);
+      if (period !== "ALL") query.set("period", period);
       const loaded = await api.get<Row[]>(`/api/simulations/results?${query.toString()}`);
       setRows(loaded);
       setSelectedIds(new Set(loaded.map((row) => row.id)));
@@ -53,9 +62,19 @@ function GroupReport() {
     } finally {
       setLoading(false);
     }
-  }, [course, date, t]);
+  }, [course, date, period, sessionId, t]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Exact sittings for this day/course (admin: all trainers; trainer: own).
+  useEffect(() => {
+    const query = new URLSearchParams({ date });
+    if (course !== "ALL") query.set("course", course);
+    api.get<SessionOption[]>(`/api/simulations/course-sessions?${query.toString()}`)
+      .then(setSessions)
+      .catch(() => setSessions([]));
+  }, [course, date]);
+  useEffect(() => { setSessionId("ALL"); }, [course, date]);
 
   // Periods follow the actual course windows: morning 08:00-14:00,
   // evening 14:00-20:00 (Riyadh completion time); outside both is kept
@@ -98,7 +117,9 @@ function GroupReport() {
   const rangeLabel = (cluster: GroupCluster<Row>) => cluster.start && cluster.end && cluster.start.getTime() !== cluster.end.getTime()
     ? `${timeLabel(cluster.start)}–${timeLabel(cluster.end)}`
     : timeLabel(cluster.start ?? cluster.end);
-  const clusterLabel = (cluster: GroupCluster<Row>) => `${kindLabel(cluster.kind)} · ${t("actual", "فعليًا")} ${rangeLabel(cluster)}`;
+  const clusterLabel = (cluster: GroupCluster<Row>) => cluster.session
+    ? `${cluster.session.course === "DRIVING" ? t("🚗 Defensive Driving", "🚗 القيادة الوقائية") : t("🔥 Fire Safety", "🔥 سلامة الحرائق")} · ${cluster.session.period === "MORNING" ? t("Morning session", "جلسة صباحية") : t("Evening session", "جلسة مسائية")} · ${cluster.session.sessionDate}${cluster.session.trainerName ? ` · ${cluster.session.trainerName}` : ""} · ${t("actual", "فعليًا")} ${rangeLabel(cluster)}`
+    : `${kindLabel(cluster.kind)} · ${t("actual", "فعليًا")} ${rangeLabel(cluster)}`;
   const periodLabel = selectedKind
     ? visibleClusters.map(clusterLabel).join(" · ")
     : clusters.length > 0
@@ -143,7 +164,7 @@ function GroupReport() {
             </div>
           }
         />
-        <div className="panel mb-4 grid gap-3 p-4 sm:grid-cols-[200px_240px_240px_auto] sm:items-end">
+        <div className="panel mb-4 grid gap-3 p-4 sm:grid-cols-[180px_220px_220px_260px_auto] sm:items-end">
           <div>
             <Label>{t("Day", "اليوم")}</Label>
             <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -163,6 +184,17 @@ function GroupReport() {
               {presentKinds.map((kind) => (
                 <option key={kind} value={kind}>
                   {kindLabel(kind)} ({clusters.filter((cluster) => cluster.kind === kind).reduce((sum, cluster) => sum + cluster.rows.length, 0)})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label>{t("Course session", "جلسة الدورة")}</Label>
+            <Select value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
+              <option value="ALL">{t("All sessions", "كل الجلسات")}</option>
+              {sessions.map((session) => (
+                <option key={session.id} value={session.id}>
+                  {session.course === "DRIVING" ? t("🚗 Driving", "🚗 قيادة") : t("🔥 Fire", "🔥 حريق")} · {session.period === "MORNING" ? t("Morning", "صباحية") : t("Evening", "مسائية")} · {session.trainerName} ({session.traineeCount}){session.status === "OPEN" ? ` · ${t("open", "مفتوحة")}` : ""}
                 </option>
               ))}
             </Select>

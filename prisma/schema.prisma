@@ -35,6 +35,7 @@ model User {
   updatedAt    DateTime  @updatedAt
 
   passwordResetTokens PasswordResetToken[]
+  courseSessions      TrainerCourseSession[]
 }
 
 model Company {
@@ -128,14 +129,41 @@ model PublicTraineeSession {
   examNo      String?
   trainerId   String? // trainer whose fixed entry QR the trainee scanned
   course      String? // course section targeted by the QR: FIRE | DRIVING
+  courseSessionId String? // trainer course session open when the QR was scanned
   expiresAt   DateTime?
   lastSeenAt  DateTime  @default(now())
   createdAt   DateTime  @default(now())
 
   attempts SimulationAttempt[]
+  courseSession TrainerCourseSession? @relation(fields: [courseSessionId], references: [id], onDelete: SetNull)
 
   @@index([nationalId])
   @@index([trainerId])
+  @@index([courseSessionId])
+}
+
+
+// One course sitting opened by a trainer (e.g. fire, morning, today).
+// The trainer's single fixed QR routes new registrations into whichever
+// session is OPEN; attempts keep the tag after the session closes.
+model TrainerCourseSession {
+  id          String    @id @default(uuid())
+  trainerId   String
+  course      String // FIRE | DRIVING
+  period      String // MORNING | EVENING
+  sessionDate String // YYYY-MM-DD in Asia/Riyadh
+  status      String    @default("OPEN") // OPEN | CLOSED
+  openedAt    DateTime  @default(now())
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  trainer        User                   @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  publicSessions PublicTraineeSession[]
+  attempts       SimulationAttempt[]
+
+  @@index([trainerId, status])
+  @@index([sessionDate, course, period])
 }
 
 // ─── Scenario authoring ─────────────────────────────────────────────────────
@@ -403,6 +431,7 @@ model SimulationAttempt {
   scenarioVersion   Int
   roomId            String?
   publicSessionId   String?
+  courseSessionId   String? // exact trainer sitting, when entered via fixed QR
   assignmentId      String?
   traineeId         String?
   companyId         String?
@@ -446,6 +475,7 @@ model SimulationAttempt {
   scenario      FireScenario          @relation(fields: [scenarioId], references: [id])
   room          SimulationRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
   publicSession PublicTraineeSession? @relation(fields: [publicSessionId], references: [id], onDelete: SetNull)
+  courseSession TrainerCourseSession? @relation(fields: [courseSessionId], references: [id], onDelete: SetNull)
   trainee       Trainee?              @relation(fields: [traineeId], references: [id])
   company       Company?              @relation(fields: [companyId], references: [id])
   responses     SimulationResponse[]
@@ -458,6 +488,7 @@ model SimulationAttempt {
   @@index([traineeId, scenarioId])
   @@index([createdBy])
   @@index([assignmentId])
+  @@index([courseSessionId])
 }
 
 model SimulationResponse {
