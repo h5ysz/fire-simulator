@@ -2312,17 +2312,16 @@ function renderResult(){
       "Time ran out before the journey was complete, so the mission was not accomplished."):
     state.score>=70?T("وصلت بسلام ووقفت بأمان. سائق وقائي: انتباه + حذر + التزام بالقواعد، توقّع مبكر ومسافة أمان وقرارات سليمة.",
       "You arrived and parked safely. Defensive driver: Attention + Caution + Rules, early anticipation, safe gaps, sound decisions."):
-    T("وصلت بسلام، وراجع الخصومات أدناه: التوقّع المبكر يمنع أغلبها. النجاح يُحسم بالدرجة النهائية بعد الأسئلة.",
-      "You arrived safely; review the deductions below: early anticipation prevents most of them. Pass/fail is decided by the final score after the questions.");
+    T("وصلت بسلام، وراجع الخصومات أدناه: التوقّع المبكر يمنع أغلبها.",
+      "You arrived safely; review the deductions below: early anticipation prevents most of them.");
   var contrib=(state.score*.7).toFixed(1);
   var mspsl=T("تذكّر: MSPSL عند التقاطعات والدوار والانعطاف (مرآة، إشارة، موقع، تخفيف، نظر)، وMSSSM عند تغيير المسار والتجاوز، وفحص المرايا كل 5–8 ثوانٍ.",
     "Remember: MSPSL at intersections, roundabouts and turns (Mirrors, Signal, Position, Slowdown, Look), MSSSM for lane changes and overtaking, mirror checks every 5–8 seconds.");
   document.getElementById("combinedBox").innerHTML=
-    T("الدرجة النهائية في الاختبار = المحاكي × 70% + الأسئلة المعرفية × 30%، والنجاح من 70.",
-      "Final test score = simulator × 70% + knowledge questions × 30%, pass mark 70.")+
+    T("الدرجة النهائية في الاختبار = المحاكي × 70% + الأسئلة المعرفية × 30%.",
+      "Final test score = simulator × 70% + knowledge questions × 30%.")+
     "<br><b>"+T("مساهمة المحاكي الآن: ","Simulator contribution now: ")+contrib+" / 70</b>"+
-    (state.withdrawn||state.score<58?("<br>"+T("حتى لو أجبت عن الأسئلة كلها صح، لن تصل إلى 70 دون إكمال الرحلة.",
-      "Even with every question correct, you cannot reach 70 without completing the journey.")):"")+
+
     "<br>"+mspsl;
   var ul=document.getElementById("breakdownList");ul.innerHTML="";
   if(!state.deductions.length&&!state.notes.length){
