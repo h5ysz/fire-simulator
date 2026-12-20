@@ -5,6 +5,7 @@ import { passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultSta
 import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simulations/trainer-attribution";
 import { isAdmin } from "@/lib/simulations/ownership";
 import { buildCompanyWorkbook, companyQuestionsFromAnswers } from "@/lib/simulations/company-export";
+import { riyadhDayRange } from "@/lib/simulations/group-report";
 
 export async function GET(request: Request) {
   return handle(async () => {
@@ -18,6 +19,9 @@ export async function GET(request: Request) {
     const from = searchParams.get("from");
     const to = searchParams.get("to");
     const format = searchParams.get("format");
+    const groupDate = searchParams.get("groupDate");
+    const groupRange = groupDate ? riyadhDayRange(groupDate) : null;
+    if (groupDate && !groupRange) return fail("Invalid group report date", 400, "VALIDATION");
     // Admin-only trainer filter; a trainer's scope already limits them to
     // their own rows, so the parameter can never widen their view.
     const trainerId = isAdmin(auth.user) ? searchParams.get("trainerId") : null;
@@ -39,14 +43,16 @@ export async function GET(request: Request) {
       ...courseWhere,
       ...(outcome === "PASS" ? { scorePercent: { gte: 70 } } : {}),
       ...(outcome === "FAIL" ? { scorePercent: { lt: 70 } } : {}),
-      ...(from || to
-        ? {
-            submittedAt: {
-              ...(from ? { gte: new Date(from) } : {}),
-              ...(to ? { lte: new Date(`${to}T23:59:59`) } : {}),
-            },
-          }
-        : {}),
+      ...(groupRange
+        ? { submittedAt: groupRange }
+        : from || to
+          ? {
+              submittedAt: {
+                ...(from ? { gte: new Date(from) } : {}),
+                ...(to ? { lte: new Date(`${to}T23:59:59`) } : {}),
+              },
+            }
+          : {}),
     };
 
     const rawRows = await db.simulationAttempt.findMany({
@@ -64,8 +70,8 @@ export async function GET(request: Request) {
         publicSession: { select: { city: true, email: true } },
         trainee: { select: { email: true, company: { select: { name: true, nameAr: true } } } },
       },
-      orderBy: { submittedAt: "desc" },
-      ...(format === "xlsx" || trainerId ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
+      orderBy: { submittedAt: groupDate ? "asc" : "desc" },
+      ...(format === "xlsx" || trainerId || groupDate ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
 
     // Resolve which trainer each result belongs to (link creator first).
@@ -94,6 +100,8 @@ export async function GET(request: Request) {
       const passed = withdrawn ? false : passedForFinalScore(row.scorePercent, row.passed, row.result?.grade);
       return {
       ...row,
+      companyName: row.companyName ?? row.trainee?.company?.nameAr ?? row.trainee?.company?.name ?? null,
+      city: row.city ?? row.publicSession?.city ?? row.testLink?.city ?? null,
       trainer,
       withdrawn,
       status: resultStatusFor({ passed, grade: row.result?.grade, withdrawn }),
@@ -127,6 +135,6 @@ export async function GET(request: Request) {
     }
 
     const { skip, pageSize } = pageParams(request.url);
-    return ok(trainerId ? rows.slice(skip, skip + pageSize) : rows);
+    return ok(groupDate ? rows : trainerId ? rows.slice(skip, skip + pageSize) : rows);
   });
 }
