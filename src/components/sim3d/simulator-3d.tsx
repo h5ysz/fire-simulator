@@ -626,11 +626,11 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
     const cx = cv.getContext("2d")!;
     cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 128; i += 3) {
-      cx.fillStyle = i % 6 ? "rgba(0,0,0,0.10)" : "rgba(255,255,255,0.16)";
+      cx.fillStyle = i % 6 ? "rgba(0,0,0,0.045)" : "rgba(255,255,255,0.07)";
       cx.fillRect(i, 0, 1, 128); cx.fillRect(0, i, 128, 1);
     }
     for (let i = 0; i < 500; i += 1) {
-      cx.fillStyle = `rgba(0,0,0,${0.03 + (i % 5) * 0.012})`;
+      cx.fillStyle = `rgba(0,0,0,${0.015 + (i % 5) * 0.006})`;
       cx.fillRect((i * 37) % 128, (i * 53) % 128, 2, 1);
     }
     const tex = new THREE.CanvasTexture(cv);
@@ -705,12 +705,12 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
     new THREE.Vector2(0.001, 0.41),
   ];
   const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 28), topMat);
-  torso.scale.set(1.16, 1, 0.74);
+  torso.scale.set(1.06, 1, 0.7);
   torso.position.set(0, 1.18, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
   upperBody.add(torso);
-  ball(0.19, 1.28, 0.58, 0.76, topMat, 0, 1.43, 0, upperBody, true); // shoulders/chest
+  ball(0.185, 1.16, 0.52, 0.7, topMat, 0, 1.43, 0, upperBody, true); // shoulders/chest
   if (opts.dress !== undefined) {
     // Long tunic/abaya skirt over the hips, legs still visible below.
     const skirt = new THREE.Mesh(
@@ -743,7 +743,7 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
     upperBody.add(vest);
     const stripeMat = protoMat(0xd7dde6, 0.32, 0.45);
     for (const y of [1.08, 1.33]) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.026, 8, 28), stripeMat);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 8, 28), stripeMat);
       band.rotation.x = Math.PI / 2;
       band.scale.set(1.2, 0.78, 1);
       band.position.set(0, y, 0);
@@ -756,8 +756,8 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
   // Arms: shoulder → upper arm → elbow → forearm → hand.
   const makeArm = (side: -1 | 1) => {
     const arm = new THREE.Group();
-    arm.position.set(0.265 * side, 1.44, 0);
-    arm.rotation.z = 0.14 * side;
+    arm.position.set(0.238 * side, 1.44, 0);
+    arm.rotation.z = 0.1 * side;
     upperBody.add(arm);
     ball(0.075, 1, 1.12, 1, sleeveMat, 0, -0.02, 0, arm, true); // shoulder
     limb(0.07, 0.18, sleeveMat, 0, -0.17, 0, arm); // upper arm
@@ -793,18 +793,18 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
   ball(0.03, 0.42, 0.85, 0.62, skinMat, -0.112, -0.01, 0, headGroup); // ears
   ball(0.03, 0.42, 0.85, 0.62, skinMat, 0.112, -0.01, 0, headGroup);
   for (const side of [-1, 1] as const) {
-    ball(0.021, 1.15, 0.72, 0.42, protoMat(0xf4ede4, 0.35), 0.044 * side, 0.03, 0.11, headGroup); // eye white
-    ball(0.011, 1, 1, 0.45, protoMat(0x3a2415, 0.3), 0.044 * side, 0.03, 0.124, headGroup); // iris
+    ball(0.016, 1.1, 0.62, 0.36, protoMat(0xe9ded2, 0.4), 0.042 * side, 0.03, 0.108, headGroup); // eye white
+    ball(0.008, 1, 1, 0.42, protoMat(0x2c1c11, 0.3), 0.042 * side, 0.03, 0.118, headGroup); // iris
     ball(0.005, 1, 1, 0.4, darkMat, 0.044 * side, 0.03, 0.13, headGroup); // pupil
     const lid = protoBox(0.042, 0.007, 0.01, skinMat, 0.044 * side, 0.047, 0.118, headGroup, false);
     lid.rotation.z = -0.08 * side;
-    const brow = protoBox(0.05, 0.011, 0.012, hairMat, 0.046 * side, 0.068, 0.114, headGroup, false);
+    const brow = protoBox(0.042, 0.007, 0.009, hairMat, 0.044 * side, 0.064, 0.11, headGroup, false);
     brow.rotation.z = -0.14 * side;
     ball(0.034, 1, 0.62, 0.5, skinMat, 0.072 * side, -0.035, 0.09, headGroup); // cheek
     ball(0.007, 1, 0.7, 0.5, darkMat, 0.014 * side, -0.052, 0.128, headGroup); // nostril
   }
-  ball(0.026, 1.25, 0.42, 0.5, protoMat(0x9a5548, 0.65), 0, -0.078, 0.108, headGroup); // upper lip
-  ball(0.024, 1.2, 0.5, 0.55, protoMat(0xb06a5a, 0.65), 0, -0.092, 0.106, headGroup); // lower lip
+  ball(0.021, 1.2, 0.34, 0.42, protoMat(0x8a4f43, 0.7), 0, -0.078, 0.104, headGroup); // upper lip
+  ball(0.019, 1.15, 0.4, 0.46, protoMat(0x9a5f52, 0.7), 0, -0.09, 0.102, headGroup); // lower lip
   if (opts.beard) {
     const beard = ball(0.105, 0.86, 0.82, 0.82, hairMat, 0, -0.085, 0.045, headGroup, true);
     beard.scale.z = 0.72;
@@ -847,12 +847,12 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
     const hair = new THREE.Mesh(
       new THREE.SphereGeometry(0.133, 22, 15, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat,
     );
-    hair.scale.set(0.92 * headScale, 1.08 * headScale, 1.0 * headScale);
+    hair.scale.set(0.88 * headScale, 1.0 * headScale, 0.96 * headScale);
     hair.position.set(0, 0.045, -0.028);
     hair.rotation.x = -0.16;
     hair.castShadow = true;
     headGroup.add(hair);
-    ball(0.115, 0.94, 0.78, 0.9, hairMat, 0, 0.01, -0.052, headGroup, true);
+    ball(0.108, 0.9, 0.7, 0.86, hairMat, 0, 0.008, -0.058, headGroup, true);
     for (let i = -2; i <= 2; i += 1) {
       const strand = ball(0.045, 0.55, 0.32, 2.1, hairMat, i * 0.038, 0.145 - Math.abs(i) * 0.012, -0.015, headGroup, true);
       strand.rotation.x = -0.22;
