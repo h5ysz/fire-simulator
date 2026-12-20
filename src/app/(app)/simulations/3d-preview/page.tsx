@@ -6,7 +6,9 @@ import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
 // Staff-only preview of the interactive 3D simulators. Lives under the
 // authenticated (app) layout, so trainees never reach it; the trainee
 // flow mounts the same component inside the attempt runner.
-// Room selector: ?room=kitchen (default) | ?room=panel | ?room=transformer | ?room=warehouse | ?room=gas-station | ?room=industrial | ?room=archive
+// No ?room= (or an unknown one) shows the trainer room/course chooser
+// first and mounts no simulator. Explicit ?room=kitchen|panel|transformer|
+// warehouse|gas-station|industrial|archive|driving opens that room.
 const ROOMS = {
   kitchen: {
     scenarioCode: "KITCHEN_OIL_FIRE",
@@ -84,6 +86,27 @@ const ROOMS = {
 
 type PreviewRoom = keyof typeof ROOMS;
 
+const ROOM_META: Record<PreviewRoom, { icon: string; duration: string; descAr: string }> = {
+  kitchen: { icon: "🍳", duration: "3:00", descAr: "حريق زيت طهي في المقلاة وطفاية كيميائية رطبة على الحامل ومحبس غاز." },
+  panel: { icon: "⚡", duration: "3:00", descAr: "إنذار وعزل القاطع واختيار الطفاية الصحيحة للوحة كهرباء مشتعلة." },
+  transformer: { icon: "🔌", duration: "4:00", descAr: "عزل من غرفة التحكم أو الفني مع إبلاغ التحكم والبقاء خلف الحاجز." },
+  warehouse: { icon: "📦", duration: "4:00", descAr: "حريق كراتين ومواد قابلة للاشتعال موسومة ورافعة وباب رولر." },
+  "gas-station": { icon: "⛽", duration: "4:00", descAr: "إخلاء العملاء عكس الريح ثم الإنذار وإيقاف الوقود الطارئ والإطفاء." },
+  industrial: { icon: "🏭", duration: "5:00", descAr: "توجيه العمال إلى نقطة التجمع وعدّ الحضور والإبلاغ عن المفقود." },
+  archive: { icon: "🗂️", duration: "5:00", descAr: "إخلاء جمهور وكرسي متحرك وطفل مختبئ مع دخان قد يقطع المخرج الرئيسي." },
+  driving: { icon: "🚗", duration: "7:00", descAr: "رحلة واحدة من الركوب وربط الحزام إلى الوصول بسلام." },
+};
+
+const FIRE_ROOMS: PreviewRoom[] = [
+  "kitchen",
+  "panel",
+  "transformer",
+  "warehouse",
+  "gas-station",
+  "industrial",
+  "archive",
+];
+
 export default async function Simulator3DPreviewPage({
   searchParams,
 }: {
@@ -93,15 +116,69 @@ export default async function Simulator3DPreviewPage({
   if (!user) redirect("/login");
   if (user.role !== "ADMIN" && user.role !== "TRAINER") redirect("/dashboard");
   const { room } = await searchParams;
-  const activeRoom: PreviewRoom =
-    room === "panel" || room === "transformer" || room === "warehouse" || room === "gas-station" || room === "industrial" || room === "archive" || room === "driving"
-      ? room
-      : "kitchen";
-  const active = ROOMS[activeRoom];
+  const activeRoom: PreviewRoom | null =
+    room !== undefined && room in ROOMS ? (room as PreviewRoom) : null;
+  const active = activeRoom ? ROOMS[activeRoom] : null;
   const tab =
     "rounded-full px-3.5 py-1.5 text-sm font-extrabold transition";
   const activeTab = "bg-burgundy-deep text-white";
   const inactiveTab = "bg-black/5 text-muted hover:bg-black/10";
+  if (!activeRoom || !active) {
+    const card = (key: PreviewRoom) => (
+      <Link
+        key={key}
+        href={`/simulations/3d-preview?room=${key}`}
+        className="group flex min-h-36 flex-col rounded-3xl border border-black/10 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-burgundy-deep/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy-deep sm:p-5"
+      >
+        <span className="mb-3 flex items-start justify-between gap-3">
+          <span className="text-3xl" aria-hidden="true">{ROOM_META[key].icon}</span>
+          <span className="rounded-full bg-black/5 px-2.5 py-1 text-xs font-extrabold text-muted">
+            ⏱ {ROOM_META[key].duration}
+          </span>
+        </span>
+        <span className="text-lg font-extrabold text-burgundy-deep">{ROOMS[key].tabAr}</span>
+        <span className="text-sm font-bold text-muted" dir="ltr">{ROOMS[key].tabEn}</span>
+        <span className="mt-2 text-sm leading-6 text-muted">{ROOM_META[key].descAr}</span>
+        <span className="mt-auto pt-4 text-sm font-extrabold text-burgundy-deep">
+          افتح المعاينة ← <span dir="ltr">Open preview</span>
+        </span>
+      </Link>
+    );
+    return (
+      <main className="mx-auto w-full max-w-6xl px-3 py-4 sm:px-5 sm:py-6">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold text-burgundy-deep sm:text-3xl">
+              معاينة كمدرب — اختر الغرفة أو الدورة
+            </h1>
+            <p className="mt-1 text-sm font-bold text-muted" dir="ltr">
+              Trainer preview — choose a room or course
+            </p>
+          </div>
+          <span className="rounded-full bg-amber/15 px-3 py-1.5 text-xs font-bold text-amber">
+            بلا حد، لا تُستهلك محاولة ولا تُسجَّل نتيجة · Unlimited, nothing recorded
+          </span>
+        </div>
+
+        <section aria-labelledby="fire-preview-heading">
+          <h2 id="fire-preview-heading" className="mb-3 text-lg font-extrabold">
+            🔥 سلامة الحرائق · <span dir="ltr">Fire Safety</span>
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {FIRE_ROOMS.map(card)}
+          </div>
+        </section>
+
+        <section aria-labelledby="driving-preview-heading" className="mt-7">
+          <h2 id="driving-preview-heading" className="mb-3 text-lg font-extrabold">
+            🚗 القيادة الوقائية · <span dir="ltr">Defensive Driving</span>
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{card("driving")}</div>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto w-full max-w-6xl px-3 py-4 sm:px-5">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
@@ -116,6 +193,9 @@ export default async function Simulator3DPreviewPage({
         </span>
       </div>
       <nav className="dark-scene-ui mb-3 flex flex-wrap gap-2" aria-label="Preview room">
+        <Link href="/simulations/3d-preview" className={`${tab} bg-burgundy-deep/10 text-burgundy-deep hover:bg-burgundy-deep/20`}>
+          ← كل الغرف والدورات · All rooms
+        </Link>
         {(Object.keys(ROOMS) as PreviewRoom[]).map((key) => (
           <Link
             key={key}
@@ -133,7 +213,7 @@ export default async function Simulator3DPreviewPage({
         <iframe
           title="Defensive Driving Simulator — محاكي القيادة الوقائية"
           src="/driving-simulator.html?mode=preview"
-          className="fixed inset-0 z-[60] h-[100dvh] w-full border-0 bg-[#0a1220]"
+          className="h-[calc(100dvh-190px)] min-h-[540px] w-full rounded-2xl border-0 bg-[#0a1220] shadow-sm"
           allow="fullscreen"
         />
       ) : (
