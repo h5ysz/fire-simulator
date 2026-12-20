@@ -3,11 +3,13 @@ import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { CatalogClient } from "./catalog-client";
 import { getSim3dRoom } from "@/components/sim3d/room-config";
+import { ensureDrivingRoom } from "@/lib/simulations/driving-room-repair";
 
 export default async function SimulationsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
+  await ensureDrivingRoom();
   const scenarios = await db.fireScenario.findMany({
     where: { status: "PUBLISHED", isActive: true, deletedAt: null },
     select: {

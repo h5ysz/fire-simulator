@@ -12,7 +12,9 @@ export async function register() {
   try {
     const { ensureAdditiveSchema } = await import("./lib/db-migrate");
     const { migrated, drivingScenarioMissing } = await ensureAdditiveSchema();
-    if (migrated || drivingScenarioMissing) {
+    const { ensureDrivingRoom } = await import("./lib/simulations/driving-room-repair");
+    const roomRepaired = await ensureDrivingRoom();
+    if (migrated || (drivingScenarioMissing && !roomRepaired)) {
       const { ensureBuiltInStagesOnly } = await import("../prisma/seed");
       await ensureBuiltInStagesOnly();
     }

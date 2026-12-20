@@ -24,6 +24,24 @@ describe("Defensive Driving room repair", () => {
     expect(seed).toContain("Attempts/results are untouched");
   });
 
+  it("repair also runs at request time, not only from server startup", () => {
+    // PR #39 relied on instrumentation alone; on Vercel a swallowed
+    // startup failure left the room absent with no retry. Every read
+    // path that must show the room now repairs before querying.
+    const repair = read("src/lib/simulations/driving-room-repair.ts");
+    expect(repair).toContain("export async function ensureDrivingRoom()");
+    expect(repair).toContain('where: { code: "DEFENSIVE_DRIVING" }');
+    expect(repair).toContain("isOpen: false");
+    expect(repair).toContain("update: {}");
+    expect(read("src/app/api/admin/rooms/route.ts")).toContain("await ensureDrivingRoom();");
+    expect(read("src/lib/simulations/service.ts")).toContain("await ensureDrivingRoom();");
+    expect(read("src/app/(app)/simulations/page.tsx")).toContain("await ensureDrivingRoom();");
+    expect(read("src/app/api/simulations/catalog/route.ts")).toContain("await ensureDrivingRoom();");
+    expect(read("src/instrumentation.ts")).toContain("ensureDrivingRoom");
+    // Driving is repaired before other scenarios' stage sync can fail.
+    expect(read("prisma/seed.ts")).toContain("orderedSpecs");
+  });
+
   it("admin rooms list and trainee catalogue both read SimulationRoom rows", () => {
     expect(read("src/app/api/admin/rooms/route.ts")).toContain("db.simulationRoom.findMany");
     const service = read("src/lib/simulations/service.ts");
