@@ -11,6 +11,7 @@ const TABLE_LOADERS = [
   ["Trainee", () => db.trainee.findMany()],
   ["SimulationRoom", () => db.simulationRoom.findMany()],
   ["PublicTraineeSession", () => db.publicTraineeSession.findMany()],
+  ["TrainerCourseSession", () => db.trainerCourseSession.findMany()],
   ["FireScenario", () => db.fireScenario.findMany()],
   ["ScenarioMedia", () => db.scenarioMedia.findMany()],
   ["ScenarioStage", () => db.scenarioStage.findMany()],

@@ -40,7 +40,56 @@ const ADDITIVE_COLUMNS: Array<{ table: string; column: string; ddl: string }> = 
   { table: "SimulationAttempt", column: "email", ddl: `ALTER TABLE "SimulationAttempt" ADD COLUMN "email" TEXT` },
   { table: "SimulationTestLink", column: "city", ddl: `ALTER TABLE "SimulationTestLink" ADD COLUMN "city" TEXT` },
   { table: "SimulationTestLink", column: "email", ddl: `ALTER TABLE "SimulationTestLink" ADD COLUMN "email" TEXT` },
+  { table: "PublicTraineeSession", column: "courseSessionId", ddl: `ALTER TABLE "PublicTraineeSession" ADD COLUMN "courseSessionId" TEXT` },
+  { table: "SimulationAttempt", column: "courseSessionId", ddl: `ALTER TABLE "SimulationAttempt" ADD COLUMN "courseSessionId" TEXT` },
 ];
+
+const COURSE_SESSION_DDL = [
+  `CREATE TABLE IF NOT EXISTS "TrainerCourseSession" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "trainerId" TEXT NOT NULL,
+    "course" TEXT NOT NULL,
+    "period" TEXT NOT NULL,
+    "sessionDate" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'OPEN',
+    "openedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "closedAt" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "TrainerCourseSession_trainerId_fkey" FOREIGN KEY ("trainerId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "TrainerCourseSession_trainerId_status_idx" ON "TrainerCourseSession"("trainerId", "status")`,
+  `CREATE INDEX IF NOT EXISTS "TrainerCourseSession_sessionDate_course_period_idx" ON "TrainerCourseSession"("sessionDate", "course", "period")`,
+  `CREATE INDEX IF NOT EXISTS "PublicTraineeSession_courseSessionId_idx" ON "PublicTraineeSession"("courseSessionId")`,
+  `CREATE INDEX IF NOT EXISTS "SimulationAttempt_courseSessionId_idx" ON "SimulationAttempt"("courseSessionId")`,
+];
+
+let courseSessionSchemaReady: Promise<void> | null = null;
+/**
+ * On-request additive guard for the trainer course-session release.
+ * Startup instrumentation alone proved unreliable on serverless (PR #40),
+ * so every route that touches sessions calls this first. Creates only the
+ * new table / nullable tag columns / indexes; existing rows are untouched
+ * and old results simply have a null tag (time-window fallback in reports).
+ */
+export function ensureCourseSessionSchema(): Promise<void> {
+  if (!courseSessionSchemaReady) {
+    courseSessionSchemaReady = (async () => {
+      const client = createClient({ url: resolveDatabaseUrl(), authToken: process.env.TURSO_AUTH_TOKEN });
+      try {
+        await client.execute(COURSE_SESSION_DDL[0]);
+        for (const { table, column, ddl } of ADDITIVE_COLUMNS.filter((c) => c.column === "courseSessionId")) {
+          const info = await client.execute(`PRAGMA table_info("${table}")`);
+          if (!info.rows.some((row) => String(row.name) === column)) await client.execute(ddl);
+        }
+        for (const ddl of COURSE_SESSION_DDL.slice(1)) await client.execute(ddl);
+      } finally {
+        client.close();
+      }
+    })().catch((error) => { courseSessionSchemaReady = null; throw error; });
+  }
+  return courseSessionSchemaReady;
+}
 
 export async function ensureAdditiveSchema(): Promise<{
   migrated: boolean;
@@ -52,6 +101,7 @@ export async function ensureAdditiveSchema(): Promise<{
   });
   try {
     let migrated = false;
+    await client.execute(COURSE_SESSION_DDL[0]);
     for (const { table, column, ddl } of ADDITIVE_COLUMNS) {
       const info = await client.execute(`PRAGMA table_info("${table}")`);
       const exists = info.rows.some((row) => String(row.name) === column);
@@ -66,6 +116,7 @@ export async function ensureAdditiveSchema(): Promise<{
     await client.execute(
       `CREATE INDEX IF NOT EXISTS "PublicTraineeSession_trainerId_idx" ON "PublicTraineeSession"("trainerId")`,
     );
+    for (const ddl of COURSE_SESSION_DDL.slice(1)) await client.execute(ddl);
     // Approved SAF02 fire-book questions: merge the kitchen-mapped
     // subset into the stored admin-editable kitchen bank exactly once
     // (marker flag), adding only ids not already present. Other fire

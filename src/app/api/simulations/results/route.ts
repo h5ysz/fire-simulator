@@ -6,6 +6,8 @@ import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simu
 import { isAdmin } from "@/lib/simulations/ownership";
 import { buildCompanyWorkbook, companyQuestionsFromAnswers } from "@/lib/simulations/company-export";
 import { riyadhDayRange } from "@/lib/simulations/group-report";
+import { rowMatchesPeriod } from "@/lib/simulations/course-session";
+import { ensureCourseSessionSchema } from "@/lib/db-migrate";
 
 export async function GET(request: Request) {
   return handle(async () => {
@@ -20,6 +22,9 @@ export async function GET(request: Request) {
     const to = searchParams.get("to");
     const format = searchParams.get("format");
     const groupDate = searchParams.get("groupDate");
+    const sessionId = searchParams.get("sessionId");
+    const period = searchParams.get("period");
+    if (groupDate || sessionId) await ensureCourseSessionSchema();
     const groupRange = groupDate ? riyadhDayRange(groupDate) : null;
     if (groupDate && !groupRange) return fail("Invalid group report date", 400, "VALIDATION");
     // Admin-only trainer filter; a trainer's scope already limits them to
@@ -40,6 +45,7 @@ export async function GET(request: Request) {
       isPreview: false,
       status: { in: ["SUBMITTED", "GRADED"] as never[] },
       ...(scenarioId ? { scenarioId } : {}),
+      ...(sessionId ? { courseSessionId: sessionId } : {}),
       ...courseWhere,
       ...(outcome === "PASS" ? { scorePercent: { gte: 70 } } : {}),
       ...(outcome === "FAIL" ? { scorePercent: { lt: 70 } } : {}),
@@ -68,6 +74,7 @@ export async function GET(request: Request) {
         result: { select: { grade: true, scorePercent: true, passed: true, criticalFail: true } },
         testLink: { select: { refNumber: true, createdBy: true, city: true, email: true } },
         publicSession: { select: { city: true, email: true } },
+        courseSession: { select: { id: true, course: true, period: true, sessionDate: true, trainer: { select: { fullName: true } } } },
         trainee: { select: { email: true, company: { select: { name: true, nameAr: true } } } },
       },
       orderBy: { submittedAt: groupDate ? "asc" : "desc" },
@@ -103,6 +110,9 @@ export async function GET(request: Request) {
       companyName: row.companyName ?? row.trainee?.company?.nameAr ?? row.trainee?.company?.name ?? null,
       city: row.city ?? row.publicSession?.city ?? row.testLink?.city ?? null,
       trainer,
+      courseSession: row.courseSession
+        ? { id: row.courseSession.id, course: row.courseSession.course, period: row.courseSession.period, sessionDate: row.courseSession.sessionDate, trainerName: row.courseSession.trainer.fullName }
+        : null,
       withdrawn,
       status: resultStatusFor({ passed, grade: row.result?.grade, withdrawn }),
       passed,
@@ -110,7 +120,8 @@ export async function GET(request: Request) {
       };
     });
     const byOutcome = outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn) : outcome === "FAIL" ? mapped.filter((row) => !row.withdrawn) : mapped;
-    const rows = trainerId ? byOutcome.filter((row) => trainerFilterKey(row.trainer) === trainerId) : byOutcome;
+    const byPeriod = groupDate && period ? byOutcome.filter((row) => rowMatchesPeriod(row, period)) : byOutcome;
+    const rows = trainerId ? byPeriod.filter((row) => trainerFilterKey(row.trainer) === trainerId) : byPeriod;
 
     if (format === "xlsx") {
       // Company form order is chronological with sequential IDs.

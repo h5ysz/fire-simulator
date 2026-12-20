@@ -13,6 +13,15 @@ interface EntryQr {
   trainerName: string;
 }
 
+interface CourseSession {
+  id: string;
+  course: "FIRE" | "DRIVING";
+  period: "MORNING" | "EVENING";
+  sessionDate: string;
+  status: "OPEN" | "CLOSED";
+  traineeCount: number;
+}
+
 /**
  * The trainer's own fixed entry QR. Trainees who scan it are attributed to
  * this trainer. The code can be regenerated (old QR stops working for new
@@ -26,11 +35,20 @@ export function TrainerEntryQr() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [course, setCourse] = useState<"" | "fire" | "driving">("");
+  const [active, setActive] = useState<CourseSession | null>(null);
+  const [today, setToday] = useState("");
+  const [openCourse, setOpenCourse] = useState<"FIRE" | "DRIVING">("FIRE");
+  const [openPeriod, setOpenPeriod] = useState<"MORNING" | "EVENING">("MORNING");
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const qrRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
       setEntry(await api.get<EntryQr>("/api/simulations/my-entry-qr"));
+      const session = await api.get<{ active: CourseSession | null; today: string }>("/api/simulations/my-course-session");
+      setActive(session.active);
+      setToday(session.today);
     } catch {
       // Card simply stays hidden if the account has no entry QR.
     }
@@ -50,7 +68,34 @@ export function TrainerEntryQr() {
   }, [projector, load]);
 
   if (!entry) return null;
-  const url = `${origin}${entry.path}${course ? `&course=${course}` : ""}`;
+  // One fixed QR: while a course session is open it routes into that
+  // session (its course wins); otherwise the manual course choice applies.
+  const effectiveCourse = active ? (active.course === "DRIVING" ? "driving" : "fire") : course;
+  const url = `${origin}${entry.path}${effectiveCourse ? `&course=${effectiveCourse}` : ""}`;
+  const sessionLabel = active
+    ? `${active.course === "DRIVING" ? t("🚗 Defensive Driving", "🚗 القيادة الوقائية") : t("🔥 Fire Safety", "🔥 سلامة الحرائق")} · ${active.period === "MORNING" ? t("Morning", "صباحية") : t("Evening", "مسائية")} · ${active.sessionDate}`
+    : null;
+
+  async function openSession() {
+    setSessionBusy(true); setSessionError(null);
+    try {
+      const result = await api.post<{ active: CourseSession; today: string }>("/api/simulations/my-course-session", { course: openCourse, period: openPeriod });
+      setActive(result.active); setToday(result.today);
+    } catch (cause) {
+      setSessionError(cause instanceof Error ? cause.message : t("Could not open the session.", "تعذر فتح الدورة."));
+    } finally { setSessionBusy(false); }
+  }
+
+  async function closeSession() {
+    if (!window.confirm(t("Close this course session? Trainees already registered keep their results in it.", "إقفال هذه الدورة؟ المتدربون المسجلون تبقى نتائجهم فيها."))) return;
+    setSessionBusy(true); setSessionError(null);
+    try {
+      await api.patch("/api/simulations/my-course-session", { sessionId: active?.id });
+      setActive(null);
+    } catch (cause) {
+      setSessionError(cause instanceof Error ? cause.message : t("Could not close the session.", "تعذر إقفال الدورة."));
+    } finally { setSessionBusy(false); }
+  }
 
   async function regenerate() {
     if (
@@ -91,7 +136,7 @@ export function TrainerEntryQr() {
         const pngUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = pngUrl;
-        link.download = `gcc-lab-entry-qr-${course || "all"}.png`;
+        link.download = `gcc-lab-entry-qr-${effectiveCourse || "all"}.png`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -131,6 +176,46 @@ export function TrainerEntryQr() {
             {t("My fixed trainee entry QR", "باركود دخول متدربيّ الثابت")} — {entry.trainerName}
           </p>
           <p className="mt-1 break-all text-sm font-mono leading-relaxed text-sky" dir="ltr">{url}</p>
+          <div className="mt-3 rounded-xl border border-line bg-black/15 p-3 text-start">
+            {active ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-mint/15 px-2.5 py-1 text-[11px] font-extrabold text-mint">{t("Session open", "الدورة مفتوحة")}</span>
+                <span className="text-xs font-bold text-slate-200">{sessionLabel}</span>
+                <span className="text-[11px] text-slate-400">{active.traineeCount} {t("trainees so far", "متدرب حتى الآن")}</span>
+                <Button onClick={() => void closeSession()} variant="secondary" loading={sessionBusy} disabled={sessionBusy}>
+                  {t("Close session", "إقفال الدورة")}
+                </Button>
+                <p className="w-full text-[11px] leading-relaxed text-slate-400">
+                  {t("This same fixed QR now routes trainees into this session; their results are tagged to it for the group report.", "نفس هذا الباركود الثابت يوجّه المتدربين الآن لهذه الدورة، ونتائجهم تنوسم بها في التقرير الجماعي.")}
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-slate-200">{t("Open a course", "افتح دورة")}</span>
+                <span className="text-[11px] text-slate-400">{today}</span>
+                {([["FIRE", "🔥 Fire Safety", "🔥 سلامة الحرائق"], ["DRIVING", "🚗 Defensive Driving", "🚗 القيادة الوقائية"]] as const).map(([key, en, ar]) => (
+                  <button key={key} type="button" onClick={() => setOpenCourse(key)} aria-pressed={openCourse === key}
+                    className={openCourse === key ? "rounded-lg border border-ember/60 bg-ember/15 px-2.5 py-1.5 text-[11px] font-extrabold text-white" : "rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-bold text-slate-400"}>
+                    {t(en, ar)}
+                  </button>
+                ))}
+                {([["MORNING", "Morning", "صباحية"], ["EVENING", "Evening", "مسائية"]] as const).map(([key, en, ar]) => (
+                  <button key={key} type="button" onClick={() => setOpenPeriod(key)} aria-pressed={openPeriod === key}
+                    className={openPeriod === key ? "rounded-lg border border-ember/60 bg-ember/15 px-2.5 py-1.5 text-[11px] font-extrabold text-white" : "rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-bold text-slate-400"}>
+                    {t(en, ar)}
+                  </button>
+                ))}
+                <Button onClick={() => void openSession()} variant="primary" loading={sessionBusy} disabled={sessionBusy}>
+                  {t("Open session", "افتح الدورة")}
+                </Button>
+                <p className="w-full text-[11px] leading-relaxed text-slate-400">
+                  {t("Open the sitting first, then show this same QR: everyone who scans it joins that exact course and period.", "افتح الدورة أولًا ثم اعرض نفس الباركود: كل من يمسحه يدخل تلك الدورة والفترة بالضبط.")}
+                </p>
+              </div>
+            )}
+            {sessionError && <p className="mt-2 text-[11px] font-bold text-rose">{sessionError}</p>}
+          </div>
+          {!active && (
           <div className="mt-3 flex flex-wrap justify-center gap-1.5 sm:justify-start" role="group" aria-label={t("QR course", "دورة الباركود")}>
             {(
               [
@@ -154,6 +239,7 @@ export function TrainerEntryQr() {
               </button>
             ))}
           </div>
+          )}
           <p className="mt-2 text-xs leading-relaxed subtle">
             {t(
               "Trainees who scan this QR are registered under your name; their results appear in your account only.",
@@ -210,7 +296,7 @@ export function TrainerEntryQr() {
             {t("Exit display", "إنهاء العرض")}
           </button>
           <p className="mb-4 text-center text-lg font-bold sm:text-xl">
-            GCC LAB — {entry.trainerName} · {course === "driving" ? t("Defensive Driving", "القيادة الوقائية") : course === "fire" ? t("Fire Safety", "سلامة الحرائق") : t("All courses", "كل الدورات")}
+            GCC LAB — {entry.trainerName} · {sessionLabel ?? (course === "driving" ? t("Defensive Driving", "القيادة الوقائية") : course === "fire" ? t("Fire Safety", "سلامة الحرائق") : t("All courses", "كل الدورات"))}
           </p>
           <div className="w-[min(88vw,520px)] rounded-3xl border-2 border-burgundy/20 bg-white p-4 shadow-[0_20px_70px_-30px_rgba(74,15,30,0.45)] sm:p-7 [&>svg]:h-auto [&>svg]:w-full">
             <QRCodeSVG

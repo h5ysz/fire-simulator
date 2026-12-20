@@ -27,6 +27,7 @@ import { isAdmin, ownsAttempt } from "./ownership";
 import { trainerAttribution, trainerOwnerId } from "./trainer-attribution";
 import { loadSimulatorDefaults } from "./settings";
 import { ensureDrivingRoom } from "./driving-room-repair";
+import { getOpenCourseSession } from "./course-session";
 import { gradeForPercent, passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultStatusFor } from "./grading";
 import {
   buildPendingQuestionsAnswers,
@@ -645,6 +646,7 @@ export async function startPublicRoomAttempt(params: {
     examNo: string | null;
     trainerId?: string | null;
     course?: string | null;
+    courseSessionId?: string | null;
   };
   roomId: string;
   scenarioId?: string | null;
@@ -667,6 +669,15 @@ export async function startPublicRoomAttempt(params: {
     orderBy: { refNumber: "asc" },
   });
   if (!scenario) throw new ServiceError("No published scenario in this room", "NOT_FOUND", 404);
+  // Exact sitting tag: kept from registration; if the trainee registered
+  // just before the trainer opened the session, adopt the now-open one
+  // when its course matches this room.
+  let courseSessionId = params.session.courseSessionId ?? null;
+  if (!courseSessionId && params.session.trainerId) {
+    const openSession = await getOpenCourseSession(params.session.trainerId).catch(() => null);
+    const scenarioCourse = scenario.code === "DEFENSIVE_DRIVING" ? "DRIVING" : "FIRE";
+    if (openSession && openSession.course === scenarioCourse) courseSessionId = openSession.id;
+  }
   // Course-targeted QR is enforced at start, not only filtered in list.
   if (params.session.course === "DRIVING" && scenario.code !== "DEFENSIVE_DRIVING") {
     throw new ServiceError("This entry is for Defensive Driving only", "COURSE_MISMATCH", 403);
@@ -739,6 +750,7 @@ export async function startPublicRoomAttempt(params: {
       scenarioVersion: scenario.version,
       roomId: room.id,
       publicSessionId: params.session.id,
+      courseSessionId,
       traineeName: params.session.traineeName,
       nationalId: params.session.nationalId,
       companyName: params.session.companyName,

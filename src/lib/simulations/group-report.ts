@@ -38,6 +38,14 @@ export function groupPeriodKindFor(value: string | Date | null | undefined): Gro
   return "OUTSIDE";
 }
 
+export interface GroupSessionTag {
+  id: string;
+  course: string;
+  period: string;
+  sessionDate: string;
+  trainerName?: string;
+}
+
 export interface GroupCluster<T> {
   /** 1-based segment number within the day, in chronological order. */
   index: number;
@@ -45,6 +53,8 @@ export interface GroupCluster<T> {
   rows: T[];
   start: Date | null;
   end: Date | null;
+  /** Exact trainer sitting when rows are tagged; null = time-window fallback. */
+  session: GroupSessionTag | null;
 }
 
 function rowTime(row: { submittedAt?: string | Date | null; startedAt?: string | Date | null }): number | null {
@@ -59,15 +69,25 @@ function rowTime(row: { submittedAt?: string | Date | null; startedAt?: string |
  * morning/evening/outside segments, so the printed report shows a clear
  * separator between the day's course sessions.
  */
-export function clusterGroupRows<T extends { submittedAt?: string | Date | null; startedAt?: string | Date | null }>(rows: T[]): GroupCluster<T>[] {
+export function clusterGroupRows<T extends {
+  submittedAt?: string | Date | null; startedAt?: string | Date | null;
+  courseSession?: GroupSessionTag | null;
+}>(rows: T[]): GroupCluster<T>[] {
   const sorted = [...rows].sort((a, b) => (rowTime(a) ?? Number.MAX_SAFE_INTEGER) - (rowTime(b) ?? Number.MAX_SAFE_INTEGER));
   const clusters: GroupCluster<T>[] = [];
   for (const row of sorted) {
     const time = rowTime(row);
-    const kind = groupPeriodKindFor(time === null ? null : new Date(time));
+    const session = row.courseSession ?? null;
+    // Tagged rows take their exact sitting period even outside the usual
+    // windows; untagged old rows fall back to completion-time windows.
+    const kind: GroupPeriodKind = session && (session.period === "MORNING" || session.period === "EVENING")
+      ? session.period
+      : groupPeriodKindFor(time === null ? null : new Date(time));
     const current = clusters[clusters.length - 1];
-    if (!current || current.kind !== kind) {
-      clusters.push({ index: clusters.length + 1, kind, rows: [], start: time === null ? null : new Date(time), end: time === null ? null : new Date(time) });
+    const sameSegment = current && current.kind === kind &&
+      ((current.session?.id ?? null) === (session?.id ?? null));
+    if (!sameSegment) {
+      clusters.push({ index: clusters.length + 1, kind, rows: [], start: time === null ? null : new Date(time), end: time === null ? null : new Date(time), session });
     }
     const cluster = clusters[clusters.length - 1];
     cluster.rows.push(row);
