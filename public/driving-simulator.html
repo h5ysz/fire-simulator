@@ -236,7 +236,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   <div id="controls">
     <div id="actionBar"></div>
     <div id="driveRow">
-      <div class="cluster">
+      <div class="cluster" id="steerCluster">
         <button class="pedal" id="leftBtn" type="button"><span class="ic">◀</span><span data-ar="يسار" data-en="Left">يسار</span></button>
         <button class="pedal" id="rightBtn" type="button"><span class="ic">▶</span><span data-ar="يمين" data-en="Right">يمين</span></button>
       </div>
@@ -1476,6 +1476,7 @@ var ACTIONS=[
  {id:"handbrake",ic:"🅿️",ar:"تحرير فرامل اليد",en:"Release handbrake"},
  {id:"blind",ic:"👀",ar:"فحص النقطة العمياء",en:"Check blind spot"}
 ];
+var vehicleCheckOpen=false;
 function renderActions(){
   var bar=document.getElementById("actionBar");if(!bar)return;
   bar.innerHTML="";
@@ -1487,14 +1488,25 @@ function renderActions(){
     b.onclick=onclick;bar.appendChild(b);return b;
   }
   bar.classList.toggle("prep",!state.movedOff);
+  var steer=document.getElementById("steerCluster");
+  if(steer)steer.style.display=state.movedOff?"":"none";
   if(!state.movedOff){
-    ACTIONS.forEach(function(a){
+    var ESSENTIAL=["seat","mirrors","belt","engine","handbrake","blind"];
+    var CHECKS=["dash","tires","lights","fuelroute"];
+    ACTIONS.filter(function(a){return ESSENTIAL.indexOf(a.id)>=0;}).forEach(function(a){
       addBtn(a.id,a.ic,T(a.ar,a.en),state.prep[a.id],a.id==="belt",function(){doPrep(a.id);});
     });
+    var doneChecks=CHECKS.filter(function(id){return state.prep[id];}).length;
+    addBtn("vehicleCheck","🔍",T("فحص السيارة","Vehicle check")+" "+doneChecks+"/4"+(vehicleCheckOpen?" ▾":" ▸"),
+      doneChecks===4,false,function(){vehicleCheckOpen=!vehicleCheckOpen;renderActions();});
+    if(vehicleCheckOpen){
+      ACTIONS.filter(function(a){return CHECKS.indexOf(a.id)>=0;}).forEach(function(a){
+        addBtn(a.id,a.ic,T(a.ar,a.en),state.prep[a.id],false,function(){doPrep(a.id);});
+      });
+    }
   }else{
     if(!state.prep.belt)addBtn("belt","🔗",T("ربط حزام الأمان","Fasten seatbelt"),false,true,function(){doPrep("belt");});
-    addBtn("checkL","👁️",T("مرآة يسار","Left mirror"),false,false,function(){doCheck(false,"left");});
-    addBtn("checkR","👁️",T("مرآة يمين","Right mirror"),false,false,function(){doCheck(false,"right");});
+    addBtn("checkBoth","👁️",T("مرايا","Mirrors"),false,false,function(){doCheck(false,"both");});
     addBtn("indL","◀",T("إشارة يسار","Indicator left"),state.indicator==="left",state.indicator==="left",
       function(){setIndicator("left");});
     addBtn("indR","▶",T("إشارة يمين","Indicator right"),state.indicator==="right",state.indicator==="right",
@@ -2278,12 +2290,13 @@ function finishMission(kind){
 function deductSilent(pts,ar,en){state.deductions.push({pts:pts,ar:ar,en:en});}
 function renderResult(){
   var st=document.getElementById("resultStatus");
-  var pass=state.arrived&&state.score>=70;
+  /* Simulator result = mission outcome only; pass/fail is the final
+     combined score after the questions. */
   if(state.resultKind==="accidentPed"){st.textContent=T("حادث خطير","Serious accident");st.className="fail";}
   else if(state.resultKind==="accidentCar"||state.resultKind==="accidentCamel"){st.textContent=T("حادث","Accident");st.className="fail";}
   else if(state.withdrawn){st.textContent=T("منسحب","Withdrawn");st.className="withdrawn";}
-  else if(pass){st.textContent=T("ناجح ✓","Pass ✓");st.className="pass";}
-  else{st.textContent=T("راسب","Fail");st.className="fail";}
+  else if(state.arrived){st.textContent=T("وصلت بسلام ✓","Arrived safely ✓");st.className="pass";}
+  else{st.textContent=T("لم تُنجز المهمة","Mission not accomplished");st.className="fail";}
   st.id="resultStatus";
   document.getElementById("resultScore").innerHTML=state.score+" <small>/ 100</small>";
   document.getElementById("resultMsg").textContent=
@@ -2293,23 +2306,22 @@ function renderResult(){
       "You hit a camel on the road and stopped with hazard lights on; the mission ended at once. In camel-crossing areas slow down, stop and wait. Major accident: 911, never flee."):
     state.resultKind==="accidentCar"?T("اصطدمت بسيارة وتضررت السيارتان وتوقفت بأضواء الخطر، وانتهت المهمة فورًا ولا يمكن متابعة القيادة. حادث بسيط: اتصل بنجم، وكبير: 911، ولا تهرب أبدًا من موقع الحادث.",
       "You crashed into a car, both cars were damaged, and you stopped with hazard lights on; the mission ended at once and driving cannot continue. Minor accident: call Najm; major: 911. Never flee the scene."):
-    state.withdrawn?T("خرجت قبل الوصول، فالنتيجة «منسحب» وليست نجاحًا مهما كانت الدرجة. الانسحاب ليس حلًا — واجه المهمة حتى الوصول.",
-      "You left before arriving, so the result is Withdrawn, never a pass. Withdrawing is not a solution — face the mission through to arrival."):
-    state.timedOut?T("انتهى الوقت قبل إكمال الرحلة. من لا يكمل المهمة درجته تحت النجاح.",
-      "Time ran out before the journey was complete. Not completing the mission scores below the pass mark."):
-    pass?T("وصلت بسلام ووقفت بأمان. سائق وقائي: انتباه + حذر + التزام بالقواعد، توقّع مبكر ومسافة أمان وقرارات سليمة.",
+    state.withdrawn?T("خرجت قبل الوصول، فالنتيجة «منسحب» مهما كانت الدرجة. الانسحاب ليس حلًا — واجه المهمة حتى الوصول.",
+      "You left before arriving, so the result is Withdrawn whatever the score. Withdrawing is not a solution — face the mission through to arrival."):
+    state.timedOut?T("انتهى الوقت قبل إكمال الرحلة، فلم تُنجز المهمة.",
+      "Time ran out before the journey was complete, so the mission was not accomplished."):
+    state.score>=70?T("وصلت بسلام ووقفت بأمان. سائق وقائي: انتباه + حذر + التزام بالقواعد، توقّع مبكر ومسافة أمان وقرارات سليمة.",
       "You arrived and parked safely. Defensive driver: Attention + Caution + Rules, early anticipation, safe gaps, sound decisions."):
-    T("وصلت، لكن الخصومات أنزلت درجتك تحت 70. راجع التفاصيل أدناه: التوقّع المبكر يمنع أغلبها.",
-      "You arrived, but deductions took you below 70. Review the breakdown: early anticipation prevents most of them.");
+    T("وصلت بسلام، وراجع الخصومات أدناه: التوقّع المبكر يمنع أغلبها.",
+      "You arrived safely; review the deductions below: early anticipation prevents most of them.");
   var contrib=(state.score*.7).toFixed(1);
   var mspsl=T("تذكّر: MSPSL عند التقاطعات والدوار والانعطاف (مرآة، إشارة، موقع، تخفيف، نظر)، وMSSSM عند تغيير المسار والتجاوز، وفحص المرايا كل 5–8 ثوانٍ.",
     "Remember: MSPSL at intersections, roundabouts and turns (Mirrors, Signal, Position, Slowdown, Look), MSSSM for lane changes and overtaking, mirror checks every 5–8 seconds.");
   document.getElementById("combinedBox").innerHTML=
-    T("الدرجة النهائية في الاختبار = المحاكي × 70% + الأسئلة المعرفية × 30%، والنجاح من 70.",
-      "Final test score = simulator × 70% + knowledge questions × 30%, pass mark 70.")+
+    T("الدرجة النهائية في الاختبار = المحاكي × 70% + الأسئلة المعرفية × 30%.",
+      "Final test score = simulator × 70% + knowledge questions × 30%.")+
     "<br><b>"+T("مساهمة المحاكي الآن: ","Simulator contribution now: ")+contrib+" / 70</b>"+
-    (state.withdrawn||state.score<58?("<br>"+T("حتى لو أجبت عن الأسئلة كلها صح، لن تصل إلى 70 دون إكمال الرحلة.",
-      "Even with every question correct, you cannot reach 70 without completing the journey.")):"")+
+
     "<br>"+mspsl;
   var ul=document.getElementById("breakdownList");ul.innerHTML="";
   if(!state.deductions.length&&!state.notes.length){
