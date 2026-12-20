@@ -262,7 +262,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
       <div class="guideGrid">
         <section class="guide"><h2 data-ar="عن هذه الرحلة" data-en="About this journey">عن هذه الرحلة</h2><p data-ar="رحلة قيادة واحدة تبدأ من داخل السيارة وتواجه مواقف طريق متتابعة وعلامات مرورية." data-en="One driving journey starting inside the car, facing a sequence of road situations and traffic signs.">رحلة قيادة واحدة تبدأ من داخل السيارة وتواجه مواقف طريق متتابعة وعلامات مرورية.</p></section>
         <section class="guide"><h2 data-ar="هدف المهمة" data-en="Mission goal">هدف المهمة</h2><p data-ar="الوصول بسلام وإكمال الرحلة داخل الوقت. الخروج قبل الوصول نتيجته «منسحب»." data-en="Arrive safely and complete the journey in time. Leaving before arrival is recorded as Withdrawn.">الوصول بسلام وإكمال الرحلة داخل الوقت. الخروج قبل الوصول نتيجته «منسحب».</p></section>
-        <section class="guide"><h2 data-ar="طريقة الاستخدام" data-en="How to use it">طريقة الاستخدام</h2><p data-ar="الأزرار تظهر بحسب المرحلة: تجهيز السيارة أولًا، ثم التوجيه والبنزين والفرامل والإشارات والمرايا أثناء القيادة. بالكمبيوتر استخدم المفاتيح الموضحة أسفل البطاقة، وبالجوال أزرار الشاشة بالطول أو العرض." data-en="Buttons appear by stage: prepare the car first, then steering, gas, brake, indicators and mirrors while driving. On computer use the keys shown below; on mobile use the on-screen buttons in portrait or landscape.">الأزرار تظهر بحسب المرحلة: تجهيز السيارة أولًا، ثم التوجيه والبنزين والفرامل والإشارات والمرايا أثناء القيادة. بالكمبيوتر استخدم المفاتيح الموضحة أسفل البطاقة، وبالجوال أزرار الشاشة بالطول أو العرض.</p></section>
+        <section class="guide"><h2 data-ar="طريقة الاستخدام" data-en="How to use it">طريقة الاستخدام</h2><p data-ar="الأزرار تظهر بحسب المرحلة: تجهيز السيارة أولًا، ثم التوجيه والبنزين والفرامل والإشارات والمرايا أثناء القيادة. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها. بالكمبيوتر استخدم المفاتيح الموضحة أسفل البطاقة، وبالجوال أزرار الشاشة بالطول أو العرض." data-en="Buttons appear by stage: prepare the car first, then steering, gas, brake, indicators and mirrors while driving. At a turn, steer yourself with the Left/Right buttons or A/D until the turn is complete; the car does not turn by itself. On computer use the keys shown below; on mobile use the on-screen buttons in portrait or landscape.">الأزرار تظهر بحسب المرحلة: تجهيز السيارة أولًا، ثم التوجيه والبنزين والفرامل والإشارات والمرايا أثناء القيادة. بالكمبيوتر استخدم المفاتيح الموضحة أسفل البطاقة، وبالجوال أزرار الشاشة بالطول أو العرض.</p></section>
         <section class="guide" style="grid-column:1/-1"><h2 data-ar="الإجراءات المطلوبة — بالترتيب" data-en="Required procedures — in order">الإجراءات المطلوبة — بالترتيب</h2><ol style="margin:4px 0;padding-inline-start:22px;color:var(--dim);font-size:13.5px;line-height:1.75;font-weight:700">
         <li data-ar="اضبط المقعد والمرايا واربط حزام الأمان وافحص السيارة والعدادات" data-en="Adjust seat/mirrors, fasten seatbelt, check vehicle and dashboard">اضبط المقعد والمرايا واربط حزام الأمان وافحص السيارة والعدادات</li>
         <li data-ar="شغّل المحرك، حرّر فرامل اليد، افحص النقطة العمياء، وتحرّك بهدوء" data-en="Start engine, release handbrake, blind-spot check, move off gently">شغّل المحرك، حرّر فرامل اليد، افحص النقطة العمياء، وتحرّك بهدوء</li>
@@ -369,6 +369,7 @@ var RUBRIC=[
  ["عدم التحرك أصلًا ومواجهة المهمة","Never moving off / not facing the mission","−20"],
  ["الانعطاف دون إشارة قبلها بـ5 ثوانٍ أو بإشارة خاطئة (MSPSL)","Turning without signalling 5 seconds before, or wrong signal (MSPSL)","−10"],
  ["الانعطاف دون فحص مرآة / نقطة عمياء","Turning without a mirror / blind-spot check","−5"],
+ ["عدم توجيه السيارة بنفسك عند المنعطف وتفويت المسار","Not steering the car yourself at the turn and missing the route","−10"],
  ["تغيير المسار دون إشارة انعطاف صحيحة","Changing lane without the correct indicator","−5"],
  ["تجاوز إشارة المرور الحمراء (خطأ حرج)","Running a red traffic light (critical error)","−20"],
  ["عبور الإشارة الصفراء بسرعة عالية","Crossing on amber at high speed","−5"],
@@ -403,7 +404,7 @@ function freshState(){
     flags:{}, timers:{}, lastCheck:-99, lastLaneChangeCheck:-99,
     phone:{ringing:false,t:0,done:false},
     rain:false, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false,
-    preview:false, autopilot:false, timescale:1, autoStep:0, autoT:0,
+    preview:false, autopilot:false, timescale:1, autoStep:0, autoT:0, turnProgress:{right:0,left:0},
     resultKind:null
   };
 }
@@ -824,42 +825,97 @@ function damageCluster(){
   lamp.position.set(-.55,.72,.14);lamp.rotation.z=.4;grp.add(lamp);
   grp.visible=false;return grp;
 }
+
+/* ---- realistic procedural model helpers ---- */
+function ellipsoid(rx,ry,rz,color,x,y,z,rough){
+  var m=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),mat(color,rough===undefined?.65:rough));
+  m.scale.set(rx,ry,rz);m.position.set(x||0,y||0,z||0);m.castShadow=true;m.receiveShadow=true;return m;
+}
+function limb(x1,y1,z1,x2,y2,z2,r1,r2,color,rough){
+  var a=new THREE.Vector3(x1,y1,z1),b=new THREE.Vector3(x2,y2,z2),d=b.clone().sub(a),len=d.length();
+  var m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,len,14),mat(color,rough===undefined?.75:rough));
+  m.position.copy(a).add(b).multiplyScalar(.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+  m.castShadow=true;return m;
+}
+function makeWheel(r,w){
+  var g=new THREE.Group();
+  var tire=new THREE.Mesh(new THREE.TorusGeometry(r*.72,r*.30,14,28),mat(0x111418,.92));
+  tire.rotation.y=Math.PI/2;tire.castShadow=true;g.add(tire);
+  var rim=new THREE.Mesh(new THREE.CylinderGeometry(r*.58,r*.58,w*.72,24),mat(0xc7ccd4,.32,.75));
+  rim.rotation.z=Math.PI/2;g.add(rim);
+  for(var i=0;i<5;i++){
+    var spoke=box(w*.8,r*.16,r*.92,0x59616c,0,0,0,.4);
+    spoke.rotation.x=i*Math.PI/5;g.add(spoke);
+  }
+  var hub=new THREE.Mesh(new THREE.CylinderGeometry(r*.17,r*.17,w*.86,16),mat(0x2b3138,.45,.5));
+  hub.rotation.z=Math.PI/2;g.add(hub);
+  return g;
+}
+function glassMat(){return new THREE.MeshStandardMaterial({color:0x16324a,roughness:.12,metalness:.35});}
 function makeCar(color,isTruck){
   var grp=new THREE.Group();
-  var L=isTruck?8.5:4.4,W=isTruck?2.4:1.85;
-  var body=box(W,isTruck?2.5:.62,L,color,0,isTruck?1.75:.62,0,.35);grp.add(body);
+  var L=isTruck?8.5:4.55,W=isTruck?2.4:1.86;
+  var paint=new THREE.MeshStandardMaterial({color:color,roughness:.32,metalness:.28});
+  function pbox(w,h,d,x,y,z){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),paint);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;grp.add(m);return m;}
   if(isTruck){
-    grp.add(box(W*.96,1.15,1.7,0x1f6f8b,0,1.05,-L/2+.85,.35));
-    grp.add(box(W*.9,.62,.08,0x9fd8ef,0,1.35,-L/2-.02,.15));
-    var cargo=box(W,2.3,L-2.2,0xe8edf2,0,1.85,1.0,.6);grp.add(cargo);
-    var stripe=box(W+.02,.5,L-2.2,0xf59e0b,0,1.25,1.0,.6);grp.add(stripe);
+    /* cab with sloped windscreen + cargo box with ribs */
+    pbox(W*.96,.95,1.75,0,.82,-L/2+.88);
+    var cabTop=ellipsoid(W*.47,.48,.82,color,0,1.48,-L/2+.95,.35);grp.add(cabTop);
+    var shield=box(W*.84,.72,.07,0x16324a,0,1.42,-L/2+.18,.12);shield.rotation.x=.28;shield.material=glassMat();grp.add(shield);
+    [-1,1].forEach(function(side){
+      var win=box(.05,.55,1.15,0x16324a,side*(W/2-.01),1.48,-L/2+.95,.12);win.material=glassMat();grp.add(win);
+      grp.add(box(.16,.3,.07,0x1c2128,side*(W/2+.1),1.42,-L/2+.28,.5)); /* mirror */
+    });
+    grp.add(box(W*.7,.34,.08,0x222831,0,.62,-L/2-.02,.55)); /* grille */
+    var cargo=box(W,2.28,L-2.25,0xe9edf2,0,1.82,1.02,.55);grp.add(cargo);
+    for(var ri=0;ri<9;ri++)grp.add(box(W+.03,2.1,.05,0xd3d9e1,0,1.82,-1.85+ri*.68,.6));
+    grp.add(box(W+.02,.42,L-2.25,0xf59e0b,0,1.12,1.02,.5));
+    grp.add(box(W*.94,.16,.24,0x222831,0,.38,-L/2+.02,.6));
   }else{
-    var cabin=box(W*.86,.55,L*.48,0x14202e,0,1.18,.12,.15);grp.add(cabin);
-    grp.add(box(W*.9,.09,L*.42,color,0,1.49,.12,.35));
-    grp.add(box(W*.92,.16,.3,0x222831,0,.42,-L/2+.05,.6));
-    grp.add(box(W*.92,.16,.3,0x222831,0,.42,L/2-.05,.6));
+    /* sedan: extruded side profile — sloped nose, hood, cabin, trunk */
+    var sh=new THREE.Shape();
+    sh.moveTo(-L/2,.38);sh.quadraticCurveTo(-L/2-.04,.72,-L/2+.34,.82);
+    sh.quadraticCurveTo(-1.35,.92,-.92,1.02);sh.quadraticCurveTo(-.48,1.48,.18,1.5);
+    sh.quadraticCurveTo(.82,1.5,1.18,1.04);sh.quadraticCurveTo(1.9,.98,L/2-.18,.9);
+    sh.quadraticCurveTo(L/2+.02,.82,L/2,.55);sh.lineTo(L/2,.38);sh.lineTo(-L/2,.38);
+    var bodyGeo=new THREE.ExtrudeGeometry(sh,{depth:W-.24,bevelEnabled:true,bevelThickness:.12,bevelSize:.1,bevelSegments:3,steps:1});
+    var body=new THREE.Mesh(bodyGeo,paint);
+    body.rotation.y=Math.PI/2;body.position.x=-(W-.24)/2;body.castShadow=true;body.receiveShadow=true;grp.add(body);
+    /* glasshouse inset + pillars + roof */
+    var glass=ellipsoid(W*.40,.34,1.02,0x16324a,0,1.24,.14,.12);glass.material=glassMat();grp.add(glass);
+    var roof=ellipsoid(W*.38,.10,.78,color,0,1.5,.16,.32);grp.add(roof);
+    [-1,1].forEach(function(side){
+      grp.add(box(.05,.42,.09,color,side*(W/2-.1),1.26,-.62,.35));
+      grp.add(box(.05,.42,.09,color,side*(W/2-.1),1.26,.86,.35));
+      grp.add(box(.04,.05,1.9,0x11161d,side*(W/2+.01),.86,.05,.5)); /* door shut line */
+      grp.add(box(.04,.045,.3,0xd7dde6,side*(W/2+.02),.94,-.28,.35)); /* handles */
+      grp.add(box(.04,.045,.3,0xd7dde6,side*(W/2+.02),.94,.62,.35));
+      var mir=ellipsoid(.07,.09,.16,color,side*(W/2+.1),1.18,-.78,.35);grp.add(mir);
+      var arch=new THREE.Mesh(new THREE.CircleGeometry(.46,24),mat(0x0d1014,.9));
+      arch.position.set(side*(W/2+.005),.36,-1.42);arch.rotation.y=side*Math.PI/2;grp.add(arch);
+      var arch2=arch.clone();arch2.position.z=1.42;grp.add(arch2);
+    });
+    grp.add(box(W*.62,.2,.07,0x161c24,0,.58,-L/2-.05,.5)); /* grille */
+    grp.add(box(.52,.15,.04,0xf8fafc,0,.42,-L/2-.07,.5)); /* plates */
+    grp.add(box(.52,.15,.04,0xf8fafc,0,.62,L/2+.06,.5));
   }
-  var wheelGeo=new THREE.CylinderGeometry(isTruck?.5:.34,isTruck?.5:.34,.26,18);
-  var wheelMat=mat(0x14181d,.9);
-  var wz=isTruck?[-L/2+1.1,L/2-1.5,L/2-.6]:[-L/2+.85,L/2-.85];
+  var wz=isTruck?[-L/2+1.15,L/2-1.55,L/2-.62]:[-1.42,1.42];
   wz.forEach(function(z){[-1,1].forEach(function(side){
-    var w=new THREE.Mesh(wheelGeo,wheelMat);w.rotation.z=Math.PI/2;
-    w.position.set(side*(W/2-.05),isTruck?.5:.34,z);w.castShadow=true;grp.add(w);
+    var w=makeWheel(isTruck?.5:.36,.26);
+    w.position.set(side*(W/2-.04),isTruck?.5:.36,z);grp.add(w);
   });});
-  var headMat=new THREE.MeshStandardMaterial({color:0xfff6c9,emissive:0xffedb0,emissiveIntensity:.9});
+  var headMat=new THREE.MeshStandardMaterial({color:0xfff6c9,emissive:0xffedb0,emissiveIntensity:.95,roughness:.25});
   [-1,1].forEach(function(side){
-    var h=new THREE.Mesh(new THREE.BoxGeometry(.42,.18,.07),headMat);
-    h.position.set(side*W*.32,isTruck?.75:.72,-L/2-.02);grp.add(h);
+    var h=ellipsoid(.24,.1,.06,0xfff6c9,side*W*.33,isTruck?.78:.74,-L/2-.04,.25);h.material=headMat;grp.add(h);
   });
-  var brakeMat=new THREE.MeshStandardMaterial({color:0x7f1d2d,emissive:0xff2233,emissiveIntensity:.25});
+  var brakeMat=new THREE.MeshStandardMaterial({color:0x7f1d2d,emissive:0xff2233,emissiveIntensity:.25,roughness:.3});
   [-1,1].forEach(function(side){
-    var b=new THREE.Mesh(new THREE.BoxGeometry(.46,.18,.07),brakeMat);
-    b.position.set(side*W*.32,isTruck?.8:.78,L/2+.02);grp.add(b);
+    var b=ellipsoid(.26,.09,.06,0x7f1d2d,side*W*.33,isTruck?.82:.8,L/2+.04,.3);b.material=brakeMat;grp.add(b);
   });
   var hazardMat=new THREE.MeshStandardMaterial({color:0x7a4a00,emissive:0xffa500,emissiveIntensity:.15});
   [-1,1].forEach(function(side){[-1,1].forEach(function(end){
-    var hz=new THREE.Mesh(new THREE.BoxGeometry(.2,.14,.07),hazardMat);
-    hz.position.set(side*(W/2-.12),isTruck?.95:.66,end*(L/2+.03));grp.add(hz);
+    var hz=ellipsoid(.11,.07,.05,0x7a4a00,side*(W/2-.1),isTruck?.98:.66,end*(L/2+.03),.4);hz.material=hazardMat;grp.add(hz);
   });});
   var dmgRear=damageCluster();dmgRear.position.set(0,0,L/2+.04);grp.add(dmgRear);
   var dmgFront=damageCluster();dmgFront.position.set(0,0,-L/2-.04);dmgFront.rotation.y=Math.PI;grp.add(dmgFront);
@@ -873,20 +929,46 @@ function makeCar(color,isTruck){
 function makePedestrian(){
   var grp=new THREE.Group();
   var inner=new THREE.Group();grp.add(inner);
+  var skin=0xb97f56,shirt=0xff7b1c,pants=0x243b6b;
+  /* legs: thigh + shin + shoe, pivoted at hip for a natural stride */
   var legs=new THREE.Group();
   [-1,1].forEach(function(side){
-    var leg=box(.16,.72,.16,0x243b6b,side*.13,.36,0,.8);leg.geometry.translate(0,-.3,0);leg.position.y=.72;legs.add(leg);
+    var leg=new THREE.Group();leg.position.set(side*.11,.92,0);
+    leg.add(limb(0,0,0,0,-.44,.03,.085,.065,pants,.85));
+    leg.add(limb(0,-.44,.03,0,-.86,-.02,.06,.045,pants,.85));
+    var shoe=ellipsoid(.07,.045,.15,0x1f2937,0,-.9,-.06,.6);leg.add(shoe);
+    legs.add(leg);
   });
   inner.add(legs);
-  var torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.5,4,10),mat(0xff7b1c,.7));
-  torso.position.y=1.12;torso.castShadow=true;inner.add(torso);
-  var head=new THREE.Mesh(new THREE.SphereGeometry(.21,16,12),mat(0xc98d64,.65));
-  head.position.y=1.72;head.castShadow=true;inner.add(head);
-  inner.add(box(.42,.5,.2,0x2563eb,0,1.18,.3,.7));
+  /* torso with shoulders, waist and hi-vis stripe */
+  var torso=ellipsoid(.24,.34,.155,shirt,0,1.22,0,.75);inner.add(torso);
+  inner.add(ellipsoid(.26,.13,.16,shirt,0,1.47,0,.75));
+  inner.add(box(.47,.07,.33,0xfde68a,0,1.18,0,.5));
+  inner.add(ellipsoid(.2,.1,.14,pants,0,.94,0,.85));
+  /* arms: upper + forearm + hand, pivoted at shoulder, swing opposite legs */
+  var arms=new THREE.Group();
   [-1,1].forEach(function(side){
-    var arm=box(.12,.62,.12,0xff7b1c,side*.38,1.12,0,.7);arm.rotation.z=side*.18;inner.add(arm);
+    var arm=new THREE.Group();arm.position.set(side*.27,1.48,0);
+    arm.add(limb(0,0,0,side*.05,-.34,.02,.065,.052,shirt,.75));
+    arm.add(limb(side*.05,-.34,.02,side*.07,-.62,-.03,.048,.04,skin,.65));
+    arm.add(ellipsoid(.045,.075,.05,skin,side*.07,-.68,-.03,.65));
+    arms.add(arm);
   });
-  grp.userData={legs:legs,inner:inner};
+  inner.add(arms);
+  /* head: skull, jaw, hair, ears, nose — human proportions (~1.78m) */
+  inner.add(limb(0,1.5,0,0,1.62,0,.055,.05,skin,.65));
+  var head=ellipsoid(.115,.145,.125,skin,0,1.74,0,.6);inner.add(head);
+  inner.add(ellipsoid(.09,.07,.1,skin,0,1.64,-.02,.6));
+  var hair=ellipsoid(.12,.1,.13,0x2b211b,0,1.83,.025,.9);inner.add(hair);
+  inner.add(ellipsoid(.035,.05,.06,skin,0,1.72,-.125,.6)); /* nose */
+  [-1,1].forEach(function(side){
+    inner.add(ellipsoid(.025,.045,.035,skin,side*.115,1.74,0,.65)); /* ears */
+    inner.add(ellipsoid(.016,.02,.012,0x1a120c,side*.045,1.77,-.118,.4)); /* eyes */
+  });
+  /* rounded backpack */
+  var pack=ellipsoid(.19,.27,.11,0x2563eb,0,1.24,.22,.7);inner.add(pack);
+  inner.add(box(.3,.06,.05,0x1d4ed8,0,1.44,.24,.7));
+  grp.userData={legs:legs,arms:arms,inner:inner};
   scene.add(grp);return grp;
 }
 var busLightMat=null,ambMats=null;
@@ -898,8 +980,7 @@ function makeBus(){
   [-1,1].forEach(function(side){
     grp.add(box(.06,.7,7.6,0x1f3a5f,side*1.26,2.05,0,.2));
     [-3.1,3.1].forEach(function(z){
-      var w=new THREE.Mesh(new THREE.CylinderGeometry(.48,.48,.3,18),mat(0x14181d,.9));
-      w.rotation.z=Math.PI/2;w.position.set(side*1.15,.48,z);w.castShadow=true;grp.add(w);
+      var w=makeWheel(.48,.3);w.position.set(side*1.15,.48,z);grp.add(w);
     });
   });
   var rear=new THREE.Mesh(new THREE.BoxGeometry(2.3,1.15,.07),
@@ -916,17 +997,44 @@ function makeBus(){
   allCars.push(grp);scene.add(grp);return grp;
 }
 function makeCamel(){
-  var grp=new THREE.Group();var fur=mat(0xb08954,.9);
-  var body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,1.15,4,10),fur);
-  body.rotation.x=Math.PI/2;body.position.y=1.55;body.castShadow=true;grp.add(body);
-  var hump=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10),fur);
-  hump.scale.set(.8,.85,1);hump.position.set(0,2.0,-.05);hump.castShadow=true;grp.add(hump);
-  var neck=box(.24,1.05,.3,0xb08954,0,1.95,-.95,.9);neck.rotation.x=-.55;grp.add(neck);
-  var head=box(.26,.3,.62,0xa67c4e,0,2.42,-1.32,.9);grp.add(head);
-  [[-.26,-.62],[.26,-.62],[-.26,.62],[.26,.62]].forEach(function(q){
-    var leg=box(.15,1.35,.15,0xa67c4e,q[0],.68,q[1],.9);grp.add(leg);
+  var grp=new THREE.Group();
+  var fur=0xb08954,furD=0x9a7443,furL=0xc49a63;
+  /* barrel body with chest and rump, single dromedary hump */
+  grp.add(ellipsoid(.42,.46,.98,fur,0,1.62,0,.92));
+  grp.add(ellipsoid(.38,.44,.42,fur,0,1.58,-.72,.92));
+  grp.add(ellipsoid(.39,.45,.42,fur,0,1.6,.72,.92));
+  var hump=ellipsoid(.3,.42,.5,furD,0,2.12,-.02,.95);grp.add(hump);
+  grp.add(ellipsoid(.34,.3,.72,furL,0,1.34,.05,.92)); /* belly */
+  /* S-curved neck: tapered segments rising then forward */
+  grp.add(limb(0,1.78,-.82,0,2.18,-1.08,.21,.16,fur,.92));
+  grp.add(limb(0,2.18,-1.08,0,2.52,-1.18,.155,.125,fur,.92));
+  grp.add(limb(0,2.52,-1.18,0,2.66,-1.38,.12,.1,fur,.92));
+  /* head: skull, long muzzle, jaw, ears, eyes, nostrils */
+  grp.add(ellipsoid(.14,.17,.24,fur,0,2.68,-1.5,.9));
+  grp.add(ellipsoid(.1,.11,.3,furL,0,2.6,-1.78,.9));
+  grp.add(ellipsoid(.085,.07,.24,furD,0,2.5,-1.74,.9));
+  [-1,1].forEach(function(side){
+    var ear=ellipsoid(.045,.09,.06,furD,side*.11,2.86,-1.38,.95);ear.rotation.z=side*.4;grp.add(ear);
+    grp.add(ellipsoid(.028,.035,.028,0x241708,side*.125,2.74,-1.58,.35)); /* eye */
+    grp.add(ellipsoid(.02,.016,.03,0x4a3319,side*.045,2.64,-2.04,.6)); /* nostril */
   });
-  var tail=box(.07,.7,.07,0x8a6a3e,0,1.45,.92,.9);tail.rotation.x=.35;grp.add(tail);
+  /* legs: upper, cannon, fetlock, two-toed foot; pivoted for pacing gait */
+  var legs=new THREE.Group();
+  [[-.25,-.68],[.25,-.68],[-.25,.68],[.25,.68]].forEach(function(q){
+    var leg=new THREE.Group();leg.position.set(q[0],1.42,q[1]);
+    leg.add(limb(0,0,0,0,-.62,.04,.115,.07,fur,.92));
+    leg.add(limb(0,-.62,.04,0,-1.18,-.02,.062,.048,furD,.92));
+    leg.add(limb(0,-1.18,-.02,0,-1.36,-.06,.045,.04,furD,.92));
+    [-1,1].forEach(function(side){
+      leg.add(ellipsoid(.055,.04,.11,0x6e5230,side*.055,-1.4,-.1,.9)); /* toes */
+    });
+    legs.add(leg);
+  });
+  grp.add(legs);
+  /* tail with tuft */
+  grp.add(limb(0,1.86,1.02,0,1.28,1.18,.04,.028,furD,.95));
+  grp.add(ellipsoid(.055,.14,.055,0x5d4226,0,1.18,1.2,.95));
+  grp.userData={legs:legs};
   scene.add(grp);return grp;
 }
 function makeAmbulance(){
@@ -941,8 +1049,7 @@ function makeAmbulance(){
      mat(0x991b1b)]);
   rear.position.set(0,1.85,3.64);grp.add(rear);
   [-1,1].forEach(function(side){[-2.9,2.5].forEach(function(z){
-    var w=new THREE.Mesh(new THREE.CylinderGeometry(.44,.44,.28,18),mat(0x14181d,.9));
-    w.rotation.z=Math.PI/2;w.position.set(side*1.05,.44,z);w.castShadow=true;grp.add(w);
+    var w=makeWheel(.44,.28);w.position.set(side*1.05,.44,z);grp.add(w);
   });});
   ambMats={
     red:new THREE.MeshStandardMaterial({color:0x450a0a,emissive:0xff2222,emissiveIntensity:.2}),
@@ -1787,6 +1894,8 @@ function autopilotStep(dt){
   input.brake=state.speed>desired+3;
   input.left=state.x>targetX+.22;
   input.right=state.x<targetX-.22;
+  if(s>TURN_R-30&&s<TURN_R+34){input.right=true;input.left=false;}
+  if(s>TURN_L-30&&s<TURN_L+34){input.left=true;input.right=false;}
   if(s>=3410&&state.speed<=6){state.parkedSecure=true;finishMission("arrived");}
 }
 
@@ -1819,17 +1928,47 @@ function step(dt){
   var lat=state.steer*Math.min(1,state.speed/36)*3.6;
   if(state.skid>0){state.skid-=dt;lat+=Math.sin(state.elapsed*9)*1.7;}
   state.prevX=state.x;
-  /* turning: steering into the turn keeps the lane, otherwise drift outward */
-  [[TURN_R,1],[TURN_L,-1]].forEach(function(tn){
-    if(state.s>tn[0]-20&&state.s<tn[0]+38&&state.speed>4){
+  /* Manual steering gate: the route never turns the car by itself.
+     Progress through each turn is earned only by holding the correct
+     steering input while moving. Without it the car runs straight to
+     the shoulder, scrubs speed and stops safely at the turn mouth;
+     steering correctly then completes the turn and rejoins the route. */
+  var turnCap=Infinity;
+  [[TURN_R,1,"right"],[TURN_L,-1,"left"]].forEach(function(tn){
+    if(state.s>tn[0]-30&&state.s<tn[0]+40){
       var steeringIn=tn[1]>0?input.right:input.left;
-      if(!steeringIn)lat-=tn[1]*1.15*Math.min(1,state.speed/38);
+      var wrongSteer=tn[1]>0?input.left:input.right;
+      if(steeringIn&&state.speed>3&&state.turnProgress[tn[2]]<1){
+        state.turnProgress[tn[2]]=Math.min(1,state.turnProgress[tn[2]]+dt*.62*Math.min(1,state.speed/22));
+        if(state.turnProgress[tn[2]]>=1&&!state.flags[tn[2]+"Steered"]){
+          state.flags[tn[2]+"Steered"]=true;
+          goodNote(tn[1]>0?"وجّهت السيارة يمينًا بنفسك وأكملت المنعطف ✓":"وجّهت السيارة يسارًا بنفسك وأكملت المنعطف ✓",
+            tn[1]>0?"You steered right yourself and completed the turn ✓":"You steered left yourself and completed the turn ✓");
+        }
+      }else if(wrongSteer&&state.speed>3){
+        state.turnProgress[tn[2]]=Math.max(0,state.turnProgress[tn[2]]-dt*.35);
+      }
+      if(state.turnProgress[tn[2]]<1){
+        turnCap=Math.min(turnCap,tn[0]+4+state.turnProgress[tn[2]]*30);
+        if(!steeringIn&&state.speed>4)lat-=tn[1]*2.1*Math.min(1,state.speed/38);
+        if(state.s>=tn[0]+2&&state.turnProgress[tn[2]]<.35&&!state.flags[tn[2]+"Missed"]){
+          state.flags[tn[2]+"Missed"]=true;
+          deduct(10,tn[1]>0?"لم توجّه السيارة يمينًا عند المنعطف ففاتك المسار — وجّه بنفسك للعودة":"لم توجّه السيارة يسارًا عند المنعطف ففاتك المسار — وجّه بنفسك للعودة",
+            tn[1]>0?"You did not steer right at the turn and missed the route — steer yourself to rejoin":"You did not steer left at the turn and missed the route — steer yourself to rejoin");
+        }
+      }
     }
   });
   state.x=Math.max(-6.3,Math.min(6.3,state.x+lat*dt));
   var v=state.speed/3.6;
   state.prevS=state.s;
   state.s+=v*dt;
+  if(state.s>turnCap){
+    state.s=turnCap;
+    /* safe stop at the turn mouth instead of auto-turning */
+    state.speed=Math.max(0,state.speed-34*dt);
+    if(state.speed<7&&input.gas)state.speed=7; /* creep only while steering in */
+  }
   /* indicator click + auto-cancel */
   if(state.indicator||state.hazards){
     var phase=(state.elapsed%1)<.52;
@@ -2042,6 +2181,11 @@ function updateEvents(dt,v,wet){
     if(ped&&ped.userData.legs){
       ped.userData.legs.children[0].rotation.x=Math.sin(P.t*7)*.55;
       ped.userData.legs.children[1].rotation.x=-Math.sin(P.t*7)*.55;
+      if(ped.userData.arms){
+        ped.userData.arms.children[0].rotation.x=-Math.sin(P.t*7)*.45;
+        ped.userData.arms.children[1].rotation.x=Math.sin(P.t*7)*.45;
+      }
+      if(ped.userData.inner)ped.userData.inner.position.y=Math.abs(Math.sin(P.t*7))*.035;
     }
   }
   if(ped)placeOnRoute(ped,1250,P.x,0);
@@ -2189,7 +2333,15 @@ function updateEvents(dt,v,wet){
   }
   if(npc.camels)npc.camels.forEach(function(c,i){
     placeOnRoute(c,CAM.ss[i],CAM.xs[i],Math.PI/2);
-    c.position.y=Math.abs(Math.sin(state.elapsed*3.2+i*2))*.05;
+    var gait=CAM.phase==="cross"?state.elapsed*2.6+i*2.1:i*2.1;
+    c.position.y=CAM.phase==="cross"?Math.abs(Math.sin(gait))*.045:0;
+    if(c.userData.legs){
+      var sw=CAM.phase==="cross"?.34:0;
+      c.userData.legs.children[0].rotation.x=Math.sin(gait)*sw;       /* front-left + rear-left pace together */
+      c.userData.legs.children[2].rotation.x=Math.sin(gait)*sw;
+      c.userData.legs.children[1].rotation.x=-Math.sin(gait)*sw;
+      c.userData.legs.children[3].rotation.x=-Math.sin(gait)*sw;
+    }
   });
   /* ---- roundabout ---- */
   var RB=ev.round;
@@ -2664,6 +2816,15 @@ function frame(now){
       camera.lookAt(lk[0],lk[1],lk[2]);
     }else{
       var lookP=routePoint(state.s+26,state.x*.8+glance,1.02);
+      /* view heading follows the trainee's own steering, not the route:
+         before steering in, the car looks straight ahead past the turn */
+      [[TURN_R,"right",0,-1],[TURN_L,"left",1,0]].forEach(function(tn){
+        if(state.s>tn[0]-30&&state.s<tn[0]+40&&state.turnProgress[tn[1]]<1){
+          var t=state.turnProgress[tn[1]];t=t*t*(3-2*t);
+          var straight=[camP[0]+tn[2]*26+glance*(tn[1]==="right"?1:0),1.02,camP[2]+tn[3]*26+glance*(tn[1]==="left"?1:0)];
+          lookP=[straight[0]+(lookP[0]-straight[0])*t,1.02,straight[2]+(lookP[2]-straight[2])*t];
+        }
+      });
       camera.lookAt(lookP[0],lookP[1],lookP[2]);
     }
     if(wheelMesh)wheelMesh.rotation.z=-state.steer*1.85;
