@@ -123,9 +123,15 @@ export async function ensureAdditiveSchema(): Promise<{
     let drivingScenarioMissing = false;
     try {
       const found = await client.execute({
-        sql: `SELECT "code" FROM "FireScenario" WHERE "code" = ? LIMIT 1`,
+        sql: `SELECT "code" FROM "FireScenario"
+              WHERE "code" = ? AND "status" = 'PUBLISHED'
+                AND "isActive" = 1 AND "deletedAt" IS NULL
+              LIMIT 1`,
         args: ["DEFENSIVE_DRIVING"],
       });
+      // Missing OR present-but-invisible (unpublished/inactive/deleted)
+      // both need the ensure-stages repair; otherwise the approved
+      // Defensive Driving course silently vanishes from the catalog.
       drivingScenarioMissing = found.rows.length === 0;
     } catch {
       drivingScenarioMissing = false;

@@ -1815,6 +1815,15 @@ export async function ensureBuiltInStagesOnly() {
       absent += 1;
       continue;
     }
+    if (spec.code === "DEFENSIVE_DRIVING") {
+      // The approved driving course must stay visible in the catalog:
+      // repair a present-but-unpublished/inactive/deleted row instead
+      // of only syncing its stages. Attempts/results are untouched.
+      await db.fireScenario.update({
+        where: { id: scenario.id },
+        data: { status: "PUBLISHED", isActive: true, deletedAt: null, publishedAt: new Date() },
+      });
+    }
     await syncBuiltInScenarioStages(scenario.id, spec);
     synced += 1;
   }
