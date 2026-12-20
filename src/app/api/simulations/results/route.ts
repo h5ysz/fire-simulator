@@ -5,7 +5,7 @@ import { passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultSta
 import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simulations/trainer-attribution";
 import { isAdmin } from "@/lib/simulations/ownership";
 import { buildCompanyWorkbook, companyQuestionsFromAnswers } from "@/lib/simulations/company-export";
-import { groupPeriodFor, riyadhDayRange } from "@/lib/simulations/group-report";
+import { riyadhDayRange } from "@/lib/simulations/group-report";
 
 export async function GET(request: Request) {
   return handle(async () => {
@@ -22,8 +22,6 @@ export async function GET(request: Request) {
     const groupDate = searchParams.get("groupDate");
     const groupRange = groupDate ? riyadhDayRange(groupDate) : null;
     if (groupDate && !groupRange) return fail("Invalid group report date", 400, "VALIDATION");
-    const groupPeriod = searchParams.get("groupPeriod");
-    if (groupPeriod && !["ALL", "MORNING", "EVENING"].includes(groupPeriod)) return fail("Invalid group report period", 400, "VALIDATION");
     // Admin-only trainer filter; a trainer's scope already limits them to
     // their own rows, so the parameter can never widen their view.
     const trainerId = isAdmin(auth.user) ? searchParams.get("trainerId") : null;
@@ -111,8 +109,7 @@ export async function GET(request: Request) {
       result: row.result ? { ...row.result, passed: withdrawn ? false : passedForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.passed, row.result.grade) ?? row.result.passed, grade: gradeForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.grade) } : null,
       };
     });
-    const byPeriod = groupDate && groupPeriod && groupPeriod !== "ALL" ? mapped.filter((row) => groupPeriodFor(row.submittedAt) === groupPeriod) : mapped;
-    const byOutcome = outcome === "WITHDRAWN" ? byPeriod.filter((row) => row.withdrawn) : outcome === "FAIL" ? byPeriod.filter((row) => !row.withdrawn) : byPeriod;
+    const byOutcome = outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn) : outcome === "FAIL" ? mapped.filter((row) => !row.withdrawn) : mapped;
     const rows = trainerId ? byOutcome.filter((row) => trainerFilterKey(row.trainer) === trainerId) : byOutcome;
 
     if (format === "xlsx") {
