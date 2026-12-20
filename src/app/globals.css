@@ -352,7 +352,22 @@ body .brand-score [class~="text-rose"] { color: var(--color-rose) !important; }
     position: absolute !important; inset: 20mm auto auto 50% !important;
     transform: translateX(-50%); width: 150mm; background:#fff !important; color:#111 !important;
   }
-  @page {
-    margin: 14mm;
+  body:has(.group-report) * { visibility: hidden !important; }
+  body:has(.group-report) .group-report,
+  body:has(.group-report) .group-report * { visibility: visible !important; }
+  body:has(.group-report) .group-report {
+    position: absolute !important; inset: 0 auto auto 0 !important;
+    width: 100% !important; box-shadow: none !important;
   }
+  .group-report-table { min-width: 0 !important; font-size: 10px !important; }
+  .group-report-table thead { display: table-header-group; }
+  .group-report-table tr { break-inside: avoid; }
+  @page {
+    margin: 12mm;
+  }
+  @page group-report {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  .group-report { page: group-report; }
 }

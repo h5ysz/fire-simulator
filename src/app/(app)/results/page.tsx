@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   Filter,
+  Printer,
   Search,
   ShieldAlert,
   Trash2,
@@ -300,6 +301,13 @@ export default function ResultsPage() {
               <Download className="h-4 w-4" />
               {t("Company Excel form", "نموذج الشركة Excel")}
             </a>
+            <Link
+              href={`/results/group${courseFilter !== "ALL" ? `?course=${courseFilter}` : ""}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-ember/40 px-3.5 py-2.5 text-sm font-semibold text-ember hover:border-ember/70 hover:text-white"
+            >
+              <Printer className="h-4 w-4" />
+              {t("Group report", "تقرير جماعي")}
+            </Link>
             <Button onClick={() => setAssignOpen(true)}>
               <CalendarPlus className="h-4 w-4" />
               {t("Assign practical", "تعيين تدريب")}
