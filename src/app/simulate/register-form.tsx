@@ -18,6 +18,7 @@ interface SessionView {
   trainerId?: string | null;
   trainerName?: string | null;
   course?: string | null;
+  courseSessionId?: string | null;
 }
 
 const EMPTY = {
@@ -35,11 +36,17 @@ export function RegisterForm({
   trainerName = null,
   invalidTrainerCode = false,
   course = null,
+  trainerId = null,
+  openSessionId = null,
+  openSessionCourse = null,
 }: {
   trainerCode?: string | null;
   trainerName?: string | null;
   invalidTrainerCode?: boolean;
   course?: "FIRE" | "DRIVING" | null;
+  trainerId?: string | null;
+  openSessionId?: string | null;
+  openSessionCourse?: "FIRE" | "DRIVING" | null;
 }) {
   const { t, isAr } = useI18n();
   const router = useRouter();
@@ -163,8 +170,27 @@ export function RegisterForm({
           </div>
         )}
 
-        {registered && !loading && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky/25 bg-sky/5 p-3">
+        {registered && !loading && (() => {
+          // Stale registration: this device registered earlier under a
+          // different trainer QR, a different course, or an older
+          // course session of the SAME trainer. Continuing silently
+          // would attribute the result to the wrong sitting, so the
+          // primary action becomes re-registering under this QR.
+          const effectiveCourse = course ?? openSessionCourse;
+          const stale =
+            (trainerId != null && registered.trainerId !== trainerId) ||
+            (openSessionId != null && registered.courseSessionId !== openSessionId) ||
+            (effectiveCourse != null && registered.course != null && registered.course !== effectiveCourse);
+          return (
+          <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${stale ? "border-amber/50 bg-amber/10" : "border-sky/25 bg-sky/5"}`}>
+            {stale && (
+              <p className="w-full text-sm font-bold text-amber">
+                {t(
+                  "You are registered from an earlier session. Register again under this trainer/course so your result is recorded in the right session.",
+                  "أنت مسجّل من جلسة سابقة. سجّل من جديد عند هذا المدرب/الدورة حتى تُحسب نتيجتك في الدورة الصحيحة.",
+                )}
+              </p>
+            )}
             <div className="text-sm">
               <p className="font-bold text-white">{registered.traineeName}</p>
               <p className="text-xs subtle" dir="ltr">
@@ -172,13 +198,19 @@ export function RegisterForm({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={() => router.push("/simulate/rooms")}>
-                {t("Continue to rooms", "المتابعة إلى الغرف")}
-                <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
-              </Button>
-              {((trainerCode && registered.trainerName !== trainerName) || (course && registered.course !== course)) && (
-                <Button variant="secondary" size="sm" onClick={() => void submitRegistered()} disabled={busy}>
-                  {trainerName ? t(`Register under ${trainerName}`, `التسجيل عند ${trainerName}`) : t("Register for this course", "التسجيل في هذه الدورة")}
+              {stale ? (
+                <>
+                  <Button size="sm" onClick={() => void submitRegistered()} disabled={busy}>
+                    {trainerName ? t(`Register under ${trainerName}`, `التسجيل عند ${trainerName}`) : t("Register for this course", "التسجيل في هذه الدورة")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => router.push("/simulate/rooms")}>
+                    {t("Continue with old registration", "المتابعة بالتسجيل القديم")}
+                  </Button>
+                </>
+              ) : (
+                <Button variant="secondary" size="sm" onClick={() => router.push("/simulate/rooms")}>
+                  {t("Continue to rooms", "المتابعة إلى الغرف")}
+                  <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                 </Button>
               )}
               <Button variant="ghost" size="sm" onClick={() => void changeDetails()} disabled={busy}>
@@ -186,7 +218,8 @@ export function RegisterForm({
               </Button>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {!registered && (
           <form onSubmit={(event) => void submit(event)} className="grid gap-4 sm:grid-cols-2">

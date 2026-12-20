@@ -165,7 +165,10 @@ function columnName(index: number): string {
 }
 
 function excelDate(date: Date): number {
-  return date.getTime() / 86_400_000 + 25_569;
+  // Excel serials are naive local time: render Asia/Riyadh wall time
+  // (UTC+3, no DST) so the company system shows the real course time,
+  // not UTC three hours earlier.
+  return (date.getTime() + 3 * 60 * 60 * 1000) / 86_400_000 + 25_569;
 }
 
 export function companySheetXml(rows: CompanyCell[][]): string {

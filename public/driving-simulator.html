@@ -29,7 +29,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .pmark{position:absolute;top:-3px;width:3px;height:14px;background:#fff;border-radius:2px;opacity:.75}
 #objective{align-self:center;background:var(--panel2);border:1px solid var(--amber);color:#fff;border-radius:12px;padding:8px 16px;font-size:16px;font-weight:800;text-align:center;max-width:min(92vw,720px);box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #objective small{display:block;font-size:12px;color:var(--dim);font-weight:600;margin-top:2px}
-#toasts{position:absolute;top:150px;inset-inline-start:10px;display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none;max-width:min(78vw,380px)}
+#toasts{position:absolute;top:150px;inset-inline-end:10px;display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none;max-width:min(78vw,380px)}
 .toast{background:var(--panel2);border:1px solid var(--line);border-inline-start:5px solid var(--green);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:700;animation:tin .25s ease}
 .toast.bad{border-inline-start-color:var(--red)}
 .toast.warn{border-inline-start-color:var(--amber)}
@@ -63,7 +63,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 #previewBar .pv-title{font-size:11px;font-weight:900;color:var(--amber);text-align:center}
 #previewBar button{background:#22314d;border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-weight:800;font-size:12.5px;min-height:40px}
 #previewBar button.on{border-color:var(--amber);color:var(--amber)}
-#phoneUI{position:absolute;bottom:215px;inset-inline-end:14px;z-index:9;display:none;background:#101828;border:2px solid var(--blue);border-radius:18px;padding:14px;text-align:center;width:192px;box-shadow:0 10px 30px rgba(0,0,0,.6);animation:ring .5s ease infinite alternate}
+#phoneUI{position:absolute;bottom:215px;inset-inline-start:14px;z-index:9;display:none;background:#101828;border:2px solid var(--blue);border-radius:18px;padding:14px;text-align:center;width:192px;box-shadow:0 10px 30px rgba(0,0,0,.6);animation:ring .5s ease infinite alternate}
 #phoneUI.on{display:block}
 @keyframes ring{from{transform:rotate(-1.2deg)}to{transform:rotate(1.2deg)}}
 #phoneUI .ph-ic{font-size:34px}
@@ -83,7 +83,21 @@ h1{margin:0 0 4px;font-size:clamp(24px,5vw,36px);text-align:center;line-height:1
 .meta b{display:block;font-size:19px;color:var(--amber)}
 .meta span{font-size:12px;color:var(--dim);font-weight:700}
 h2{font-size:18px;margin:16px 0 8px;color:var(--amber)}
-.journey{margin:0;padding-inline-start:22px;line-height:1.9;font-size:15px}.guideGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.guide{background:#0d1930;border:1px solid var(--line);border-radius:12px;padding:10px 12px}.guide h2{margin:0 0 4px;font-size:15px}.guide p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.65}@media(max-width:560px){.guideGrid{grid-template-columns:1fr}}details{margin-top:10px}summary{cursor:pointer;color:var(--amber);font-weight:900;padding:8px 0}
+.journey{margin:0;padding-inline-start:22px;line-height:1.9;font-size:15px}
+.briefBox{background:#0d1930;border:2px solid var(--amber);border-radius:16px;padding:14px 16px 12px;margin:12px 0 4px;text-align:start}
+.briefBox>h2{margin:0 0 4px;font-size:19px;text-align:center}
+.briefBox .briefLead{margin:0 0 10px;text-align:center;color:var(--dim);font-size:13.5px;font-weight:700;line-height:1.6}
+.briefCols{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.briefCols section{background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+.briefCols h3,.briefBox>h3{margin:0 0 4px;font-size:15px;color:var(--amber)}
+.briefBox>h3{margin:12px 0 6px;font-size:16px}
+.briefCols p,.briefBox>p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.7;font-weight:600}
+.steps{list-style:none;counter-reset:step;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.steps li{counter-increment:step;position:relative;background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:12px;padding:9px 12px;padding-inline-start:46px;color:#e8eef7;font-size:13.5px;line-height:1.65;font-weight:700}
+.steps li::before{content:counter(step);position:absolute;inset-inline-start:10px;top:9px;width:27px;height:27px;border-radius:50%;background:var(--amber);color:#1a1200;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center}
+.briefTips{margin-top:10px;background:rgba(255,183,3,.1);border:1px solid rgba(255,183,3,.55);border-radius:12px;padding:9px 12px;color:#ffe9b0;font-size:13.5px;line-height:1.75;font-weight:700}
+.briefBox .keys{margin:8px 0 0}
+@media(max-width:640px){.briefCols,.steps{grid-template-columns:1fr}.briefBox{padding:12px 12px 10px}}details{margin-top:10px}summary{cursor:pointer;color:var(--amber);font-weight:900;padding:8px 0}
 .rubric{width:100%;border-collapse:collapse;font-size:14px}
 .rubric td{border-bottom:1px solid rgba(255,255,255,.1);padding:7px 6px;vertical-align:top}
 .rubric td.pts{text-align:end;font-weight:900;color:#ff8fa3;white-space:nowrap;width:64px}
@@ -173,14 +187,163 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #phoneUI{bottom:150px}
   .card{padding:14px 18px}
 }
-.overlay{overflow:hidden;padding:10px}
+.overlay{overflow:hidden;padding:10px;padding-bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .card{max-height:calc(100dvh - 20px);overflow-y:auto;padding:14px 18px 16px;margin:auto}
-#startBtn{position:sticky;bottom:0;z-index:2;box-shadow:0 -12px 24px rgba(0,0,0,.5)}
-.resultBtns{position:sticky;bottom:0;background:var(--panel2);padding:10px 0 2px;z-index:2}
+#startBtn{position:sticky;bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));z-index:2;box-shadow:0 -12px 24px rgba(0,0,0,.5)}
+.resultBtns{position:sticky;bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));background:var(--panel2);padding:10px 0 2px;z-index:2}
 @media (max-height:760px){.card .sub{font-size:13.5px;line-height:1.55}.metaGrid{margin:8px 0}.journey li{margin:4px 0}}
-
-@media (max-width:360px){.act{font-size:11.5px!important;padding:7px 5px!important;min-height:48px!important}.pedal{width:66px!important;height:66px!important;font-size:11.5px!important}#objective{font-size:12.5px!important;max-width:94vw}.chip{font-size:11.5px!important;padding:4px 7px!important}.mirror{width:46vw}}
-@media (min-width:430px) and (max-aspect-ratio:3/4){.act{font-size:14.5px;min-height:54px}.pedal{width:86px;height:86px}}
+/* ===== Responsive HUD: phones 320/360/390/430, portrait + landscape =====
+   --hud-h / --controls-h are measured in JS (ResizeObserver) so floating
+   pieces (exit, mirrors, toasts, hazard, phone, trainer tools) always sit
+   clear of the top HUD and the bottom control bar instead of overlapping. */
+#toasts{top:auto;bottom:calc(var(--controls-h,176px) + 10px);max-width:min(72vw,360px)}
+.toast{font-size:13.5px;line-height:1.45}
+#hazardBanner{bottom:calc(var(--controls-h,176px) + 10px);width:max-content}
+#phoneUI{bottom:calc(var(--controls-h,176px) + 10px)}
+#app:has(#hazardBanner.on) #toasts,#app:has(#hazardBanner.on) #phoneUI{bottom:calc(var(--controls-h,176px) + 118px)}
+#app:has(#phoneUI.on) #toasts{visibility:hidden}
+#actionBar .act{min-width:0;text-align:center;line-height:1.3;justify-content:center}
+#actionBar .act .ic{flex:none}
+#actionBar .act span{min-width:0;overflow-wrap:break-word}
+.pedal{flex:none}
+#exitBtn{min-height:46px}
+#previewBar button{min-height:44px}
+/* --- Portrait phones --- */
+@media (orientation:portrait) and (max-width:600px){
+  #hud{padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px));gap:6px}
+  .hudrow{gap:6px}
+  .chip{font-size:13px;padding:5px 9px;border-radius:9px}
+  .chip small{font-size:9.5px}
+  #speedChip{font-size:20px;min-width:66px}
+  #progressWrap{padding:6px 9px 8px;border-radius:9px}
+  #progressLabel{justify-content:center;font-size:12px}
+  #progressLabel span:first-child{display:none}
+  #objective{font-size:14px;line-height:1.45;padding:7px 12px;max-width:100%;border-radius:11px}
+  #objective small{font-size:11.5px;line-height:1.45}
+  #exitBtn{top:calc(var(--hud-h,148px) + 7px);inset-inline-end:max(8px,env(safe-area-inset-right,0px));font-size:13.5px;padding:8px 13px;border-radius:10px}
+  html[dir="rtl"] #exitBtn{inset-inline-end:auto;left:max(8px,env(safe-area-inset-left,0px))}
+  .mirror{top:calc(var(--hud-h,148px) + 60px);width:42.5vw;border-width:4px;border-radius:14px}
+  body.mirrors-big .mirror{width:46vw}
+  #mirrorL{left:max(8px,env(safe-area-inset-left,0px))}
+  #mirrorR{right:max(8px,env(safe-area-inset-right,0px))}
+  .mirrorLabel{font-size:12.5px;padding:2px 12px}
+  .mirrorWarn{font-size:13px}
+  #app:has(#actionBar.prep) .mirror{width:34vw}
+  body.mirrors-big #app:has(#actionBar.prep) .mirror{width:38vw}
+  #controls{--pedal:clamp(64px,20.5vw,82px);padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}
+  #actionBar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:8px;max-height:calc(100dvh - var(--hud-h,148px) - var(--pedal) - 134px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  #actionBar .act{flex:none;font-size:13px;padding:8px 6px;min-height:52px;gap:5px;border-radius:12px}
+  #actionBar .act .ic{font-size:17px}
+  #finishBtn{grid-column:1/-1;font-size:16px;min-height:56px}
+  #driveRow{gap:8px}
+  .cluster{gap:8px}
+  .pedal{width:var(--pedal);height:var(--pedal);font-size:13.5px;border-width:3px}
+  .pedal .ic{font-size:23px}
+  #toasts{inset-inline-end:max(8px,env(safe-area-inset-left,0px));max-width:min(74vw,340px)}
+  #hazardBanner{max-width:calc(100vw - 16px);font-size:16px;padding:11px 16px}
+  #phoneUI{inset-inline-start:max(8px,env(safe-area-inset-right,0px));width:min(188px,57vw);padding:10px}
+  #phoneUI .ph-ic{font-size:26px}
+  #phoneUI p{font-size:13px;margin:2px 0 8px}
+  #answerBtn{min-height:48px;padding:10px 12px}
+  #previewBar{top:calc(var(--hud-h,148px) + 60px);inset-inline-end:max(8px,env(safe-area-inset-right,0px));width:min(348px,calc(100vw - 16px));grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:max(84px,calc(100dvh - var(--hud-h,148px) - var(--controls-h,240px) - 76px));overflow-y:auto;overscroll-behavior:contain}
+  #previewBar button{font-size:12px;padding:7px 4px;line-height:1.3}
+}
+@media (orientation:portrait) and (max-width:390px){
+  #objective{font-size:13.5px}
+  #actionBar .act{font-size:12.5px;min-height:50px}
+  .pedal{font-size:13px}
+}
+@media (orientation:portrait) and (max-width:360px){
+  .chip{font-size:12.5px;padding:5px 8px}
+  #speedChip{font-size:19px;min-width:62px}
+  #progressWrap{padding:5px 8px 7px}
+  #progressLabel{font-size:11.5px}
+  #actionBar{gap:6px}
+  #actionBar .act{font-size:12px;padding:7px 4px;gap:4px}
+  #actionBar .act .ic{font-size:15px}
+  .cluster{gap:7px}
+  #driveRow{gap:7px}
+}
+@media (orientation:portrait) and (max-width:340px){
+  #hud{gap:5px}
+  .hudrow{gap:5px}
+  .chip{padding:4px 7px}
+  #speedChip{min-width:58px}
+  #objective{font-size:13px;padding:6px 10px}
+  #objective small{font-size:11px}
+  #exitBtn{font-size:13px;padding:7px 11px}
+  .mirror{width:41.5vw}
+  body.mirrors-big .mirror{width:45vw}
+  .mirrorLabel{font-size:12px;padding:1px 10px}
+  #actionBar .act{font-size:11.8px;min-height:48px}
+  .pedal{font-size:12.5px}
+  .pedal .ic{font-size:21px}
+  .toast{font-size:13px;padding:7px 10px}
+  #hazardBanner{font-size:15px;padding:10px 13px}
+}
+/* --- Landscape phones: steering | actions | pedals side by side --- */
+@media (orientation:landscape) and (max-height:520px){
+  #hud{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));gap:5px}
+  .hudrow{gap:7px}
+  .chip{font-size:13px;padding:4px 10px}
+  .chip small{display:inline;font-size:10px;margin-inline-end:5px}
+  #speedChip{font-size:20px;min-width:104px}
+  #speedChip small{display:inline}
+  #progressWrap{padding:5px 10px 7px}
+  #progressLabel{font-size:11px}
+  #objective{font-size:13.5px;line-height:1.4;padding:6px 14px;max-width:min(94vw,680px)}
+  #objective small{display:none}
+  #exitBtn{top:calc(var(--hud-h,92px) + 7px);inset-inline-end:max(10px,env(safe-area-inset-right,0px));font-size:13px;padding:7px 12px}
+  html[dir="rtl"] #exitBtn{inset-inline-end:auto;left:max(10px,env(safe-area-inset-left,0px))}
+  .mirror{top:calc(var(--hud-h,92px) + 7px);width:min(204px,24vw);border-width:4px;border-radius:14px}
+  body.mirrors-big .mirror{width:min(300px,31vw)}
+  html[dir="rtl"] #mirrorL,html[dir="ltr"] #mirrorR{top:calc(var(--hud-h,92px) + 60px)}
+  #mirrorL{left:max(10px,env(safe-area-inset-left,0px))}
+  #mirrorR{right:max(10px,env(safe-area-inset-right,0px))}
+  .mirrorLabel{font-size:12.5px;padding:2px 12px}
+  #app:has(#actionBar.prep) .mirror{width:min(160px,19vw)}
+  body.mirrors-big #app:has(#actionBar.prep) .mirror{width:min(212px,24vw)}
+  #controls.on{--pedal:clamp(58px,15.5vh,72px);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;column-gap:10px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+  #driveRow{display:contents}
+  #steerCluster{grid-column:1;grid-row:1}
+  #actionBar{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:0;align-self:end;max-height:calc(100dvh - var(--hud-h,92px) - 142px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  #actionBar.prep{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #driveRow .cluster:last-child{grid-column:3;grid-row:1}
+  #actionBar .act{flex:none;font-size:12.5px;padding:7px 6px;min-height:46px;gap:5px;border-radius:11px}
+  #actionBar .act .ic{font-size:16px}
+  #finishBtn{grid-column:1/-1;font-size:15px;min-height:50px}
+  .cluster{gap:8px}
+  .pedal{width:var(--pedal);height:var(--pedal);font-size:12.5px;border-width:3px}
+  .pedal .ic{font-size:21px}
+  #toasts{inset-inline-end:max(10px,env(safe-area-inset-left,0px));max-width:min(46vw,360px)}
+  #hazardBanner{max-width:min(92vw,560px);font-size:16px;padding:10px 18px}
+  #phoneUI{inset-inline-start:max(10px,env(safe-area-inset-right,0px));width:min(320px,52vw);padding:9px 12px}
+  #phoneUI.on{display:flex;align-items:center;gap:10px;text-align:start}
+  #phoneUI .ph-ic{font-size:26px;flex:none}
+  #phoneUI p{flex:1;margin:0;font-size:13.5px;line-height:1.4}
+  #answerBtn{width:auto;flex:none;min-height:48px;padding:10px 14px}
+  #app:has(#phoneUI.on) #phoneUI{bottom:calc(var(--controls-h,90px) + 10px);width:min(330px,47vw)}
+  #app:has(#phoneUI.on) #hazardBanner{bottom:calc(var(--controls-h,90px) + 10px);left:max(10px,env(safe-area-inset-left,0px));transform:none;width:min(330px,47vw);max-width:47vw;font-size:14.5px;padding:10px 12px}
+  #previewBar{top:calc(var(--hud-h,92px) + 7px);bottom:auto;left:50%;right:auto;inset-inline-end:auto;transform:translateX(-50%);width:min(430px,44vw);grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:max(84px,calc(100dvh - var(--hud-h,92px) - var(--controls-h,90px) - 24px));overflow-y:auto;overscroll-behavior:contain}
+  #previewBar button{font-size:12px;padding:7px 6px;line-height:1.3}
+}
+@media (orientation:landscape) and (max-height:520px) and (max-width:700px){
+  #actionBar .act{font-size:11.8px;min-height:44px;padding:6px 4px;gap:4px}
+  #actionBar .act .ic{font-size:14px}
+  .cluster{gap:6px}
+  #controls.on{column-gap:7px}
+  .pedal{font-size:11.8px}
+  .pedal .ic{font-size:19px}
+  #objective{font-size:13px}
+  #progressLabel span:first-child{display:none}
+  #progressLabel{justify-content:center}
+}
+@media (orientation:landscape) and (max-height:360px){
+  .chip{font-size:12px}
+  #speedChip{font-size:18px;min-width:94px}
+  #objective{font-size:12.5px;padding:5px 12px}
+  #previewBar button{min-height:44px}
+}
 </style>
 </head>
 <body>
@@ -262,22 +425,6 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
         <div class="meta"><b data-ar="رحلة واحدة" data-en="One journey">رحلة واحدة</b><span data-ar="من الركوب إلى الوصول" data-en="Get in to arrive">من الركوب إلى الوصول</span></div>
         <div class="meta"><b>70+</b><span data-ar="درجة النجاح من 100" data-en="Pass mark out of 100">درجة النجاح من 100</span></div>
       </div>
-      <div class="guideGrid">
-        <section class="guide"><h2 data-ar="عن هذه الرحلة" data-en="About this journey">عن هذه الرحلة</h2><p data-ar="رحلة قيادة واحدة تبدأ من داخل السيارة وتواجه مواقف طريق متتابعة وعلامات مرورية." data-en="One driving journey starting inside the car, facing a sequence of road situations and traffic signs.">رحلة قيادة واحدة تبدأ من داخل السيارة وتواجه مواقف طريق متتابعة وعلامات مرورية.</p></section>
-        <section class="guide"><h2 data-ar="هدف المهمة" data-en="Mission goal">هدف المهمة</h2><p data-ar="الوصول بسلام وإكمال الرحلة داخل الوقت. الخروج قبل الوصول نتيجته «منسحب»." data-en="Arrive safely and complete the journey in time. Leaving before arrival is recorded as Withdrawn.">الوصول بسلام وإكمال الرحلة داخل الوقت. الخروج قبل الوصول نتيجته «منسحب».</p></section>
-        <section class="guide"><h2 data-ar="طريقة الاستخدام" data-en="How to use it">طريقة الاستخدام</h2><p data-ar="الأزرار تظهر بحسب المرحلة: تجهيز السيارة أولًا، ثم التوجيه والبنزين والفرامل والإشارات والمرايا أثناء القيادة. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها. بالكمبيوتر استخدم المفاتيح الموضحة أسفل البطاقة، وبالجوال أزرار الشاشة بالطول أو العرض." data-en="Buttons appear by stage: prepare the car first, then steering, gas, brake, indicators and mirrors while driving. At a turn, steer yourself with the Left/Right buttons or A/D until the turn is complete; the car does not turn by itself. On computer use the keys shown below; on mobile use the on-screen buttons in portrait or landscape.">الأزرار تظهر بحسب المرحلة: تجهيز السيارة أولًا، ثم التوجيه والبنزين والفرامل والإشارات والمرايا أثناء القيادة. بالكمبيوتر استخدم المفاتيح الموضحة أسفل البطاقة، وبالجوال أزرار الشاشة بالطول أو العرض.</p></section>
-        <section class="guide" style="grid-column:1/-1"><h2 data-ar="الإجراءات المطلوبة — بالترتيب" data-en="Required procedures — in order">الإجراءات المطلوبة — بالترتيب</h2><ol style="margin:4px 0;padding-inline-start:22px;color:var(--dim);font-size:13.5px;line-height:1.75;font-weight:700">
-        <li data-ar="اضبط المقعد والمرايا واربط حزام الأمان وافحص السيارة والعدادات" data-en="Adjust seat/mirrors, fasten seatbelt, check vehicle and dashboard">اضبط المقعد والمرايا واربط حزام الأمان وافحص السيارة والعدادات</li>
-        <li data-ar="شغّل المحرك، حرّر فرامل اليد، افحص النقطة العمياء، وتحرّك بهدوء" data-en="Start engine, release handbrake, blind-spot check, move off gently">شغّل المحرك، حرّر فرامل اليد، افحص النقطة العمياء، وتحرّك بهدوء</li>
-        <li data-ar="حافظ على مسافة الأمان وافحص المرايا باستمرار" data-en="Keep a safe gap and check mirrors regularly">حافظ على مسافة الأمان وافحص المرايا باستمرار</li>
-        <li data-ar="قبل كل انعطاف أو تغيير مسار: مرآة ثم إشارة ثم تنفيذ" data-en="Before every turn/lane change: mirror, signal, then act">قبل كل انعطاف أو تغيير مسار: مرآة ثم إشارة ثم تنفيذ</li>
-        <li data-ar="التزم بالعلامات والسرعة، وتوقّع المشاة والمخاطر مبكرًا" data-en="Obey signs/speed and anticipate pedestrians and hazards early">التزم بالعلامات والسرعة، وتوقّع المشاة والمخاطر مبكرًا</li>
-        <li data-ar="عند الوصول توقف في المكان المخصص وشد فرامل اليد ثم أنهِ" data-en="On arrival park in the designated place, apply handbrake, then finish">عند الوصول توقف في المكان المخصص وشد فرامل اليد ثم أنهِ</li>
-        </ol></section>
-      </div>
-      <details><summary data-ar="كيف تُحسب الدرجة؟ (تبدأ من 100)" data-en="How is it graded? (You start at 100)">كيف تُحسب الدرجة؟ (تبدأ من 100)</summary>
-      <table class="rubric"><tbody id="rubricBody"></tbody></table></details>
-      <div class="notice" data-ar="⚠ محاولة واحدة في وضع الاختبار. واجه المهمة حتى الوصول: من لا يتحرك أو لا يكمل الرحلة درجته تحت النجاح، والانسحاب قبل الوصول = «منسحب»." data-en="⚠ One attempt in test mode. Face the mission through to arrival: doing nothing or not completing the journey scores below the pass mark, and leaving early = Withdrawn.">⚠ محاولة واحدة في وضع الاختبار. واجه المهمة حتى الوصول: من لا يتحرك أو لا يكمل الرحلة درجته تحت النجاح، والانسحاب قبل الوصول = «منسحب».</div>
       <div class="optRow">
         <div class="optGroup">
           <div class="lbl" data-ar="جودة الرسوم" data-en="Graphics quality">جودة الرسوم</div>
@@ -296,9 +443,33 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
           </div>
         </div>
       </div>
+      <section class="briefBox" aria-label="إرشادات قبل البدء">
+        <h2 data-ar="إرشادات قبل البدء" data-en="Briefing before you start">إرشادات قبل البدء</h2>
+        <p class="briefLead" data-ar="اقرأ النبذة والخطوات بالترتيب، ثم اضغط «بدء الاختبار» أسفل هذا المستطيل." data-en="Read the brief and the steps in order, then press Start test below this box.">اقرأ النبذة والخطوات بالترتيب، ثم اضغط «بدء الاختبار» أسفل هذا المستطيل.</p>
+        <div class="briefCols">
+          <section><h3 data-ar="عن هذه الرحلة" data-en="About this journey">عن هذه الرحلة</h3><p data-ar="رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر ومخاطر متتابعة حتى تصل." data-en="One defensive-driving journey starting inside the car: prepare yourself and the vehicle, then drive a road with turns, signs, a traffic light, pedestrians, rain and a sequence of hazards until you arrive.">رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر ومخاطر متتابعة حتى تصل.</p></section>
+          <section><h3 data-ar="هدف المهمة" data-en="Mission goal">هدف المهمة</h3><p data-ar="الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك درجته تحت النجاح." data-en="Arrive safely and complete the journey in time by anticipating hazards early and taking the correct action. Leaving before arrival is Withdrawn, and never moving off scores below the pass mark.">الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك درجته تحت النجاح.</p></section>
+        </div>
+        <h3 data-ar="طريقة الاستخدام" data-en="How to use it">طريقة الاستخدام</h3>
+        <p data-ar="الأزرار تظهر بحسب المرحلة: أزرار تجهيز السيارة أولًا، وبعد التحرك تظهر أزرار التوجيه والمرايا والإشارات. اضغط مطوّلًا على البنزين للتقدم وعلى الفرامل للتوقف، واضغط المرآة لفحصها. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها، وإن لم توجّهها تتوقف بأمان عند فم المنعطف وتفقد 10 درجات حتى توجّهها وتعود للمسار. بالجوال تعمل الأزرار بالطول والعرض وتتعدل تلقائيًا، وبالكمبيوتر استخدم المفاتيح التالية:" data-en="Buttons appear by stage: vehicle-preparation buttons first; after moving off, steering, mirror and indicator buttons appear. Hold Gas to move and Brake to stop, and tap a mirror to check it. At a turn, steer yourself with the Left/Right buttons or A/D until the turn is complete; the car does not turn by itself, and if you do not steer it stops safely at the turn mouth and loses 10 points until you steer back onto the route. On mobile the buttons work in portrait and landscape and adapt automatically; on computer use these keys:">الأزرار تظهر بحسب المرحلة: أزرار تجهيز السيارة أولًا، وبعد التحرك تظهر أزرار التوجيه والمرايا والإشارات. اضغط مطوّلًا على البنزين للتقدم وعلى الفرامل للتوقف، واضغط المرآة لفحصها. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها، وإن لم توجّهها تتوقف بأمان عند فم المنعطف وتفقد 10 درجات حتى توجّهها وتعود للمسار. بالجوال تعمل الأزرار بالطول والعرض وتتعدل تلقائيًا، وبالكمبيوتر استخدم المفاتيح التالية:</p>
       <p class="keys" data-ar="التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> محرك، <b>H</b> فرامل يد، <b>Q</b> مرآة يسار، <b>R</b> مرآة يمين، <b>Z</b> إشارة يسار، <b>X</b> إشارة يمين. بالجوال: أزرار على الشاشة تتعدل تلقائيًا بالطول والعرض." data-en="Computer controls: <b>W</b> gas, <b>S</b> or <b>Space</b> brake, <b>A</b>/<b>D</b> steer (works with an Arabic keyboard layout), <b>B</b> seatbelt, <b>E</b> engine, <b>H</b> handbrake, <b>Q</b> left mirror, <b>R</b> right mirror, <b>Z</b> left indicator, <b>X</b> right indicator. On mobile: on-screen buttons that adapt automatically to portrait and landscape.">التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> محرك، <b>H</b> فرامل يد. بالجوال: أزرار على الشاشة تتعدل تلقائيًا بالطول والعرض.</p>
+        <h3 data-ar="الإجراءات المطلوبة — نفّذها بالترتيب 1، 2، 3…" data-en="Required procedures — do them in order 1, 2, 3…">الإجراءات المطلوبة — نفّذها بالترتيب 1، 2، 3…</h3>
+        <ol class="steps">
+          <li data-ar="افحص السيارة أولًا: الإطارات والأنوار والوقود وخطة الطريق والطقس من زر «فحص السيارة»، وافحص العدادات والتحذيرات." data-en="Check the vehicle first: tires, lights, fuel, route plan and weather from the Vehicle check button, and check the dashboard and warnings.">افحص السيارة أولًا: الإطارات والأنوار والوقود وخطة الطريق والطقس من زر «فحص السيارة»، وافحص العدادات والتحذيرات.</li>
+          <li data-ar="اضبط المقعد والمرايا، واربط حزام الأمان قبل أي تحرك." data-en="Adjust the seat and mirrors, and fasten the seatbelt before moving at all.">اضبط المقعد والمرايا، واربط حزام الأمان قبل أي تحرك.</li>
+          <li data-ar="شغّل المحرك بعد فحص العدادات، ثم حرّر فرامل اليد، وافحص النقطة العمياء، وتحرّك بهدوء." data-en="Start the engine after the dashboard check, then release the handbrake, check the blind spot, and move off gently.">شغّل المحرك بعد فحص العدادات، ثم حرّر فرامل اليد، وافحص النقطة العمياء، وتحرّك بهدوء.</li>
+          <li data-ar="حافظ على مسافة أمان ثانيتين (4 ثوانٍ في المطر وخلف الشاحنات)، وافحص المرايا كل 5–8 ثوانٍ." data-en="Keep a 2-second safe gap (4 seconds in rain and behind trucks), and check the mirrors every 5–8 seconds.">حافظ على مسافة أمان ثانيتين (4 ثوانٍ في المطر وخلف الشاحنات)، وافحص المرايا كل 5–8 ثوانٍ.</li>
+          <li data-ar="قبل كل انعطاف أو تغيير مسار: مرآة، ثم إشارة مبكرة، ثم نقطة عمياء، ثم سرعة مناسبة، ثم نفّذ بالتوجيه بنفسك يمينًا/يسارًا حتى تكتمل اللفة." data-en="Before every turn or lane change: mirror, early signal, blind spot, suitable speed, then steer yourself left/right until the turn is complete.">قبل كل انعطاف أو تغيير مسار: مرآة، ثم إشارة مبكرة، ثم نقطة عمياء، ثم سرعة مناسبة، ثم نفّذ بالتوجيه بنفسك يمينًا/يسارًا حتى تكتمل اللفة.</li>
+          <li data-ar="التزم بالعلامات: قف عند «قف»، واحترم إشارة المرور والإفساح، وخفّف إلى 30 عند المدرسة والأعمال، واعبر المطب ببطء، وفي الدوار أفسح واشّر قبل الخروج." data-en="Obey the signs: stop at Stop, respect the traffic light and give way, slow to 30 at the school and road works, cross the bump slowly, and in the roundabout yield and signal before exiting.">التزم بالعلامات: قف عند «قف»، واحترم إشارة المرور والإفساح، وخفّف إلى 30 عند المدرسة والأعمال، واعبر المطب ببطء، وفي الدوار أفسح واشّر قبل الخروج.</li>
+          <li data-ar="توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، ولا ترد على الجوال." data-en="Anticipate hazards early: pedestrians between parked cars, camels on the road, a school bus, and an emergency vehicle you pull right and stop for. In rain slow down and brake gently, and never answer the phone.">توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، ولا ترد على الجوال.</li>
+          <li data-ar="عند الوصول: اوقف في المكان المخصص، وشد فرامل اليد لتأمين السيارة، وافحص المشاة، ثم اضغط «وصلت بسلام — إنهاء»." data-en="On arrival: park in the designated place, apply the handbrake to secure the car, check for pedestrians, then press Arrived safely — Finish.">عند الوصول: اوقف في المكان المخصص، وشد فرامل اليد لتأمين السيارة، وافحص المشاة، ثم اضغط «وصلت بسلام — إنهاء».</li>
+        </ol>
+        <div class="briefTips" data-ar="نصائح: خفّف قبل الخطر لا عنده، وانظر بعيدًا للأمام، واترك مسافة تسمح بالتوقف. ⚠ محاولة واحدة في وضع الاختبار، وواجه المهمة حتى الوصول." data-en="Tips: slow down before the hazard, not at it; look far ahead; keep a gap that lets you stop. ⚠ One attempt in test mode — face the mission through to arrival.">نصائح: خفّف قبل الخطر لا عنده، وانظر بعيدًا للأمام، واترك مسافة تسمح بالتوقف. ⚠ محاولة واحدة في وضع الاختبار، وواجه المهمة حتى الوصول.</div>
+      </section>
       <button id="startBtn" type="button" data-ar="بدء الاختبار" data-en="Start test">بدء الاختبار</button>
       <button id="previewToggle" class="previewToggle" type="button"></button>
+      <details><summary data-ar="كيف تُحسب الدرجة؟ (تبدأ من 100)" data-en="How is it graded? (You start at 100)">كيف تُحسب الدرجة؟ (تبدأ من 100)</summary>
+      <table class="rubric"><tbody id="rubricBody"></tbody></table></details>
     </div>
   </div>
   <div class="overlay hidden" id="resultOverlay">
@@ -335,7 +506,10 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
 <script>
 "use strict";
 window.addEventListener("error",function(e){var b=document.getElementById("errorBox");b.style.display="block";b.textContent="خطأ / Error: "+(e.message||e.type);});
-var LANG="ar";
+var SITE_PARAMS=new URLSearchParams(location.search);
+var LANG=SITE_PARAMS.get("lang")==="en"?"en":"ar";
+var SIM_WEIGHT=(function(){var w=parseInt(SITE_PARAMS.get("weight"),10);return isNaN(w)?70:Math.max(0,Math.min(100,w));})();
+var TRAINING_MODE=SITE_PARAMS.get("training")==="1";
 function T(ar,en){return LANG==="ar"?ar:en;}
 function applyLang(){
   document.documentElement.lang=LANG;
@@ -361,10 +535,10 @@ var RUBRIC=[
  ["الاقتراب من التقاطع بسرعة عالية دون تخفيف","Approaching the intersection fast without easing off","−5"],
  ["السرعة عالية قرب السيارات الواقفة والمشاة","Speeding past parked cars where pedestrians may emerge","−5"],
  ["الرد على الجوال أثناء القيادة","Answering the phone while driving","−15"],
- ["سرعة عالية أثناء المطر","Driving fast in the rain","−10"],
+ ["سرعة فوق 56 أثناء المطر","Driving above 56 in the rain","−10"],
  ["فرملة حادة على طريق مبلل (انزلاق)","Harsh braking on a wet road (skid)","−10"],
  ["تغيير المسار دون فحص مرآة / نقطة عمياء","Changing lane without mirror / blind-spot check","−10"],
- ["تجاوز سرعة الطريق (60 كم/ساعة)","Exceeding the road speed limit (60 km/h)","−5"],
+ ["تجاوز سرعة الطريق: فوق 68 كم/ساعة لأكثر من ثانيتين (الحد 60)","Exceeding the road limit: above 68 km/h for over 2 seconds (limit 60)","−5"],
  ["الخروج عن الطريق","Leaving the road","−10"],
  ["صدم مشاة — حادث خطير وتنتهي المهمة فورًا","Hitting a pedestrian — serious accident, mission ends at once","−40"],
  ["الاصطدام بسيارة — حادث وتنتهي المهمة فورًا","Crashing into a car — accident, mission ends at once","−30"],
@@ -378,13 +552,16 @@ var RUBRIC=[
  ["عبور الإشارة الصفراء بسرعة عالية","Crossing on amber at high speed","−5"],
  ["عدم التوقف عند علامة قف","Not stopping at the stop sign","−10"],
  ["عدم إفساح الطريق / دخول المنعطف بسرعة","Not giving way / entering the turn too fast","−5"],
- ["السرعة فوق 30 في منطقة المدرسة","Speeding above 30 in the school zone","−10"],
- ["عبور المطب بسرعة عالية","Crossing the speed bump too fast","−10"],
- ["عدم إفساح الطريق داخل الدوار أو عدم الإشارة قبل الخروج","Not yielding in the roundabout or no signal before exit","−10"],
+ ["السرعة فوق 40 في منطقة المدرسة (الحد 30)","Speeding above 40 in the school zone (limit 30)","−10"],
+ ["عبور المطب فوق 32 كم/ساعة","Crossing the speed bump above 32 km/h","−10"],
+ ["عدم إفساح الطريق داخل الدوار","Not yielding in the roundabout","−10"],
+ ["عدم الإشارة يمينًا قبل الخروج من الدوار","No right signal before the roundabout exit","−5"],
  ["عدم إفساح الطريق لمركبة الطوارئ والتوقف يمينًا","Not pulling over right and stopping for an emergency vehicle","−15"],
- ["السرعة في منطقة عبور الجمال أو عدم الوقوف للجمال","Speeding in the camel-crossing area or not stopping for camels","−10"],
+ ["السرعة فوق 35 في منطقة عبور الجمال أو عدم الوقوف للجمال","Speeding above 35 in the camel-crossing area or not stopping for camels","−10"],
  ["تجاوز حافلة مدرسة متوقفة","Passing a stopped school bus","−15"],
- ["السرعة في منطقة الأعمال","Speeding in the construction zone","−10"],
+ ["السرعة فوق 40 في منطقة الأعمال (الحد 30)","Speeding above 40 in the construction zone (limit 30)","−10"],
+ ["صدم قمع في منطقة الأعمال","Hitting a cone in the construction zone","−5"],
+ ["احتكاك/صدمة بسرعة منخفضة (10 كم/ساعة أو أقل) — تتوقف السيارة وتكمل","Low-speed contact (10 km/h or less) — car stops, journey continues","−10"],
  ["فحص المرايا كل 5–8 ثوانٍ وتطبيق MSPSL / MSSSM","Mirror checks every 5–8 seconds, MSPSL / MSSSM applied","0 ✓"],
  ["توقّع مبكر ومسافة آمنة وتخفيف قبل الخطر","Early anticipation, safe gap, easing off before danger","0 ✓"]
 ];
@@ -828,7 +1005,6 @@ function damageCluster(){
   lamp.position.set(-.55,.72,.14);lamp.rotation.z=.4;grp.add(lamp);
   grp.visible=false;return grp;
 }
-
 /* ---- realistic procedural model helpers ---- */
 function ellipsoid(rx,ry,rz,color,x,y,z,rough){
   var m=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),mat(color,rough===undefined?.65:rough));
@@ -1581,7 +1757,7 @@ function resetEvents(){
   ev={
     lead:{s:150,v:10.5,phase:"drive",t:0,braked:false},
     cross:{x:17,v:0,phase:"wait"},
-    ped:{x:6.4,phase:"wait",t:0},
+    ped:{x:5.2,phase:"wait",t:0},
     blind:{s:-80,v:0,phase:"wait",t:0},
     truck:{s:2910,v:8.3},
     bus:{s:1180,x:1.8,v:0,phase:"wait",t:0},
@@ -1594,7 +1770,7 @@ function resetEvents(){
   if(npc.cross){npc.cross.visible=true;placeOnRoute(npc.cross,850,17,0);}
   if(npc.blind){npc.blind.visible=false;placeOnRoute(npc.blind,-60,-1.8);}
   if(npc.truck){npc.truck.visible=true;placeOnRoute(npc.truck,2910,1.8);}
-  if(ped){ped.visible=true;placeOnRoute(ped,1250,6.4,0);}
+  if(ped){ped.visible=true;placeOnRoute(ped,1250,5.2,0);} /* visible waiting at the curb */
   if(npc.bus){npc.bus.visible=true;placeOnRoute(npc.bus,1180,1.8);}
   if(npc.camels)npc.camels.forEach(function(c,i){
     c.visible=true;placeOnRoute(c,[1880,1887,1873][i],[7.2,5.9,8.4][i],Math.PI/2);});
@@ -1730,7 +1906,7 @@ function renderActions(){
   }
   bar.classList.toggle("prep",!state.movedOff);
   var steer=document.getElementById("steerCluster");
-  if(steer)steer.style.display=state.movedOff?"":"none";
+  if(steer)steer.style.visibility=state.movedOff?"visible":"hidden"; /* reserve space: pedals never jump */
   if(!state.movedOff){
     var ESSENTIAL=["seat","mirrors","belt","engine","handbrake","blind"];
     var CHECKS=["dash","tires","lights","fuelroute"];
@@ -1756,7 +1932,8 @@ function renderActions(){
   if(state.movedOff&&state.s>3340){
     addBtn("secure","🅿️",T("فرامل اليد — تأمين السيارة","Handbrake — secure the car"),
       state.parkedSecure,state.parkedSecure,function(){
-        if(state.speed>6){toast("توقف تمامًا أولًا في منطقة الوقوف","Stop fully first in the parking area","warn");sndWarn();return;}
+        if(!inParkingBay()){toast("اوقف داخل مكان الوقوف المخصص أولًا","Park inside the designated parking bay first","warn");sndWarn();return;}
+        if(state.speed>=0.5){toast("توقف تمامًا أولًا في منطقة الوقوف","Stop fully first in the parking area","warn");sndWarn();return;}
         state.parkedSecure=true;sndClick();
         toast("وقوف آمن: فرامل يد وغيـار وفحص مشاة قبل فتح الباب ✓",
           "Parked safely: handbrake, gear, check pedestrians before opening the door ✓","");
@@ -1765,16 +1942,27 @@ function renderActions(){
   }
   var fin=document.createElement("button");fin.type="button";fin.id="finishBtn";fin.className="act";
   fin.innerHTML="<span class='ic'>🏁</span><span>"+T("وصلت بسلام — إنهاء","Arrived safely — Finish")+"</span>";
-  fin.onclick=function(){finishMission("arrived");};
+  fin.onclick=function(){
+    if(!inParkingBay()||state.speed>=0.5||!state.parkedSecure){
+      toast("اوقف تمامًا داخل مكان الوقوف المخصص وأمّن السيارة بفرامل اليد أولًا",
+        "Stop fully inside the designated bay and secure the car with the handbrake first","warn");sndWarn();return;
+    }
+    finishMission("arrived");
+  };
   bar.appendChild(fin);
   updateFinishBtn();
+}
+function inParkingBay(){
+  return state.s>=3410&&state.s<=3460&&state.x>=0.4&&state.x<=4.6;
 }
 function updateFinishBtn(){
   var fin=document.getElementById("finishBtn");if(!fin)return;
   var show=state.phase==="play"&&state.s>=3410;
   fin.classList.toggle("on",show);
-  fin.disabled=state.speed>6||!state.parkedSecure;
-  fin.title=state.speed>6?T("توقف أولًا","Stop first"):(!state.parkedSecure?T("أمّن السيارة بفرامل اليد أولًا","Secure the car with the handbrake first"):"");
+  fin.disabled=!inParkingBay()||state.speed>=0.5||!state.parkedSecure;
+  fin.title=!inParkingBay()?T("اوقف داخل مكان الوقوف المخصص","Park inside the designated bay")
+    :state.speed>=0.5?T("توقف تمامًا أولًا","Stop fully first")
+    :(!state.parkedSecure?T("أمّن السيارة بفرامل اليد أولًا","Secure the car with the handbrake first"):"");
 }
 function doPrep(id){
   if(state.phase!=="play")return;
@@ -2023,10 +2211,23 @@ function autopilotStep(dt){
   input.right=state.x<targetX-.22;
   if(s>TURN_R-30&&s<TURN_R+34){input.right=true;input.left=false;}
   if(s>TURN_L-30&&s<TURN_L+34){input.left=true;input.right=false;}
-  if(s>=3410&&state.speed<=6){state.parkedSecure=true;finishMission("arrived");}
+  if(s>3380){desired=Math.min(desired,Math.max(0,(3445-s)*.8));
+    input.brake=state.speed>desired+1;input.gas=state.speed<desired-2&&s<3440;}
+  if(inParkingBay()&&state.speed<0.5){state.parkedSecure=true;finishMission("arrived");}
 }
 
 /* ================= physics + events ================= */
+/* Lateral velocity (m/s) from steering. Holding the CORRECT steer
+   through a turn gently centres the car on the route lane (x=1.8)
+   instead of flinging it off the road: correct steering can never
+   cause an unfair off-road deduction. No/wrong steer keeps the
+   straight-on drift to the shoulder. Pure: unit-tested from Node. */
+function steerLateral(x,steer,speed,inTurn,steeringIn,turnDir){
+  if(inTurn&&steeringIn)return (1.8-x)*0.8;
+  var lat=steer*Math.min(1,speed/36)*3.6;
+  if(inTurn&&!steeringIn&&speed>4)lat-=turnDir*2.1*Math.min(1,speed/38);
+  return lat;
+}
 function step(dt){
   if(state.phase!=="play"||state.paused)return;
   state.elapsed+=dt;state.timeLeft-=dt;
@@ -2045,15 +2246,13 @@ function step(dt){
   var accel=0;
   if(input.gas&&canDrive)accel=11*(1-state.speed/130);
   if(input.brake)accel-=wet?17:27;
-  if(canDrive&&!input.gas&&!input.brake&&state.speed<5)accel+=2.2; /* automatic creep */
   accel-=state.speed*.012+(state.speed>0?.55:0);
   if(Math.abs(state.x)>4.6)accel-=4;
   state.speed=Math.max(0,Math.min(105,state.speed+accel*dt));
   if(input.brake&&state.speed<.4)state.speed=0;
   var steerTarget=(input.right?1:0)-(input.left?1:0);
   state.steer+=(steerTarget-state.steer)*Math.min(1,dt*7);
-  var lat=state.steer*Math.min(1,state.speed/36)*3.6;
-  if(state.skid>0){state.skid-=dt;lat+=Math.sin(state.elapsed*9)*1.7;}
+  var lat=steerLateral(state.x,state.steer,state.speed,false,false,0);
   state.prevX=state.x;
   /* Manual steering gate: the route never turns the car by itself.
      Progress through each turn is earned only by holding the correct
@@ -2075,9 +2274,9 @@ function step(dt){
       }else if(wrongSteer&&state.speed>3){
         state.turnProgress[tn[2]]=Math.max(0,state.turnProgress[tn[2]]-dt*.35);
       }
+      lat=steerLateral(state.x,state.steer,state.speed,true,steeringIn,tn[1]);
       if(state.turnProgress[tn[2]]<1){
         turnCap=Math.min(turnCap,tn[0]+4+state.turnProgress[tn[2]]*30);
-        if(!steeringIn&&state.speed>4)lat-=tn[1]*2.1*Math.min(1,state.speed/38);
         if(state.s>=tn[0]+2&&state.turnProgress[tn[2]]<.35&&!state.flags[tn[2]+"Missed"]){
           state.flags[tn[2]+"Missed"]=true;
           deduct(10,tn[1]>0?"لم توجّه السيارة يمينًا عند المنعطف ففاتك المسار — وجّه بنفسك للعودة":"لم توجّه السيارة يسارًا عند المنعطف ففاتك المسار — وجّه بنفسك للعودة",
@@ -2086,6 +2285,7 @@ function step(dt){
       }
     }
   });
+  if(state.skid>0){state.skid-=dt;lat+=Math.sin(state.elapsed*9)*1.7;}
   state.x=Math.max(-6.3,Math.min(6.3,state.x+lat*dt));
   var v=state.speed/3.6;
   state.prevS=state.s;
@@ -2153,6 +2353,19 @@ function step(dt){
     engineOsc.frequency.value=52+state.speed*1.15+(input.gas?14:0);
   }
   if(rainGain)rainGain.gain.value=wet?.05:0;
+}
+/* Low-speed contact (<=10 km/h) is a bump: stop, shake, -10 once per
+   obstacle, journey continues. Faster is the mission-ending accident. */
+function collisionOrBump(kind,ar,en,opts,flag){
+  if(state.speed<=10){
+    if(!state.flags["bump_"+flag]){
+      state.flags["bump_"+flag]=true;
+      deduct(10,"احتكاك بسرعة منخفضة — توقفت السيارة: "+ar,"Low-speed contact — car stopped: "+en);
+    }
+    state.speed=0;state.shake=Math.max(state.shake,.45);noiseHit(.3,.4,240);sndWarn();
+    return;
+  }
+  startAccident(kind,ar,en,opts);
 }
 function updateEvents(dt,v,wet){
   var s=state.s;
@@ -2272,8 +2485,8 @@ function updateEvents(dt,v,wet){
     placeOnRoute(npc.lead,L.s,1.8);
     if(Math.abs(state.x-1.8)<1.65&&s>L.s-4.7&&s<L.s+2){
       state.s=L.s-5.1;
-      startAccident("car","اصطدمت بالسيارة الأمامية — حادث","You crashed into the car ahead — accident",
-        {car:npc.lead,side:"rear",smoke:routePoint(L.s-2.4,1.8,1.05),look:routePoint(L.s,1.8,.8)});return;
+      collisionOrBump("car","اصطدمت بالسيارة الأمامية — حادث","You crashed into the car ahead — accident",
+        {car:npc.lead,side:"rear",smoke:routePoint(L.s-2.4,1.8,1.05),look:routePoint(L.s,1.8,.8)},"lead");return;
     }
   }
   /* ---- intersection ---- */
@@ -2291,8 +2504,8 @@ function updateEvents(dt,v,wet){
   }
   if(C.phase==="cross"&&s>841&&s<859&&Math.abs(C.x-state.x)<2.3){
     state.s=838;
-    startAccident("car","اصطدمت بسيارة خرجت عند التقاطع — حادث","You crashed into a car pulling out at the intersection — accident",
-      {car:npc.cross,side:"left",smoke:routePoint(846.5,C.x,1.0),look:routePoint(850,C.x,.8)});return;
+    collisionOrBump("car","اصطدمت بسيارة خرجت عند التقاطع — حادث","You crashed into a car pulling out at the intersection — accident",
+      {car:npc.cross,side:"left",smoke:routePoint(846.5,C.x,1.0),look:routePoint(850,C.x,.8)},"cross");return;
   }
   /* ---- pedestrian ---- */
   var P=ev.ped;
@@ -2301,9 +2514,9 @@ function updateEvents(dt,v,wet){
     if(state.speed>52)deduct(5,"سرعتك عالية قرب السيارات الواقفة حيث قد يخرج مشاة","Too fast past parked cars where a pedestrian may emerge");
     else if(state.speed<=42)goodNote("خفّفت قرب السيارات الواقفة — قراءة خطر صحيحة ✓","You slowed past parked cars — good hazard reading ✓");
   }
-  if(P.phase==="wait"&&s>1162){P.phase="cross";}
+  if(P.phase==="wait"&&s>1195){P.phase="cross";}
   if(P.phase==="cross"){
-    P.x-=1.55*dt;P.t+=dt;
+    P.x-=1.3*dt;P.t+=dt;
     if(P.x<-5.6){P.phase="gone";}
     if(ped&&ped.userData.legs){
       ped.userData.legs.children[0].rotation.x=Math.sin(P.t*7)*.55;
@@ -2316,7 +2529,7 @@ function updateEvents(dt,v,wet){
     }
   }
   if(ped)placeOnRoute(ped,1250,P.x,0);
-  if(P.phase==="cross"&&Math.abs(s-1250)<2.3&&Math.abs(P.x-state.x)<1.15){
+  if(P.phase==="cross"&&state.speed>2&&Math.abs(s-1250)<2.3&&Math.abs(P.x-state.x)<1.15){
     state.s=1246;
     startAccident("ped","صدمت المشاة العابر — حادث خطير","You hit the crossing pedestrian — serious accident",
       {look:routePoint(1250,P.x,.5)});return;
@@ -2356,8 +2569,8 @@ function updateEvents(dt,v,wet){
   placeOnRoute(npc.truck,TR.s,1.8);
   if(Math.abs(state.x-1.8)<1.8&&s>TR.s-6.6&&s<TR.s+4){
     state.s=TR.s-7;
-    startAccident("car","اصطدمت بالشاحنة الأمامية — حادث","You crashed into the truck ahead — accident",
-      {car:npc.truck,side:"rear",smoke:routePoint(TR.s-4.5,1.8,1.25),look:routePoint(TR.s,1.8,1.1)});return;
+    collisionOrBump("car","اصطدمت بالشاحنة الأمامية — حادث","You crashed into the truck ahead — accident",
+      {car:npc.truck,side:"rear",smoke:routePoint(TR.s-4.5,1.8,1.25),look:routePoint(TR.s,1.8,1.1)},"truck");return;
   }
   var B=ev.blind;
   if(B.phase==="wait"&&s>2780){B.phase="pace";B.s=s-15;B.t=0;npc.blind.visible=true;}
@@ -2378,17 +2591,17 @@ function updateEvents(dt,v,wet){
   document.getElementById("mirrorWarnL").classList.toggle("on",blindAlongside);
   if(blindAlongside&&state.prevX>=-0.7&&state.x<-0.7&&state.speed>5){
     state.x=-0.55;
-    startAccident("car","غيّرت المسار وسيارة في النقطة العمياء اليسرى — اصطدام جانبي",
+    collisionOrBump("car","غيّرت المسار وسيارة في النقطة العمياء اليسرى — اصطدام جانبي",
       "You moved into a car in your left blind spot — side collision",
-      {car:npc.blind,side:"right",smoke:routePoint(state.s,state.x-.9,1.0),look:routePoint(B.s,-1.8,.8)});return;
+      {car:npc.blind,side:"right",smoke:routePoint(state.s,state.x-.9,1.0),look:routePoint(B.s,-1.8,.8)},"blind");return;
   }
   /* parked cars */
   if(state.speed>3&&Math.abs(state.x)>4.55){
     for(var pi=0;pi<parkedCars.length;pi++){
       var pk=parkedCars[pi];
       if(Math.abs(state.s-pk.s)<2.7&&((pk.x>0&&state.x>4.55)||(pk.x<0&&state.x<-4.55))){
-        startAccident("car","اصطدمت بسيارة واقفة — حادث","You crashed into a parked car — accident",
-          {car:pk.mesh,side:"left",smoke:routePoint(pk.s,pk.x-(pk.x>0?1:-1),1.0),look:routePoint(pk.s,pk.x,.8)});
+        collisionOrBump("car","اصطدمت بسيارة واقفة — حادث","You crashed into a parked car — accident",
+          {car:pk.mesh,side:"left",smoke:routePoint(pk.s,pk.x-(pk.x>0?1:-1),1.0),look:routePoint(pk.s,pk.x,.8)},"parked"+pi);
         return;
       }
     }
@@ -2414,8 +2627,8 @@ function updateEvents(dt,v,wet){
   if(npc.bus)placeOnRoute(npc.bus,BUS.s,BUS.x);
   if((BUS.phase==="wait"||BUS.phase==="depart")&&Math.abs(s-BUS.s)<6.8&&Math.abs(state.x-BUS.x)<1.75&&state.speed>3){
     state.s=BUS.s-7.2;
-    startAccident("car","اصطدمت بحافلة المدرسة — حادث","You crashed into the school bus — accident",
-      {car:npc.bus,side:"rear",smoke:routePoint(BUS.s-4.8,1.8,1.2),look:routePoint(BUS.s,1.8,1.2)});return;
+    collisionOrBump("car","اصطدمت بحافلة المدرسة — حادث","You crashed into the school bus — accident",
+      {car:npc.bus,side:"rear",smoke:routePoint(BUS.s-4.8,1.8,1.2),look:routePoint(BUS.s,1.8,1.2)},"bus");return;
   }
   /* ---- construction zone ---- */
   if(s>1540&&s<1650&&state.speed>40){
@@ -2432,13 +2645,21 @@ function updateEvents(dt,v,wet){
       deduct(5,"صدمت قمعًا في منطقة الأعمال","You hit a cone in the construction zone");
     }
   }
+  /* construction workers at the cone line (x=4.7) */
+  [1572,1612].forEach(function(ws,wi){
+    if(Math.abs(s-ws)<2.2&&Math.abs(state.x-4.7)<1.1){
+      state.x=3.4;
+      collisionOrBump("car","اصطدمت بعامل في منطقة الأعمال — حادث","You hit a worker in the construction zone — accident",
+        {look:routePoint(ws,4.7,1.0)},"worker"+wi);
+    }
+  });
   /* ---- camels ---- */
   var CAM=ev.camel;
-  if(CAM.phase==="wait"&&s>1760){CAM.phase="cross";
+  if(CAM.phase==="wait"&&s>1680){CAM.phase="cross";
     toast("جمال تعبر الطريق أمامك — قف وانتظر","Camels crossing ahead — stop and wait","warn");}
   if(CAM.phase==="cross"){
     var allClear=true;
-    CAM.xs=CAM.xs.map(function(cx){var nx=cx-.55*dt;if(nx>-7.5)allClear=false;return nx;});
+    CAM.xs=CAM.xs.map(function(cx){var nx=cx-.8*dt;if(nx>-7.5)allClear=false;return nx;});
     if(allClear)CAM.phase="gone";
     if(s>1820&&s<1940&&state.speed>35){
       state.timers.camel=(state.timers.camel||0)+dt;
@@ -2452,7 +2673,7 @@ function updateEvents(dt,v,wet){
       goodNote("توقفت وانتظرت عبور الجمال ✓","You stopped and waited for the camels ✓");
     }
     for(var cmi=0;cmi<3;cmi++){
-      if(Math.abs(s-CAM.ss[cmi])<2.7&&Math.abs(state.x-CAM.xs[cmi])<1.35){
+      if(state.speed>2&&Math.abs(s-CAM.ss[cmi])<2.7&&Math.abs(state.x-CAM.xs[cmi])<1.35){
         startAccident("camel","صدمت جملًا على الطريق — حادث","You hit a camel on the road — accident",
           {look:routePoint(CAM.ss[cmi],CAM.xs[cmi],1.2)});return;
       }
@@ -2485,6 +2706,12 @@ function updateEvents(dt,v,wet){
       var dxr=Math.cos(RB.a),dsr=Math.sin(RB.a);
       var yawR=Math.atan2(-dxr,dsr);
       placeOnRoute(npc.roundCar,rbs,rbx,RB.phase==="exit"?-Math.PI/2:yawR);
+    }
+    if(Math.abs(s-rbs)<4.4&&Math.abs(state.x-rbx)<1.9){
+      state.s=rbs-5.2;
+      collisionOrBump("car","اصطدمت بسيارة داخل الدوار — حادث","You crashed into a car in the roundabout — accident",
+        {car:npc.roundCar,side:"left",smoke:routePoint(rbs,rbx,1.0),look:routePoint(rbs,rbx,.8)},"round");
+      if(state.phase==="accident")return;
     }
     if(!state.flags.roundYieldChecked&&state.prevS<2528&&s>=2528){
       state.flags.roundYieldChecked=true;
@@ -2531,8 +2758,8 @@ function updateEvents(dt,v,wet){
     }else if(EM.phase==="pass"){
       EM.s+=17*dt;
       if(Math.abs(EM.s-s)<5&&state.x<-0.6){
-        startAccident("car","اصطدمت بمركبة الطوارئ — حادث","You collided with the emergency vehicle — accident",
-          {car:npc.ambulance,side:"right",smoke:routePoint(s,state.x-1,1.1),look:routePoint(EM.s,-1.8,1.1)});return;
+        collisionOrBump("car","اصطدمت بمركبة الطوارئ — حادث","You collided with the emergency vehicle — accident",
+          {car:npc.ambulance,side:"right",smoke:routePoint(s,state.x-1,1.1),look:routePoint(EM.s,-1.8,1.1)},"emerg");return;
       }
       if(EM.s>s+45){EM.phase="gone";if(npc.ambulance)npc.ambulance.visible=false;}
     }
@@ -2600,13 +2827,20 @@ function renderResult(){
       "You arrived and parked safely. Defensive driver: Attention + Caution + Rules, early anticipation, safe gaps, sound decisions."):
     T("وصلت بسلام، وراجع الخصومات أدناه: التوقّع المبكر يمنع أغلبها.",
       "You arrived safely; review the deductions below: early anticipation prevents most of them.");
-  var contrib=(state.score*.7).toFixed(1);
+  var contrib=(state.score*SIM_WEIGHT/100).toFixed(1);
   var mspsl=T("تذكّر: MSPSL عند التقاطعات والدوار والانعطاف (مرآة، إشارة، موقع، تخفيف، نظر)، وMSSSM عند تغيير المسار والتجاوز، وفحص المرايا كل 5–8 ثوانٍ.",
     "Remember: MSPSL at intersections, roundabouts and turns (Mirrors, Signal, Position, Slowdown, Look), MSSSM for lane changes and overtaking, mirror checks every 5–8 seconds.");
   document.getElementById("combinedBox").innerHTML=
-    T("الدرجة النهائية في الاختبار = المحاكي × 70% + الأسئلة المعرفية × 30%.",
-      "Final test score = simulator × 70% + knowledge questions × 30%.")+
-    "<br><b>"+T("مساهمة المحاكي الآن: ","Simulator contribution now: ")+contrib+" / 70</b>"+
+    (TRAINING_MODE
+      ? T("وضع التدريب — بدون درجة: هذه الجولة للتمرين فقط ولا تُحسب نتيجة.",
+          "Training mode — no grade: this run is practice only and no result is recorded.")
+      : SIM_WEIGHT>=100
+      ? T("درجة الاختبار هي درجة المحاكي فقط.","The test score is the simulator score only.")
+      : SIM_WEIGHT<=0
+      ? T("درجة الاختبار هي درجة الأسئلة المعرفية فقط.","The test score is the knowledge-questions score only.")
+      : T("الدرجة النهائية في الاختبار = المحاكي × "+SIM_WEIGHT+"% + الأسئلة المعرفية × "+(100-SIM_WEIGHT)+"%.",
+          "Final test score = simulator × "+SIM_WEIGHT+"% + knowledge questions × "+(100-SIM_WEIGHT)+"%."))+
+    (TRAINING_MODE?"":"<br><b>"+T("مساهمة المحاكي الآن: ","Simulator contribution now: ")+contrib+" / "+SIM_WEIGHT+"</b>")+
 
     "<br>"+mspsl;
   var ul=document.getElementById("breakdownList");ul.innerHTML="";
@@ -2636,6 +2870,7 @@ function resetWorld(){
   drawDash();updateHUD();updateObjective();updatePreviewLabels();
 }
 function startTest(){
+  ensureScene();
   audioInit();
   document.getElementById("previewBar").classList.remove("staged-hide");
   resetWorld();
@@ -2861,12 +3096,21 @@ document.querySelectorAll("#fovRow button").forEach(function(b){
 
 /* ================= input ================= */
 function bindPedal(id,key){
-  var el=document.getElementById(id);
-  function on(e){e.preventDefault();audioInit();input[key]=true;el.classList.add("held");}
-  function off(e){if(e)e.preventDefault();input[key]=false;el.classList.remove("held");}
+  var el=document.getElementById(id),activePointer=null;
+  function on(e){
+    e.preventDefault();audioInit();
+    if(activePointer!==null)return;
+    activePointer=e.pointerId;
+    try{el.setPointerCapture(e.pointerId);}catch(err){/* best-effort */}
+    input[key]=true;el.classList.add("held");
+  }
+  function off(e){
+    if(e&&activePointer!==null&&e.pointerId!==activePointer)return;
+    if(e)e.preventDefault();
+    activePointer=null;input[key]=false;el.classList.remove("held");
+  }
   el.addEventListener("pointerdown",on);
   el.addEventListener("pointerup",off);
-  el.addEventListener("pointerleave",off);
   el.addEventListener("pointercancel",off);
   el.addEventListener("contextmenu",function(e){e.preventDefault();});
 }
@@ -2902,6 +3146,7 @@ document.addEventListener("touchmove",function(e){
 var lastT=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
+  if(!renderer||!scene||!camera)return;
   try{
     var dt=Math.min(.05,(now-lastT)/1000);lastT=now;
     if(state.phase==="play"){
@@ -3014,11 +3259,42 @@ function frame(now){
     d.style.insetInlineStart=(m/JOURNEY*100)+"%";track.appendChild(d);
   });
 })();
-buildScene();
-resetWorld();
+var sceneReady=false;
+function ensureScene(){
+  if(sceneReady)return;
+  sceneReady=true;
+  buildScene();
+  resetWorld();
+  applyLang();
+  drawDash();
+}
+/* Keep floating HUD pieces clear of the measured top bar / bottom controls
+   at every phone size and orientation (see responsive HUD CSS). */
+var hudVarsPending=false;
+function syncHudVars(){
+  if(hudVarsPending)return;
+  hudVarsPending=true;
+  requestAnimationFrame(function(){
+    hudVarsPending=false;
+    var hud=document.getElementById("hud"),ctl=document.getElementById("controls"),root=document.documentElement;
+    if(hud&&hud.offsetHeight>0&&root.style.getPropertyValue("--hud-h")!==hud.offsetHeight+"px")
+      root.style.setProperty("--hud-h",hud.offsetHeight+"px");
+    if(ctl&&ctl.offsetHeight>0&&root.style.getPropertyValue("--controls-h")!==ctl.offsetHeight+"px")
+      root.style.setProperty("--controls-h",ctl.offsetHeight+"px");
+  });
+}
+if(window.ResizeObserver){
+  var hudRO=new ResizeObserver(syncHudVars);
+  hudRO.observe(document.getElementById("hud"));
+  hudRO.observe(document.getElementById("controls"));
+}
+window.addEventListener("resize",syncHudVars);
+window.addEventListener("orientationchange",function(){setTimeout(syncHudVars,60);});
 applyLang();
-drawDash();
+syncHudVars();
 requestAnimationFrame(frame);
+/* let the briefing card paint first, then build the 3D scene behind it */
+setTimeout(ensureScene,60);
 window.SIM={getState:function(){return state;},start:startTest};
 </script>
 <script id="gcc-site-bridge">

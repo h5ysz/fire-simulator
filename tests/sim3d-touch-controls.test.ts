@@ -57,7 +57,7 @@ describe("archive mother staging (owner: «الأم في إخلاء ماطلعت
     expect(dist).toBeLessThan(3);
     expect(angleDeg).toBeLessThan(23);
     expect(src).toContain('"MOTHER", "أم الطفل", "MOTHER", "mother",\n    0.35, 1.95,');
-    expect(src).toContain("labelScale: 1.15");
+    expect(src).toContain("labelScale: 1.05"); // smaller label: no crosshair overlap
     expect(src).toContain("motherCallout");
   });
 

@@ -8,6 +8,7 @@ import { buildCompanyWorkbook, companyQuestionsFromAnswers } from "@/lib/simulat
 import { riyadhDayRange } from "@/lib/simulations/group-report";
 import { rowMatchesPeriod } from "@/lib/simulations/course-session";
 import { ensureCourseSessionSchema } from "@/lib/db-migrate";
+import { normalizeDigits } from "@/lib/utils";
 
 export async function GET(request: Request) {
   return handle(async () => {
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
     const from = searchParams.get("from");
     const to = searchParams.get("to");
     const format = searchParams.get("format");
+    const search = normalizeDigits(searchParams.get("q")?.trim() ?? "").toLowerCase();
     const groupDate = searchParams.get("groupDate");
     const sessionId = searchParams.get("sessionId");
     const period = searchParams.get("period");
@@ -47,15 +49,17 @@ export async function GET(request: Request) {
       ...(scenarioId ? { scenarioId } : {}),
       ...(sessionId ? { courseSessionId: sessionId } : {}),
       ...courseWhere,
-      ...(outcome === "PASS" ? { scorePercent: { gte: 70 } } : {}),
-      ...(outcome === "FAIL" ? { scorePercent: { lt: 70 } } : {}),
+      // Outcome/search/critical are post-filters below (withdrawn and
+      // training rows must not leak into PASS/FAIL), so they are not
+      // pushed into the DB where + pagination.
       ...(groupRange
         ? { submittedAt: groupRange }
         : from || to
           ? {
+              // Date filters are Asia/Riyadh calendar days, not UTC.
               submittedAt: {
-                ...(from ? { gte: new Date(from) } : {}),
-                ...(to ? { lte: new Date(`${to}T23:59:59`) } : {}),
+                ...(from && riyadhDayRange(from) ? { gte: riyadhDayRange(from)!.gte } : {}),
+                ...(to && riyadhDayRange(to) ? { lt: riyadhDayRange(to)!.lt } : {}),
               },
             }
           : {}),
@@ -78,7 +82,7 @@ export async function GET(request: Request) {
         trainee: { select: { email: true, company: { select: { name: true, nameAr: true } } } },
       },
       orderBy: { submittedAt: groupDate ? "asc" : "desc" },
-      ...(format === "xlsx" || trainerId || groupDate ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
+      ...(format === "xlsx" || trainerId || groupDate || search || outcome ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
 
     // Resolve which trainer each result belongs to (link creator first).
@@ -119,13 +123,25 @@ export async function GET(request: Request) {
       result: row.result ? { ...row.result, passed: withdrawn ? false : passedForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.passed, row.result.grade) ?? row.result.passed, grade: gradeForFinalScore(row.scorePercent ?? row.result.scorePercent, row.result.grade) } : null,
       };
     });
-    const byOutcome = outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn) : outcome === "FAIL" ? mapped.filter((row) => !row.withdrawn) : mapped;
-    const byPeriod = groupDate && period ? byOutcome.filter((row) => rowMatchesPeriod(row, period)) : byOutcome;
+    const byOutcome =
+      outcome === "WITHDRAWN" ? mapped.filter((row) => row.withdrawn)
+      : outcome === "PASS" ? mapped.filter((row) => row.passed && !row.withdrawn && row.result?.grade !== "TRAINING")
+      : outcome === "FAIL" ? mapped.filter((row) => !row.passed && !row.withdrawn && row.result?.grade !== "TRAINING")
+      : outcome === "CRITICAL" ? mapped.filter((row) => row.criticalFail)
+      : mapped;
+    const bySearch = search
+      ? byOutcome.filter((row) =>
+          [row.traineeName, row.employeeId, row.nationalId, row.refNumber, row.scenario.title, row.scenario.titleAr, row.trainer.name]
+            .some((value) => normalizeDigits(value ?? "").toLowerCase().includes(search)))
+      : byOutcome;
+    const byPeriod = groupDate && period ? bySearch.filter((row) => rowMatchesPeriod(row, period)) : bySearch;
     const rows = trainerId ? byPeriod.filter((row) => trainerFilterKey(row.trainer) === trainerId) : byPeriod;
 
     if (format === "xlsx") {
       // Company form order is chronological with sequential IDs.
-      const chronological = [...rows].reverse();
+      // Training rows have no grade/total: never export them to the
+      // company form as blank-score records.
+      const chronological = [...rows].filter((row) => row.result?.grade !== "TRAINING" && row.scorePercent != null).reverse();
       const workbook = buildCompanyWorkbook(chronological.map((row) => ({
         startedAt: row.startedAt,
         submittedAt: row.submittedAt,
@@ -146,6 +162,6 @@ export async function GET(request: Request) {
     }
 
     const { skip, pageSize } = pageParams(request.url);
-    return ok(groupDate ? rows : trainerId ? rows.slice(skip, skip + pageSize) : rows);
+    return ok(groupDate ? rows : trainerId || search || outcome ? rows.slice(skip, skip + pageSize) : rows);
   });
 }

@@ -29,21 +29,28 @@ async function repair(): Promise<boolean> {
       room: { select: { id: true, code: true } },
     },
   });
-  // No scenario row at all needs the full ensure-stages seed (stages,
-  // questions); instrumentation still owns that first-creation path.
-  if (!scenario) return false;
+  // An archived/deleted scenario was retired on purpose: never
+  // resurrect it from a read path.
+  if (scenario && (scenario.status === "ARCHIVED" || scenario.deletedAt !== null)) return false;
 
   const healthy =
+    scenario !== null &&
     scenario.status === "PUBLISHED" &&
     scenario.isActive &&
     scenario.deletedAt === null &&
     scenario.room?.code === "DEFENSIVE_DRIVING";
   if (healthy) return true;
 
-  const [admin, rooms] = await Promise.all([
-    db.user.findFirst({ where: { role: "ADMIN" }, select: { id: true } }),
+  const [admin, rooms, scenarios] = await Promise.all([
+    db.user.findFirst({ where: { role: { in: ["ADMIN", "TRAINER"] } }, orderBy: { role: "asc" }, select: { id: true } }),
     db.simulationRoom.findMany({ select: { refNumber: true } }),
+    db.fireScenario.findMany({ select: { refNumber: true } }),
   ]);
+  const nextScenarioNumber =
+    scenarios.reduce((max, item) => {
+      const match = /^SIM-(\d+)$/.exec(item.refNumber);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0) + 1;
   const nextRoomNumber =
     rooms.reduce((max, room) => {
       const match = /^RM-(\d+)$/.exec(room.refNumber);
@@ -69,12 +76,40 @@ async function repair(): Promise<boolean> {
     select: { id: true },
   });
 
+  if (!scenario) {
+    // Missing scenario row entirely: create it here at request time
+    // (the room above starts closed; opening stays the admin's call)
+    // instead of depending on instrumentation/seed having run.
+    await db.fireScenario.create({
+      data: {
+        refNumber: `SIM-${String(nextScenarioNumber).padStart(6, "0")}`,
+        code: "DEFENSIVE_DRIVING",
+        title: "Defensive Driving — one journey, get in to arrive",
+        titleAr: "القيادة الوقائية — رحلة واحدة من الركوب إلى الوصول",
+        description:
+          "One long defensive-driving journey (SAF18): prepare the car, seatbelt and mirrors, then anticipate road hazards until you arrive safely. Leaving before arrival is Withdrawn, never a pass.",
+        descriptionAr:
+          "رحلة قيادة وقائية واحدة طويلة (SAF18): تجهيز السيارة وحزام الأمان والمرايا، ثم توقّع مخاطر الطريق حتى الوصول بسلام. الخروج قبل الوصول «منسحب» وليس نجاحًا.",
+        category: "DEFENSIVE_DRIVING",
+        fireClass: "Defensive driving (SAF18)",
+        difficulty: "MEDIUM",
+        durationMinutes: 7,
+        scene: "DEFENSIVE_DRIVING",
+        status: "PUBLISHED",
+        isActive: true,
+        publishedAt: new Date(),
+        roomId: room.id,
+        createdBy: admin?.id ?? null,
+      },
+    });
+    return true;
+  }
+
   await db.fireScenario.update({
     where: { id: scenario.id },
     data: {
       status: "PUBLISHED",
       isActive: true,
-      deletedAt: null,
       publishedAt: new Date(),
       roomId: room.id,
     },

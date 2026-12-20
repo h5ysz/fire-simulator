@@ -38,7 +38,10 @@ export function TrainerEntryQr() {
   const [active, setActive] = useState<CourseSession | null>(null);
   const [today, setToday] = useState("");
   const [openCourse, setOpenCourse] = useState<"FIRE" | "DRIVING">("FIRE");
-  const [openPeriod, setOpenPeriod] = useState<"MORNING" | "EVENING">("MORNING");
+  const [openPeriod, setOpenPeriod] = useState<"MORNING" | "EVENING">(() => {
+    const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+    return hour < 14 ? "MORNING" : "EVENING";
+  });
   const [sessionBusy, setSessionBusy] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const qrRef = useRef<HTMLDivElement>(null);
@@ -176,7 +179,7 @@ export function TrainerEntryQr() {
             {t("My fixed trainee entry QR", "باركود دخول متدربيّ الثابت")} — {entry.trainerName}
           </p>
           <p className="mt-1 break-all text-sm font-mono leading-relaxed text-sky" dir="ltr">{url}</p>
-          <div className="mt-3 rounded-xl border border-line bg-black/15 p-3 text-start">
+          <div className="no-print mt-3 rounded-xl border border-line bg-black/15 p-3 text-start">
             {active ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-mint/15 px-2.5 py-1 text-[11px] font-extrabold text-mint">{t("Session open", "الدورة مفتوحة")}</span>
@@ -216,7 +219,7 @@ export function TrainerEntryQr() {
             {sessionError && <p className="mt-2 text-[11px] font-bold text-rose">{sessionError}</p>}
           </div>
           {!active && (
-          <div className="mt-3 flex flex-wrap justify-center gap-1.5 sm:justify-start" role="group" aria-label={t("QR course", "دورة الباركود")}>
+          <div className="no-print mt-3 flex flex-wrap justify-center gap-1.5 sm:justify-start" role="group" aria-label={t("QR course", "دورة الباركود")}>
             {(
               [
                 ["", "All courses", "كل الدورات"],
@@ -247,7 +250,7 @@ export function TrainerEntryQr() {
             )}
           </p>
         </div>
-        <div className="flex flex-wrap justify-center gap-2 sm:col-span-2 lg:justify-end">
+        <div className="no-print flex flex-wrap justify-center gap-2 sm:col-span-2 lg:justify-end">
           <Button onClick={() => void openProjector()} variant="primary">
             <Projector className="h-4 w-4" />
             {t("Project QR", "عرض الباركود للبروجيكتور")}

@@ -4907,7 +4907,7 @@ function buildIndustrial(): SceneRefs {
       map: plateTexture([ar, en], "#12233a", "#ffffff", 512, 192),
       transparent: true, depthWrite: false,
     }));
-    label.scale.set(0.92, 0.345, 1);
+    label.scale.set(0.72, 0.27, 1);
     label.position.set(0, 2.12, 0);
     label.renderOrder = 16;
     g.add(label);
@@ -5645,7 +5645,7 @@ function buildArchive(): SceneRefs {
       map: plateTexture([ar, en], "#2a1c10", "#ffffff", 512, 192),
       transparent: true, depthWrite: false,
     }));
-    label.scale.set(0.95 * (opts.labelScale ?? 1), 0.356 * (opts.labelScale ?? 1), 1);
+    label.scale.set(0.72 * (opts.labelScale ?? 1), 0.27 * (opts.labelScale ?? 1), 1);
     label.position.set(0, (opts.labelY ?? 2.14) / sc, 0);
     label.renderOrder = 16;
     g.add(label);
@@ -5665,7 +5665,7 @@ function buildArchive(): SceneRefs {
     const p = buildPerson(
       "WHEELCHAIR_VISITOR", "زائرة على كرسي متحرك", "WHEELCHAIR VISITOR", "wheelchair",
       1.15, 2.05,
-      { top: 0x7a3a6b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0xe8e0d0, dress: 0x6d335f, labelY: 1.85 },
+      { top: 0x7a3a6b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0xe8e0d0, dress: 0x6d335f, labelY: 1.72, labelScale: 0.9 },
       new THREE.Vector3(7.2, 0, 2.62), 1.05,
     );
     const g = p.group;
@@ -5737,7 +5737,7 @@ function buildArchive(): SceneRefs {
     map: plateTexture(["ماما! 😢", "MAMA!"], "#8f1210", "#ffffff", 384, 192),
     transparent: true, depthWrite: false,
   }));
-  childCallout.scale.set(0.85, 0.425, 1);
+  childCallout.scale.set(0.66, 0.33, 1);
   childCallout.position.set(-0.6, 1.45, -0.55);
   childCallout.renderOrder = 17;
   scene.add(childCallout);
@@ -5754,7 +5754,7 @@ function buildArchive(): SceneRefs {
   const mother = buildPerson(
     "MOTHER", "أم الطفل", "MOTHER", "mother",
     0.35, 1.95,
-    { top: 0xc0392b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x33455c, dress: 0xa93226, labelScale: 1.15, labelY: 2.2 },
+    { top: 0xc0392b, trousers: 0x2b3440, skin: 0xc98d64, hair: 0x2a1c10, scarf: 0x33455c, dress: 0xa93226, labelScale: 1.05, labelY: 2.24 },
     mainSlot(7), 1.55,
   );
   mother.group.rotation.y = 0.7; // turned to the trainee, shouting for help
@@ -5764,8 +5764,8 @@ function buildArchive(): SceneRefs {
     map: plateTexture(["طفلي! 😢", "MY CHILD!"], "#8f1210", "#ffffff", 384, 192),
     transparent: true, depthWrite: false,
   }));
-  motherCallout.scale.set(0.7, 0.35, 1);
-  motherCallout.position.set(0, 2.78, 0);
+  motherCallout.scale.set(0.56, 0.28, 1);
+  motherCallout.position.set(0, 2.64, 0);
   motherCallout.renderOrder = 17;
   mother.group.add(motherCallout);
 
@@ -6146,6 +6146,15 @@ interface GameState {
   withdrawalReady: boolean;
   criticalCodes: Set<string>;
 }
+
+/** Portrait start yaw: the narrow frame must contain the fire (and,
+ *  in the archive, the mother) from the first second. Landscape /
+ *  desktop keep the wider composition in freshGame. */
+const PORTRAIT_START_YAW: Partial<Record<SceneRefs["kind"], number>> = {
+  panel: -0.45,
+  warehouse: -0.3,
+  archive: -0.05,
+};
 
 function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
   return {
@@ -8465,6 +8474,10 @@ export function Simulator3D({
     // trainee immediately knows sound is on before the fire bed.
     sndClick();
     const game = gameRef.current;
+    if (window.innerHeight > window.innerWidth && window.innerWidth < 700) {
+      const portraitYaw = PORTRAIT_START_YAW[roomKind];
+      if (portraitYaw !== undefined) game.yaw = portraitYaw;
+    }
     game.started = true;
     setHud((h) => ({
       ...h,
@@ -8500,11 +8513,11 @@ export function Simulator3D({
               "لوحة توزيع تُحدث قوسًا كهربائيًا. تصرف بأمان — الإنذار، العزل، الطفاية الصحيحة.",
             )
           : t(
-              "Alarm raised. Locate the wall-mounted wet-chemical extinguisher by the exit.",
-              "تم إطلاق الإنذار. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
+              "Alert everyone and clear the kitchen. Locate the wall-mounted wet-chemical extinguisher by the exit.",
+              "نبّه الجميع وأخلِ المطبخ. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
             ),
     }));
-  }, [enterFullscreen, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, sndClick, t]);
+  }, [enterFullscreen, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, roomKind, sndClick, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
@@ -8553,7 +8566,7 @@ export function Simulator3D({
       // while the trainee has not chosen an FOV themselves.
       if (!fovTouchedRef.current) {
         const fine = window.matchMedia("(pointer: fine)").matches;
-        const next = portrait ? 92 : fine && window.innerWidth > window.innerHeight ? 80 : 75;
+        const next = portrait ? 98 : fine && window.innerWidth > window.innerHeight ? 80 : 75;
         if (fovRef.current !== next) {
           fovRef.current = next;
           setFov(next);
@@ -8603,7 +8616,7 @@ export function Simulator3D({
     if (!fovTouchedRef.current) {
       const fine = window.matchMedia("(pointer: fine)").matches;
       const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 700;
-      fovRef.current = portrait ? 92 : fine && window.innerWidth > window.innerHeight ? 80 : 75;
+      fovRef.current = portrait ? 98 : fine && window.innerWidth > window.innerHeight ? 80 : 75;
       setFov(fovRef.current);
     }
     const camera = new THREE.PerspectiveCamera(fovRef.current, 1, 0.05, 60);
@@ -10324,10 +10337,10 @@ export function Simulator3D({
               const facing = (tx: number, tz: number, maxD: number) => {
                 const dx = tx - game.pos.x, dz = tz - game.pos.z;
                 const d = Math.hypot(dx, dz);
-                return d < maxD && (dx * fx + dz * fz) / (d || 1) > 0.35;
+                return d < maxD && (dx * fx + dz * fz) / (d || 1) > 0.72;
               };
               return refs.isChoice
-                ? refs.extUnits.some((u) => facing(u.pos.x, u.pos.z, 2.6))
+                ? refs.extUnits.some((u) => facing(u.pos.x, u.pos.z, 2.4))
                 : facing(refs.bracketPos.x, refs.bracketPos.z, 1.6);
             })(),
             nearValve:
@@ -11057,7 +11070,7 @@ export function Simulator3D({
           <input
             type="range"
             min={65}
-            max={95}
+            max={105}
             step={1}
             value={fov}
             onChange={(e) => {
@@ -11116,12 +11129,12 @@ export function Simulator3D({
 
       {/* Objective pill + toast (prototype) */}
       {hud.started && !hud.finished && hud.message && !settingsOpen && !hud.lastDeduction && !hud.arcWarning && !hud.smokeWarning && !hud.mainExitCut && !(isChoiceRoom && hud.nearBracket && !choiceBarHidden) && (
-        <p className={cn("pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(30vw,300px)] rounded-xl bg-black/70 px-2.5 py-1 text-center text-[11.5px] font-bold leading-snug text-[#ffe9c9]", isPortrait && "line-clamp-3 end-auto left-1/2 top-[54px] w-[calc(100%-1rem)] max-w-[94vw] -translate-x-1/2 text-[11px]", "[@media_(max-height:500px)]:end-auto [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-[52px] [@media_(max-height:500px)]:line-clamp-2 [@media_(max-height:500px)]:max-w-[34vw] [@media_(max-height:500px)]:text-[10.5px]")}>
+        <p className={cn("pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(30vw,300px)] rounded-xl bg-black/70 px-2.5 py-1 text-center text-[11.5px] font-bold leading-snug text-[#ffe9c9]", isPortrait && "line-clamp-3 end-auto left-1/2 top-[98px] w-[calc(100%-1rem)] max-w-[94vw] -translate-x-1/2 text-[11px]", "[@media_(max-height:500px)]:end-auto [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-[52px] [@media_(max-height:500px)]:line-clamp-2 [@media_(max-height:500px)]:max-w-[34vw] [@media_(max-height:500px)]:text-[10.5px]")}>
           {hud.message}
         </p>
       )}
       {isIndustrialRoom && hud.started && !hud.finished && !hud.objectiveKind && (
-        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[162px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[154px] min-[430px]:bottom-[182px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[42vw] [@media_(max-height:500px)]:text-[11.5px]")}>
+        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[42vw] [@media_(max-height:500px)]:text-[11.5px]")}>
           {t(
             `Workers at muster: ${hud.workersOut}/5${hud.headcountDone ? " • headcount 5/6" : ""}${hud.missingReported ? " • missing reported ✓" : ""}${hud.estopPressed ? " • line stopped ✓" : ""}`,
             `العمال في التجمع: ${hud.workersOut}/5${hud.headcountDone ? " • العدّ 5/6" : ""}${hud.missingReported ? " • أُبلغ عن المفقود ✓" : ""}${hud.estopPressed ? " • الخط متوقف ✓" : ""}`,
@@ -11129,7 +11142,7 @@ export function Simulator3D({
         </p>
       )}
       {isArchiveRoom && hud.started && !hud.finished && !hud.objectiveKind && (
-        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(72vw,430px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[162px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[154px] min-[430px]:bottom-[182px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[42vw] [@media_(max-height:500px)]:text-[11.5px]")}>
+        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(72vw,430px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[42vw] [@media_(max-height:500px)]:text-[11.5px]")}>
           {t(
             `Out: ${hud.workersOut}/${hud.peopleTotal || 9} • Main: ${hud.mainExitCut ? "CUT ⚠" : "open"} • Side: open • Smoke: ${hud.smokeExposure}%${hud.doorContained ? " • door ✓" : ""}${hud.fireServiceCalled ? " • fire service ✓" : ""}${hud.crouching ? " • crouching" : ""}`,
             `الخارجون: ${hud.workersOut}/${hud.peopleTotal || 9} • الرئيسي: ${hud.mainExitCut ? "مقطوع ⚠" : "مفتوح"} • الجانبي: مفتوح • الدخان: ${hud.smokeExposure}%${hud.doorContained ? " • الباب ✓" : ""}${hud.fireServiceCalled ? " • الإطفاء ✓" : ""}${hud.crouching ? " • منخفض" : ""}`,
@@ -11189,7 +11202,7 @@ export function Simulator3D({
             </div>
           )}
           {!joyBase && (
-            <span className={cn("pointer-events-none absolute bottom-[124px] left-[16px] rounded-full bg-black/45 px-3 py-1 text-[12px] font-bold text-white/85 [@media_(min-height:501px)]:bottom-[18px]", isPortrait && ((isArchiveRoom || isIndustrialRoom) ? "bottom-[220px] left-3 max-[360px]:bottom-[212px] min-[430px]:bottom-[240px]" : isChoiceRoom ? "bottom-[204px] left-3" : "bottom-[140px] left-3"))}>
+            <span className={cn("pointer-events-none absolute bottom-[124px] left-[16px] rounded-full bg-black/45 px-3 py-1 text-[12px] font-bold text-white/85 [@media_(min-height:501px)]:bottom-[18px]", isPortrait && ((isArchiveRoom || isIndustrialRoom) ? "bottom-[282px] left-3 max-[360px]:bottom-[274px] min-[430px]:bottom-[304px]" : isChoiceRoom ? "bottom-[268px] left-3" : "bottom-[204px] left-3"))}>
               {t("Drag here to walk", "اسحب هنا للمشي")}
             </span>
           )}
@@ -11239,21 +11252,23 @@ export function Simulator3D({
             isPortrait
               ? (isArchiveRoom || isIndustrialRoom
                   ? "left-2 right-2 bottom-2 grid grid-cols-5 gap-1 [&>button]:min-h-[46px] [&>button]:px-0.5 [&>button]:py-1 [&>button]:text-[10.5px] [&_small]:hidden max-[360px]:[&>button]:min-h-[44px] max-[360px]:[&>button]:text-[9.5px] min-[430px]:[&>button]:min-h-[52px] min-[430px]:[&>button]:text-[12px]"
+                  : isWarehouseRoom
+                  ? "left-2 right-2 bottom-2 grid grid-cols-4 gap-1 [&>button]:min-h-[48px] [&>button]:px-0.5 [&>button]:py-1 [&>button]:text-[11px] [&_small]:hidden max-[360px]:[&>button]:min-h-[46px] max-[360px]:[&>button]:text-[10px] min-[430px]:[&>button]:min-h-[54px] min-[430px]:[&>button]:text-[12px]"
                   : "left-2 right-2 bottom-2 grid grid-cols-3 gap-1.5 [&>button]:min-h-[54px] [&>button]:px-0.5 [&>button]:text-[12.5px] [&_small]:hidden max-[360px]:gap-1 max-[360px]:[&>button]:min-h-[50px] max-[360px]:[&>button]:text-[11px] min-[430px]:[&>button]:min-h-[60px] min-[430px]:[&>button]:text-[14px]")
               : !isDesktop
-              ? "left-2 right-2 bottom-2 flex touch-pan-x gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth pb-1 [scrollbar-width:thin] [&>button]:min-h-[48px] [&>button]:min-w-[86px] [&>button]:shrink-0 [&>button]:px-1.5 [&>button]:py-1 [&>button]:text-[11px] [&_small]:hidden"
+              ? "left-2 right-2 bottom-2 flex touch-pan-x gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth pb-1 [scrollbar-width:thin] [&>button]:min-h-[48px] [&>button]:min-w-[86px] [&>button]:shrink-0 [&>button]:px-1.5 [&>button]:py-1 [&>button]:text-[11px] [&_small]:hidden [&>button:last-child]:sticky [&>button:last-child]:right-0 [&>button:last-child]:z-[2] [&>button:last-child]:shadow-[-12px_0_18px_rgba(0,0,0,.65)]"
               : isArchiveRoom
-              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(8,118px)] gap-1.5 max-[1050px]:grid-cols-[repeat(8,96px)] [&>button]:min-h-14 [&>button]:text-[13px]"
+              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(8,118px)] gap-1.5 max-[1050px]:grid-cols-[repeat(8,96px)] max-[820px]:grid-cols-[repeat(4,118px)] [&>button]:min-h-14 [&>button]:text-[13px]"
               : isIndustrialRoom
-              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(7,128px)] gap-2 max-[1000px]:grid-cols-[repeat(7,104px)]"
+              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(7,128px)] gap-2 max-[1000px]:grid-cols-[repeat(7,104px)] max-[780px]:grid-cols-[repeat(4,118px)]"
               : isGasStationRoom
-              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(5,150px)] gap-2 max-[900px]:grid-cols-[repeat(5,116px)]"
+              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(5,150px)] gap-2 max-[900px]:grid-cols-[repeat(5,116px)] max-[640px]:grid-cols-[repeat(3,116px)]"
               : isWarehouseRoom
-              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(6,132px)] gap-2 max-[900px]:grid-cols-[repeat(6,104px)]"
+              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(6,132px)] gap-2 max-[900px]:grid-cols-[repeat(6,104px)] max-[680px]:grid-cols-[repeat(3,118px)]"
               : isTransformerRoom
-              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(5,148px)] gap-2.5 max-[820px]:grid-cols-[repeat(5,116px)]"
+              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(5,148px)] gap-2.5 max-[820px]:grid-cols-[repeat(5,116px)] max-[640px]:grid-cols-[repeat(3,116px)]"
               : isChoiceRoom
-              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(4,152px)] gap-2.5 max-[820px]:grid-cols-[repeat(4,118px)]"
+              ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(4,152px)] gap-2.5 max-[820px]:grid-cols-[repeat(4,118px)] max-[520px]:grid-cols-[repeat(2,140px)]"
               : "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(5,138px)] gap-3 max-[820px]:grid-cols-[repeat(3,150px)]",
           )}
           dir="ltr"
@@ -11503,6 +11518,12 @@ export function Simulator3D({
             <h2 className="mb-1 text-[clamp(22px,5vw,30px)] font-black leading-tight">
               {t(room.title.en, room.title.ar)}
             </h2>
+            <section className="mb-2.5 border border-[#ffcf4d]/60 bg-[rgba(120,72,4,.22)] p-2.5 text-start">
+              <h3 className="mb-1.5 text-[14px] font-black text-[#ffd9a8]">{t("Required procedures — in order", "الإجراءات المطلوبة — بالترتيب")}</h3>
+              <ol className="list-decimal space-y-1 ps-5 text-[13px] font-bold leading-[1.6] text-white">
+                {room.entryGuide.procedures.map((step) => <li key={step.en}>{t(step.en, step.ar)}</li>)}
+              </ol>
+            </section>
             <div className="mb-2.5 grid gap-2 text-start sm:grid-cols-2">
               {[
                 { title: t("About this room", "عن هذه الغرفة"), body: t(room.entryGuide.about.en, room.entryGuide.about.ar) },
@@ -11516,12 +11537,6 @@ export function Simulator3D({
                 </section>
               ))}
             </div>
-            <section className="mb-2.5 border border-[#ffcf4d]/60 bg-[rgba(120,72,4,.22)] p-2.5 text-start">
-              <h3 className="mb-1.5 text-[14px] font-black text-[#ffd9a8]">{t("Required procedures — in order", "الإجراءات المطلوبة — بالترتيب")}</h3>
-              <ol className="list-decimal space-y-1 ps-5 text-[13px] font-bold leading-[1.6] text-white">
-                {room.entryGuide.procedures.map((step) => <li key={step.en}>{t(step.en, step.ar)}</li>)}
-              </ol>
-            </section>
             <p className="mx-auto mb-2.5 w-fit border border-[#ffcf4d]/70 bg-[rgba(120,72,4,.35)] px-3.5 py-1.5 text-[15px] font-black text-[#ffe9c9]">
               {t(`Mission duration: ${Math.round(room.scenarioSeconds / 60)} minutes (${formatTime(room.scenarioSeconds)})`, `مدة المهمة: ${Math.round(room.scenarioSeconds / 60)} دقائق (${formatTime(room.scenarioSeconds)})`)}
               <span className="mt-0.5 block text-[12.5px] font-extrabold leading-[1.55] text-[#ffd9a8]">

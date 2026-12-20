@@ -77,7 +77,7 @@ export function Sim3dRunner({
   /** Staff preview attempt: restart allowed in-simulator, nothing recorded. */
   preview: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>(preview ? "playing" : "claiming");
   const [submitState, setSubmitState] = useState<SubmitState>("playing");
@@ -89,6 +89,7 @@ export function Sim3dRunner({
   const [simulatorWeight, setSimulatorWeight] = useState(70);
   const [questionsExpected, setQuestionsExpected] = useState(false);
   const [questionsReady, setQuestionsReady] = useState(false);
+  const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
   const payloadRef = useRef<Pick<Simulator3DFinishPayload, "events" | "endedBy"> | null>(null);
   const inFlightRef = useRef(false);
   const claimStartedRef = useRef(false);
@@ -336,7 +337,11 @@ export function Sim3dRunner({
                     </span>
                   )}
                 </legend>
-                {q.imageUrl && (
+                {q.imageUrl && (brokenImages.has(q.id) ? (
+                  <div className="mt-2 border border-dashed border-white/[.25] bg-white/[.04] px-3 py-4 text-center text-sm font-bold text-[#ffd9a0]" role="img" aria-label={t(`Image for question ${qi + 1} could not load`, `تعذر تحميل صورة السؤال ${qi + 1}`)}>
+                    {t("Question image could not load — answer from the question text.", "تعذر تحميل صورة السؤال — أجب من نص السؤال.")}
+                  </div>
+                ) : (
                   // Question image (https link or uploaded data URL),
                   // above the options, responsive on mobile/desktop.
                   // eslint-disable-next-line @next/next/no-img-element
@@ -345,8 +350,9 @@ export function Sim3dRunner({
                     alt={t(`Image for question ${qi + 1}`, `صورة السؤال ${qi + 1}`)}
                     className="mt-2 max-h-[320px] w-full border border-white/[.14] object-contain"
                     loading="lazy"
+                    onError={() => setBrokenImages((prev) => new Set(prev).add(q.id))}
                   />
-                )}
+                ))}
                 <div className="mt-2 space-y-2">
                   {q.options.map((option) => (
                     <label
@@ -477,7 +483,7 @@ export function Sim3dRunner({
       {isDriving ? (
         <iframe
           title="Defensive Driving Simulator — محاكي القيادة الوقائية"
-          src={`/driving-simulator.html?mode=${preview ? "preview" : "assessment"}`}
+          src={`/driving-simulator.html?mode=${preview ? "preview" : "assessment"}&lang=${lang}&weight=${simulatorWeight}${gradingMode === "training" ? "&training=1" : ""}`}
           className="fixed inset-0 z-[60] h-[100dvh] w-full border-0 bg-[#0a1220]"
           allow="fullscreen"
         />

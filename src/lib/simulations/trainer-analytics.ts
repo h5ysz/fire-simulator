@@ -121,8 +121,12 @@ export function buildTrainerAnalytics(attempts: AnalyticsAttempt[]) {
 
   return {
     summary: {
-      attempts: attempts.length,
+      // Reconciled counts: attempts = graded attempts (the same set
+      // byRoom/passRate use); training runs are reported separately
+      // instead of inflating the headline total.
+      attempts: graded.length,
       gradedAttempts: graded.length,
+      trainingAttempts: attempts.length - graded.length,
       passRate: pct(passed, graded.length),
       withdrawnRate: pct(withdrawn, graded.length),
       averageScore: scored.length ? Math.round(scored.reduce((sum, a) => sum + (a.scorePercent ?? 0), 0) / scored.length) : null,

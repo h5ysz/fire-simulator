@@ -87,7 +87,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       about: { ar: "مطبخ فيه مقلاة زيت مشتعلة فوق الموقد، وطفاية معلقة قرب المخرج.", en: "A kitchen with a burning oil pan on the stove and an extinguisher mounted by the exit." },
       goal: { ar: "إطفاء حريق المقلاة وإكمال المهمة بأمان داخل الوقت.", en: "Put out the pan fire and complete the mission safely in time." },
       procedures: [
-        { ar: "أطلق الإنذار ونبّه الموجودين", en: "Raise the alarm and alert occupants" },
+        { ar: "نبّه الموجودين بصوت واضح وأخلِ المطبخ", en: "Alert occupants loudly and clear the kitchen" },
         { ar: "أغلق الغاز/الحرارة إن كان الوصول آمنًا", en: "Turn off gas/heat if safely reachable" },
         { ar: "ارفع الطفاية الكيميائية الرطبة عن الحامل", en: "Lift the wet-chemical extinguisher off its bracket" },
         { ar: "اسحب مسمار الأمان، ثم امسك الخرطوم ووجّه لقاعدة النار", en: "Pull the pin, then grab the hose and aim at the fire base" },
@@ -118,7 +118,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       },
     ],
     preSteps: [
-      { ar: "إطلاق إنذار الحريق وتنبيه الموجودين", en: "Raise the alarm and alert occupants" },
+      { ar: "تنبيه الموجودين بصوت واضح وإخلاء المطبخ", en: "Alert occupants loudly and clear the kitchen" },
       { ar: "إغلاق الموقد/الغاز إن كان الوصول آمنًا دون المرور فوق اللهب", en: "Turn off the stove/gas only if reachable without reaching over flames" },
       { ar: "إبقاء مخرج الهروب خلف المتدرب", en: "Keep the escape exit behind the trainee" },
     ],
@@ -213,8 +213,8 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       about: { ar: "مستودع كراتين وأرفف، حريق كرتون بجانب ممر ودخان يتجمع، ومواد قابلة للاشتعال موسومة قريبة.", en: "A cardboard warehouse with racking, a cardboard fire beside an aisle, banking smoke and labeled flammables nearby." },
       goal: { ar: "إطفاء حريق الكرتون وإكمال المهمة بأمان داخل الوقت.", en: "Put out the cardboard fire and complete the mission safely in time." },
       procedures: [
-        { ar: "أطلق الإنذار وتأكد أن المخرج خالٍ واتصل بفرقة الحريق", en: "Raise the alarm, confirm the exit is clear and call the fire team" },
-        { ar: "لا تحرّك المواد القابلة للاشتعال ولا تستخدم الرافعة داخل الدخان", en: "Do not move flammables or drive the forklift into smoke" },
+        { ar: "أطلق الإنذار وتأكد أن المخرج خالٍ", en: "Raise the alarm and confirm the exit is clear" },
+        { ar: "انقل المواد القابلة للاشتعال بعيدًا قبل أن يصلها اللهب — لا بعد وصوله، ولا تستخدم الرافعة داخل الدخان", en: "Move flammables away before flames reach them — never after; do not drive the forklift into smoke" },
         { ar: "اختر ماء أو ABC وارفع الطفاية عن الحامل", en: "Choose water or ABC and lift it off the bracket" },
         { ar: "اسحب المسمار، امسك الخرطوم، ووجّه لقاعدة حريق الكرتون", en: "Pull pin, grab hose, aim at the cardboard fire base" },
         { ar: "اضغط وحرّك الرش حتى ينطفئ، ثم أنهِ المهمة", en: "Squeeze and sweep until out, then finish" },
@@ -249,10 +249,10 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       },
     ],
     preSteps: [
-      { ar: "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج ← اتصل بفرقة الحريق", en: "Raise the alarm → evacuate along the wall → confirm exits → call the fire team" },
+      { ar: "أطلق الإنذار ← أخلِ بمحاذاة الحائط ← تأكد من المخارج", en: "Raise the alarm → evacuate along the wall → confirm exits" },
       { ar: "الموظفون المدربون فقط يتعاملون مع حريق صغير مع إبقاء الممر والمخرج خاليين؛ وإلا فأخلِ", en: "Only trained staff tackle a small fire while keeping the aisle and exit clear; otherwise evacuate" },
       { ar: "أغلق أقرب باب حريق وابقَ بعيدًا ودع فرقة الحريق تتولى المهمة إن كبر الحريق", en: "Close the nearest fire door, keep away and let the fire team take over if the fire grows" },
-      { ar: "إن اقترب اللهب من الدهانات والمذيبات القابلة للاشتعال فواصل الإطفاء من مسافة آمنة — لا تحرّك العبوات أبدًا، والانسحاب ماهو حل", en: "If flames approach the flammable paint/solvents, keep extinguishing from a safe distance — never move the containers; withdrawal is not a solution" },
+      { ar: "انقل عبوات الدهانات والمذيبات بعيدًا قبل أن يصلها اللهب؛ إن وصلها اللهب فلا تحرّكها وواصل الإطفاء من مسافة آمنة — والانسحاب ماهو حل", en: "Move paint/solvent containers away before flames reach them; once flames reach them never move them — keep extinguishing from a safe distance; withdrawal is not a solution" },
     ],
     passSequence: PASS,
     criticalErrors: [

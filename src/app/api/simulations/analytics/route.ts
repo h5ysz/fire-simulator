@@ -5,6 +5,7 @@ import { isAdmin } from "@/lib/simulations/ownership";
 import { passedForFinalScore, readWithdrawnStatus } from "@/lib/simulations/grading";
 import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simulations/trainer-attribution";
 import { buildTrainerAnalytics } from "@/lib/simulations/trainer-analytics";
+import { riyadhDayRange } from "@/lib/simulations/group-report";
 
 export async function GET(request: Request) {
   return handle(async () => {
@@ -33,7 +34,11 @@ export async function GET(request: Request) {
             ? { scenario: { code: { not: "DEFENSIVE_DRIVING" } } }
             : {}),
         ...(from || to
-          ? { submittedAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(`${to}T23:59:59`) } : {}) } }
+          ? { submittedAt: {
+              // Asia/Riyadh calendar days, not UTC.
+              ...(from && riyadhDayRange(from) ? { gte: riyadhDayRange(from)!.gte } : {}),
+              ...(to && riyadhDayRange(to) ? { lt: riyadhDayRange(to)!.lt } : {}),
+            } }
           : {}),
       },
       select: {
@@ -43,7 +48,10 @@ export async function GET(request: Request) {
         testLink: { select: { createdBy: true } },
       },
       orderBy: { submittedAt: "desc" },
-      take: 5000,
+      // Trainer filter is applied after attribution below, so it must
+      // run BEFORE any truncation: with a trainer selected there is
+      // no take cap that could cut that trainer's older rows away.
+      ...(trainerId ? {} : { take: 5000 }),
     });
 
     const assignmentIds = [...new Set(rows.map((r) => r.assignmentId).filter((id): id is string => Boolean(id)))];

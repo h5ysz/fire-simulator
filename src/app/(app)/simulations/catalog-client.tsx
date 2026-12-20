@@ -85,7 +85,9 @@ export function CatalogClient({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const staff = role !== "TRAINEE";
+  // Reviewers approve/view only: no trainer preview, no library
+  // management buttons (the preview page already guards them out).
+  const staff = role === "ADMIN" || role === "TRAINER";
 
 
   const filtered = useMemo(() => {

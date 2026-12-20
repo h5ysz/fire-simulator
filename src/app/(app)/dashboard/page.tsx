@@ -58,8 +58,12 @@ export default async function DashboardPage() {
     }),
   ]);
 
-  const finished = attempts.filter((attempt) => attempt.status === "SUBMITTED" || attempt.status === "GRADED").map((attempt) => ({ ...attempt, passed: passedForFinalScore(attempt.scorePercent, attempt.passed, attempt.result?.grade) }));
-  const passed = finished.filter((attempt) => attempt.passed).length;
+  const finishedAll = attempts.filter((attempt) => attempt.status === "SUBMITTED" || attempt.status === "GRADED").map((attempt) => ({ ...attempt, withdrawn: readWithdrawnStatus(attempt.answers), passed: passedForFinalScore(attempt.scorePercent, attempt.passed, attempt.result?.grade) }));
+  // Pass rate counts graded, non-withdrawn outcomes only: training
+  // runs (no grade) leave the denominator and a withdrawn attempt is
+  // never a pass, whatever its stored score says.
+  const finished = finishedAll.filter((attempt) => attempt.result?.grade !== "TRAINING");
+  const passed = finished.filter((attempt) => attempt.passed && !attempt.withdrawn).length;
   const bestScore = finished.reduce<number | null>(
     (best, attempt) => (attempt.scorePercent == null ? best : Math.max(best ?? 0, attempt.scorePercent)),
     null,
@@ -209,7 +213,7 @@ export default async function DashboardPage() {
                         <span className="text-xs font-bold tabular-nums text-white">
                           {attempt.scorePercent ?? 0}%
                         </span>
-                        <Badge tone={attempt.passed ? "mint" : "rose"}>
+                        <Badge tone={readWithdrawnStatus(attempt.answers) ? "amber" : attempt.passed ? "mint" : "rose"}>
                           {readWithdrawnStatus(attempt.answers) ? t("WITHDRAWN", "منسحب") : attempt.passed ? t("PASS", "ناجح") : t("FAIL", "راسب")}
                         </Badge>
                       </>

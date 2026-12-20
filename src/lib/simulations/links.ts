@@ -12,6 +12,7 @@ import { ServiceError, startLinkedAttempt } from "./service";
 import { ownsTestLink, testLinkOwnerWhere, type OwnerActor } from "./ownership";
 import { loadSimulatorDefaults } from "./settings";
 import { getSim3dRoom } from "@/components/sim3d/room-config";
+import { normalizeDigits } from "@/lib/utils";
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const INTEGRATION_KEY = "integration.apiKey";
@@ -40,7 +41,7 @@ function cleanText(value: unknown, max: number): string {
 
 /** Strips spaces and dashes; Saudi IDs and residency numbers are numeric. */
 export function normalizeNationalId(value: unknown): string {
-  const digits = String(value ?? "").replace(/[\s-]/g, "");
+  const digits = normalizeDigits(String(value ?? "")).replace(/[\s-]/g, "");
   if (!/^\d{4,20}$/.test(digits)) {
     throw new ServiceError(
       "Enter a valid national ID or residency number (digits only).",
