@@ -233,7 +233,7 @@ export function LibraryClient({ role, scenarios }: { role: string; scenarios: Li
                 <div className="relative hidden h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-[#080d17] sm:block">
                   <SceneStage
                     scene={scenario.scene}
-                    atmosphere="SMOKE_AND_FLAME"
+                    atmosphere={scenario.code === "DEFENSIVE_DRIVING" ? "NONE" : "SMOKE_AND_FLAME"}
                     intensity={0.5}
                     image={scenario.coverImageUrl}
                     alt=""

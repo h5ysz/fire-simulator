@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CircleAlert, Clock, DoorOpen, Flame, Play, RefreshCw, UserRound } from "lucide-react";
+import { ArrowLeft, Car, CircleAlert, Clock, DoorOpen, Flame, Play, RefreshCw, UserRound } from "lucide-react";
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/context";
+import { SceneStage } from "@/components/scene/scene-stage";
 
 interface ScenarioOption {
   id: string;
@@ -18,6 +19,7 @@ interface ScenarioOption {
   difficulty: string;
   durationMinutes: number;
   coverImageUrl: string | null;
+  scene: string | null;
   stageCount: number;
 }
 
@@ -165,11 +167,20 @@ export function RoomsClient({ session }: { session: SessionView }) {
                 {room.scenarios.map((scenario) => {
                   const difficulty = DIFFICULTY[scenario.difficulty] ?? { en: scenario.difficulty, ar: scenario.difficulty };
                   return (
-                    <div key={scenario.id} className="rounded-xl border border-line-soft bg-white/[0.03] p-3">
+                    <div key={scenario.id} className="overflow-hidden rounded-xl border border-line-soft bg-white/[0.03] p-3">
+                      <div className="relative -mx-3 -mt-3 mb-3 h-28 overflow-hidden border-b border-line-soft bg-[#080d17]">
+                        <SceneStage
+                          scene={scenario.scene}
+                          atmosphere={scenario.code === "DEFENSIVE_DRIVING" ? "NONE" : "SMOKE_AND_FLAME"}
+                          intensity={0.55}
+                          image={scenario.coverImageUrl}
+                          alt={isAr ? scenario.titleAr : scenario.title}
+                        />
+                      </div>
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-slate-100">
-                            <Flame className="me-1.5 inline h-4 w-4 text-ember" />
+                            {scenario.code === "DEFENSIVE_DRIVING" ? <Car className="me-1.5 inline h-4 w-4 text-amber-300" /> : <Flame className="me-1.5 inline h-4 w-4 text-ember" />}
                             {isAr ? scenario.titleAr : scenario.title}
                           </p>
 

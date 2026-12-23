@@ -263,7 +263,7 @@ export function CatalogClient({
                 <div className="relative h-32 overflow-hidden border-b border-line-soft bg-[#080d17]">
                   <SceneStage
                     scene={scenario.scene}
-                    atmosphere="SMOKE_AND_FLAME"
+                    atmosphere={scenario.code === "DEFENSIVE_DRIVING" ? "NONE" : "SMOKE_AND_FLAME"}
                     intensity={0.55}
                     image={scenario.coverImageUrl}
                     alt={t(scenario.title, scenario.titleAr)}

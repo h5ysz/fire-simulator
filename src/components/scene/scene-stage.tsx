@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  * Procedural scene art. Every preset is drawn from scratch (no stock assets),
  * so each scenario depicts its own real environment: a substation transformer,
  * a timber workshop, a fuel yard, a commercial kitchen, a warehouse aisle,
- * a switchgear room or a plant equipment room.
+ * a switchgear room, a plant equipment room or a defensive-driving road.
  *
  * The layers are intentionally photographic-ish: dusk gradients, rim light,
  * perspective floors, grime and grain — then animated flame/smoke overlays sit
@@ -997,6 +997,85 @@ function Industrial({ p }: { p: string }) {
   );
 }
 
+function DefensiveDriving({ p }: { p: string }) {
+  return (
+    <g transform="translate(0 -118)">
+      <defs>
+        <linearGradient id={`${p}-drive-sky`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#7fb6d9" />
+          <stop offset="0.55" stopColor="#cfe7ef" />
+          <stop offset="1" stopColor="#f2e2bd" />
+        </linearGradient>
+        <linearGradient id={`${p}-drive-road`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#59636d" />
+          <stop offset="1" stopColor="#20262d" />
+        </linearGradient>
+        <linearGradient id={`${p}-drive-car`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f2f5f7" />
+          <stop offset="0.45" stopColor="#b9c7d2" />
+          <stop offset="1" stopColor="#5f7282" />
+        </linearGradient>
+        <linearGradient id={`${p}-drive-glass`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#9fd4e8" />
+          <stop offset="1" stopColor="#17384a" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="675" fill={`url(#${p}-drive-sky)`} />
+      <circle cx="1010" cy="105" r="52" fill="#fff2bd" opacity="0.9" />
+      <path d="M0 360 L170 285 L330 345 L520 270 L720 350 L900 292 L1200 360 L1200 675 L0 675 Z" fill="#8aa487" />
+      <path d="M0 405 L1200 405 L1200 675 L0 675 Z" fill="#c9b183" />
+      {/* road in perspective */}
+      <path d="M420 675 L565 405 L655 405 L850 675 Z" fill={`url(#${p}-drive-road)`} />
+      <path d="M420 675 L565 405" stroke="#f7f7f2" strokeWidth="10" />
+      <path d="M850 675 L655 405" stroke="#f7f7f2" strokeWidth="10" />
+      <g fill="#ffd34d">
+        <path d="M604 430 L618 430 L622 465 L600 465 Z" />
+        <path d="M596 492 L626 492 L634 545 L588 545 Z" />
+        <path d="M582 585 L640 585 L652 675 L570 675 Z" />
+      </g>
+      {/* palms / roadside */}
+      {[130, 245, 960, 1085].map((x, i) => (
+        <g key={x} stroke="#496b43" strokeWidth="10" strokeLinecap="round" fill="none">
+          <path d={`M${x} 455 Q${x + (i % 2 ? -18 : 18)} 365 ${x} 292`} />
+          <path d={`M${x} 292 Q${x - 72} 248 ${x - 108} 282`} />
+          <path d={`M${x} 292 Q${x - 35} 235 ${x + 8} 250`} />
+          <path d={`M${x} 292 Q${x + 48} 238 ${x + 105} 278`} />
+          <path d={`M${x} 292 Q${x + 78} 268 ${x + 112} 318`} />
+        </g>
+      ))}
+      {/* traffic light + warning sign */}
+      <g>
+        <rect x="884" y="250" width="12" height="210" fill="#26313a" />
+        <rect x="852" y="170" width="76" height="150" rx="18" fill="#17212a" />
+        <circle cx="890" cy="205" r="20" fill="#5b2020" />
+        <circle cx="890" cy="250" r="20" fill="#6b5320" />
+        <circle cx="890" cy="295" r="20" fill="#35c46a" />
+        <path d="M255 205 L330 335 L180 335 Z" fill="#fff" stroke="#c62828" strokeWidth="18" strokeLinejoin="round" />
+        <path d="M255 252 L255 298" stroke="#17212a" strokeWidth="13" strokeLinecap="round" />
+        <circle cx="255" cy="318" r="7" fill="#17212a" />
+        <rect x="248" y="335" width="14" height="125" fill="#26313a" />
+      </g>
+      {/* car, rear three-quarter, clearly the subject */}
+      <g>
+        <ellipse cx="610" cy="612" rx="285" ry="42" fill="#000" opacity="0.32" />
+        <path d="M365 570 Q380 490 470 462 L520 390 Q545 355 610 352 Q690 355 725 398 L790 462 Q870 490 875 570 L858 610 L382 610 Z" fill={`url(#${p}-drive-car)`} stroke="#24313d" strokeWidth="5" />
+        <path d="M500 455 L545 392 Q560 372 610 370 Q665 372 692 400 L735 455 Z" fill={`url(#${p}-drive-glass)`} stroke="#24313d" strokeWidth="5" />
+        <path d="M610 370 L610 455" stroke="#24313d" strokeWidth="7" />
+        <path d="M390 520 Q610 488 850 520" stroke="#7d8f9d" strokeWidth="6" fill="none" />
+        <rect x="395" y="525" width="118" height="34" rx="16" fill="#c62828" />
+        <rect x="727" y="525" width="118" height="34" rx="16" fill="#c62828" />
+        <rect x="548" y="535" width="144" height="48" rx="8" fill="#f7f7f2" stroke="#24313d" strokeWidth="4" />
+        <text x="620" y="568" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="30" fontWeight="700" fill="#24313d">SAFE</text>
+        <circle cx="455" cy="608" r="48" fill="#151a1f" /><circle cx="455" cy="608" r="24" fill="#aebbc5" />
+        <circle cx="790" cy="608" r="48" fill="#151a1f" /><circle cx="790" cy="608" r="24" fill="#aebbc5" />
+        <path d="M470 462 L420 438 Q390 430 382 455 Q390 478 430 478 L478 478" fill="#8fa3b2" stroke="#24313d" strokeWidth="4" />
+        <path d="M775 462 L825 438 Q855 430 863 455 Q855 478 815 478 L767 478" fill="#8fa3b2" stroke="#24313d" strokeWidth="4" />
+      </g>
+      <Grain p={p} opacity={0.16} />
+    </g>
+  );
+}
+
 const ART: Record<string, (props: { p: string }) => React.ReactElement> = {
   TRANSFORMER: Transformer,
   WOODEN_ROOM: WoodenRoom,
@@ -1005,6 +1084,7 @@ const ART: Record<string, (props: { p: string }) => React.ReactElement> = {
   WAREHOUSE: Warehouse,
   ELECTRICAL_PANEL: ElectricalPanel,
   INDUSTRIAL: Industrial,
+  DEFENSIVE_DRIVING: DefensiveDriving,
 };
 
 export function SceneArt({ scene, className }: { scene: string | null; className?: string }) {
@@ -1058,11 +1138,12 @@ export function SceneStage({
   children?: React.ReactNode;
 }) {
   const dragOrigin = useRef<{ x: number; y: number; lookX: number; lookY: number } | null>(null);
-  const kind = (atmosphere ?? "NONE").toUpperCase();
+  const sceneKey = (scene ?? "TRANSFORMER").toUpperCase();
+  const isDriving = sceneKey === "DEFENSIVE_DRIVING";
+  const kind = isDriving ? "NONE" : (atmosphere ?? "NONE").toUpperCase();
   const smoke = kind === "SMOKE" || kind === "SMOKE_AND_FLAME";
   const flame = kind === "FLAME" || kind === "SMOKE_AND_FLAME";
   const sparks = kind === "SPARKS" || kind === "SMOKE_AND_FLAME";
-  const sceneKey = (scene ?? "TRANSFORMER").toUpperCase();
   const fx = FX[sceneKey] ?? FX.TRANSFORMER;
   const heat = Math.max(0, Math.min(1, intensity));
   // The supplied room clips already contain fire composited at the real ignition
