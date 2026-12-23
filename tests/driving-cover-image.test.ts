@@ -6,8 +6,8 @@ const read = (path: string) => readFileSync(path, "utf8");
 describe("defensive driving card image", () => {
   it("has dedicated car/road art and never gets fire atmosphere", () => {
     const stage = read("src/components/scene/scene-stage.tsx");
-    expect(stage).toContain("function DefensiveDriving");
-    expect(stage).toContain("DEFENSIVE_DRIVING: DefensiveDriving");
+    expect(stage).toContain("/driving/defensive-driving-cover.svg");
+    expect(stage).not.toContain("SAFE</text>");
     expect(stage).toContain('const kind = isDriving ? "NONE"');
   });
 
