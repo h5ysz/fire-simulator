@@ -574,6 +574,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
         { ar: "حافظ على مسافة الأمان وافحص المرايا باستمرار", en: "Keep a safe gap and check mirrors regularly" },
         { ar: "قبل كل انعطاف أو تغيير مسار: مرآة ثم إشارة ثم تنفيذ", en: "Before every turn/lane change: mirror, signal, then act" },
         { ar: "التزم بالعلامات والسرعة، وتوقّع المشاة والمخاطر مبكرًا", en: "Obey signs/speed and anticipate pedestrians and hazards early" },
+        { ar: "بوري قصير للتنبيه عند خطر أمامك دون ترك الفرملة، ورجوع للخلف R فقط متوقفًا بعد فحص المرايا وببطء مع كاميرا الرجوع، ومثبت سرعة فقط 40–60 في مقطع مفتوح جاف ومستقيم وآمن", en: "Short horn warning for a hazard ahead without giving up braking; Reverse (R) only when stopped after mirror checks, slowly with the rear camera; cruise only at 40–60 on a dry, open, straight, safe stretch" },
         { ar: "عند الوصول توقف في المكان المخصص وشد فرامل اليد ثم أنهِ", en: "On arrival park in the designated place, apply handbrake, then finish" },
       ],
     },
@@ -588,6 +589,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       { ar: "توقّع الخطر مبكرًا وخفف قبل أن يفرض عليك الفرملة", en: "Anticipate hazards early and ease off before braking is forced" },
       { ar: "حافظ على مسافة الأمان وافحص المرايا كل 5–8 ثوانٍ", en: "Keep a safe following distance and check mirrors every 5–8 seconds" },
       { ar: "مرآة ثم إشارة ثم انعطاف (MSPSL / MSSSM)", en: "Mirror, signal, then turn (MSPSL / MSSSM)" },
+      { ar: "بوري للتنبيه لا بدل الفرملة، ورجوع بطيء بعد الفحص، ومثبت سرعة في المقطع الآمن فقط", en: "Horn to warn, never instead of braking; slow checked reversing; cruise only on a safe stretch" },
     ],
     criticalErrors: [
       { ar: "التحرك دون حزام الأمان", en: "Moving off without the seatbelt" },

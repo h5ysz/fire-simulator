@@ -240,7 +240,8 @@ describe("driving audit fixes are present", () => {
   });
   it("arrival requires stopped inside the parking bay", () => {
     expect(drivingHtml).toContain("function inParkingBay()");
-    expect(drivingHtml).toContain("state.speed>=0.5");
+    // absolute speed: signed reverse speed must not count as stopped
+    expect(drivingHtml).toContain("Math.abs(state.speed)>=0.5");
   });
   it("site language/weight/training params are read, no fixed 70/30", () => {
     expect(drivingHtml).toContain('SITE_PARAMS.get("lang")');
