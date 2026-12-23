@@ -18,7 +18,7 @@ describe("entry usage guide", () => {
     const fire = readFileSync("src/components/sim3d/simulator-3d.tsx", "utf8");
     const driving = readFileSync("public/driving-simulator.html", "utf8");
     for (const text of ["عن هذه الغرفة", "هدف المهمة", "طريقة الاستخدام", "الإجراءات المطلوبة — بالترتيب"]) expect(fire).toContain(text);
-    for (const text of ["عن هذه الرحلة", "هدف المهمة", "طريقة الاستخدام", "الإجراءات المطلوبة — بالترتيب"]) expect(driving).toContain(text);
+    for (const text of ["عن هذه الرحلة", "هدف المهمة", "طريقة الاستخدام", "الإجراءات المطلوبة — نفّذها بالترتيب"]) expect(driving).toContain(text);
     expect(driving).not.toContain("ماذا سيحدث في الرحلة؟");
   });
 });

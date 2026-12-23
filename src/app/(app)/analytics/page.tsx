@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n/context";
 
 interface Analytics {
   isAdmin: boolean;
-  summary: { attempts: number; gradedAttempts: number; passRate: number; withdrawnRate: number; averageScore: number | null };
+  summary: { attempts: number; gradedAttempts: number; trainingAttempts?: number; passRate: number; withdrawnRate: number; averageScore: number | null };
   deductions: Array<{ code: string; reasonAr: string; reasonEn: string; occurrences: number; attemptsAffected: number; affectedPercent: number; averagePoints: number }>;
   weakestTopics: Array<{ topicAr: string; topicEn: string; correct: number; total: number; wrong: number; correctPercent: number }>;
   byRoom: Array<{ code: string; title: string; titleAr: string; course: string; attempts: number; passRate: number; withdrawnRate: number; averageScore: number | null }>;
@@ -93,7 +93,7 @@ export default function AnalyticsPage() {
       ) : (
         <>
           <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label={t("Attempts", "المحاولات")} value={data.summary.attempts} />
+            <Stat label={t("Graded attempts", "محاولات مُقيّمة")} value={data.summary.attempts} hint={data.summary.trainingAttempts ? t(`+ ${data.summary.trainingAttempts} training (no grade)`, `+ ${data.summary.trainingAttempts} تدريب (بدون درجة)`) : undefined} />
             <Stat label={t("Pass rate", "نسبة النجاح")} value={`${data.summary.passRate}%`} />
             <Stat label={t("Withdrawn", "منسحب")} value={`${data.summary.withdrawnRate}%`} />
             <Stat label={t("Average score", "متوسط الدرجة")} value={data.summary.averageScore ?? "—"} />

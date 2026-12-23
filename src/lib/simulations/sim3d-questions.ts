@@ -1195,6 +1195,10 @@ export function resolveSim3dFinalOutcome(input: {
     criticalFail: input.criticalFail,
     correctWithdrawal: input.correctWithdrawal,
     simulatorWeightPercent: input.simulatorWeightPercent,
+    // H1: a withdrawn / mission-incomplete run must never store a
+    // pass after questions, even with perfect answers (owner rule).
+    missionComplete: input.missionComplete,
+    withdrawnStatus: input.withdrawnStatus,
   });
   return { training: false, finalScore: combined.finalScore, passed: combined.passed };
 }

@@ -24,6 +24,13 @@ export class CourseSessionError extends Error {
 }
 
 export function isCourseKind(v: unknown): v is CourseKind { return v === "FIRE" || v === "DRIVING"; }
+
+/** Default sitting period by Asia/Riyadh clock: morning course runs
+ *  08:00-14:00, evening 14:00-20:00 — before 14:00 default morning. */
+export function defaultSessionPeriod(now = new Date()): SessionPeriod {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return hour < 14 ? "MORNING" : "EVENING";
+}
 export function isSessionPeriod(v: unknown): v is SessionPeriod { return v === "MORNING" || v === "EVENING"; }
 
 /** Exact period for a tagged row; old untagged rows fall back to course windows. */
@@ -69,28 +76,52 @@ export async function openCourseSession(
   user: OwnerActor,
   input: { course: unknown; period: unknown; sessionDate?: unknown },
 ): Promise<CourseSessionView> {
-  if (user.role !== "TRAINER" && user.role !== "ADMIN") throw new CourseSessionError("Trainers only", "FORBIDDEN", 403);
-  if (!isCourseKind(input.course) || !isSessionPeriod(input.period)) {
-    throw new CourseSessionError("Choose the course and period", "VALIDATION", 400);
+  if (user.role !== "TRAINER" && user.role !== "ADMIN") throw new CourseSessionError("Trainers only / للمدربين فقط", "FORBIDDEN", 403);
+  const period = isSessionPeriod(input.period) ? input.period : defaultSessionPeriod();
+  if (!isCourseKind(input.course)) {
+    throw new CourseSessionError("Choose the course / اختر الدورة", "VALIDATION", 400);
   }
   const sessionDate = typeof input.sessionDate === "string" && input.sessionDate ? input.sessionDate : todayInRiyadh();
-  if (!riyadhDayRange(sessionDate)) throw new CourseSessionError("Invalid session date", "VALIDATION", 400);
+  if (!riyadhDayRange(sessionDate) || sessionDate !== todayInRiyadh()) {
+    throw new CourseSessionError("A course session can only be opened for today (Asia/Riyadh) / لا يمكن فتح دورة إلا لليوم الحالي بتوقيت الرياض", "VALIDATION", 400);
+  }
   await ensureCourseSessionSchema();
   // Serializable-ish guard for concurrent opens from two devices: re-check
   // inside the transaction and close any duplicate that slipped through.
-  const created = await db.$transaction(async (tx) => {
-    const existing = await tx.trainerCourseSession.findFirst({ where: { trainerId: user.id, status: "OPEN" } });
-    if (existing) throw new CourseSessionError("Close the open course session first", "SESSION_ALREADY_OPEN", 409);
-    return tx.trainerCourseSession.create({
-      data: { trainerId: user.id, course: input.course as CourseKind, period: input.period as SessionPeriod, sessionDate, status: "OPEN" },
-      include: INCLUDE,
+  try {
+    const created = await db.$transaction(async (tx) => {
+      const existing = await tx.trainerCourseSession.findFirst({ where: { trainerId: user.id, status: "OPEN" } });
+      if (existing) throw new CourseSessionError("Close the open course session first / أغلق الدورة المفتوحة أولًا", "SESSION_ALREADY_OPEN", 409);
+      return tx.trainerCourseSession.create({
+        data: { trainerId: user.id, course: input.course as CourseKind, period, sessionDate, status: "OPEN" },
+        include: INCLUDE,
+      });
     });
-  });
-  return view(created as Row);
+    // Race guard when the partial unique index could not be built
+    // (pre-existing duplicates): if a concurrent open slipped in,
+    // keep the earliest OPEN row and close ours, reporting the clash
+    // instead of leaving two open sessions routing the same QR.
+    const openRows = await db.trainerCourseSession.findMany({
+      where: { trainerId: user.id, status: "OPEN" }, orderBy: [{ openedAt: "asc" }, { id: "asc" }], select: { id: true },
+    });
+    if (openRows.length > 1 && openRows[0].id !== created.id) {
+      await db.trainerCourseSession.update({
+        where: { id: created.id }, data: { status: "CLOSED", closedAt: new Date() },
+      }).catch(() => undefined);
+      throw new CourseSessionError("Close the open course session first / أغلق الدورة المفتوحة أولًا", "SESSION_ALREADY_OPEN", 409);
+    }
+    return view(created as Row);
+  } catch (error) {
+    // Partial unique index: the concurrent open won.
+    if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "P2002") {
+      throw new CourseSessionError("Close the open course session first / أغلق الدورة المفتوحة أولًا", "SESSION_ALREADY_OPEN", 409);
+    }
+    throw error;
+  }
 }
 
 export async function closeCourseSession(user: OwnerActor, sessionId?: string | null): Promise<CourseSessionView | null> {
-  if (user.role !== "TRAINER" && user.role !== "ADMIN") throw new CourseSessionError("Trainers only", "FORBIDDEN", 403);
+  if (user.role !== "TRAINER" && user.role !== "ADMIN") throw new CourseSessionError("Trainers only / للمدربين فقط", "FORBIDDEN", 403);
   await ensureCourseSessionSchema();
   const open = await db.trainerCourseSession.findFirst({
     where: { trainerId: user.id, status: "OPEN", ...(sessionId ? { id: sessionId } : {}) },

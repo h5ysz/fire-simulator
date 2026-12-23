@@ -83,6 +83,15 @@ export function ensureCourseSessionSchema(): Promise<void> {
           if (!info.rows.some((row) => String(row.name) === column)) await client.execute(ddl);
         }
         for (const ddl of COURSE_SESSION_DDL.slice(1)) await client.execute(ddl);
+        // One OPEN session per trainer, enforced by the database so two
+        // devices opening at once cannot both win. Best-effort: if old
+        // duplicate OPEN rows exist the index cannot build yet and the
+        // service-level guard still applies.
+        try {
+          await client.execute(
+            `CREATE UNIQUE INDEX IF NOT EXISTS "TrainerCourseSession_one_open_per_trainer" ON "TrainerCourseSession"("trainerId") WHERE "status" = 'OPEN'`,
+          );
+        } catch { /* duplicates pre-date the index; service guard applies */ }
       } finally {
         client.close();
       }

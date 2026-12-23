@@ -1422,9 +1422,18 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
         data: {
           attemptId: attempt.id,
           ...mapping.result,
+          // Stored result must match the final outcome: a withdrawn /
+          // mission-incomplete run is capped below pass and never
+          // stores the simulator-only passed flag (H1).
           ...(finalOutcome.training
             ? { scorePercent: 0, passed: false, grade: "TRAINING" }
-            : {}),
+            : {
+                scorePercent: finalOutcome.finalScore ?? mapping.result.scorePercent,
+                passed: finalOutcome.passed ?? false,
+                grade: finalOutcome.passed
+                  ? gradeForPercent(finalOutcome.finalScore ?? 0, 70)
+                  : "FAIL",
+              }),
         },
       });
       await tx.simulationTestLink.updateMany({

@@ -28,7 +28,7 @@ import {
 import { Modal, ProgressBar } from "@/components/bits";
 import { api } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/context";
-import { cn } from "@/lib/utils";
+import { cn, normalizeDigits } from "@/lib/utils";
 
 interface AttemptRow {
   id: string;
@@ -99,6 +99,7 @@ function fmtDate(value: string | null, lang: string) {
   return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA" : "en-GB", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone: "Asia/Riyadh",
   }).format(date);
 }
 
@@ -115,6 +116,7 @@ export default function ResultsPage() {
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const [query, setQuery] = useState("");
   const [scenarioFilter, setScenarioFilter] = useState("ALL");
@@ -131,6 +133,8 @@ export default function ResultsPage() {
     setLoading(true);
     setError(null);
     try {
+      const me = await api.get<{ role: string }>("/api/auth/me").catch(() => null);
+      setIsAdmin(me?.role === "ADMIN");
       const [results, scenarioList, traineeList, assignmentList] = await Promise.all([
         api.get<AttemptRow[]>("/api/simulations/results?format=json&pageSize=200"),
         api.get<ScenarioOption[]>("/api/simulations/scenarios?pageSize=100&status=ALL"),
@@ -161,7 +165,7 @@ export default function ResultsPage() {
   }, [rows, t]);
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = normalizeDigits(query.trim()).toLowerCase();
     return rows.filter((row) => {
       if (scenarioFilter !== "ALL" && row.scenario.id !== scenarioFilter) return false;
       if (trainerFilter !== "ALL" && (row.trainer.id ?? "ADMINISTRATION") !== trainerFilter) return false;
@@ -174,8 +178,8 @@ export default function ResultsPage() {
       if (!needle) return true;
       return (
         (row.traineeName ?? "").toLowerCase().includes(needle) ||
-        (row.employeeId ?? "").toLowerCase().includes(needle) ||
-        (row.nationalId ?? "").includes(needle) ||
+        normalizeDigits(row.employeeId ?? "").toLowerCase().includes(needle) ||
+        normalizeDigits(row.nationalId ?? "").includes(needle) ||
         row.refNumber.toLowerCase().includes(needle) ||
         row.scenario.title.toLowerCase().includes(needle) ||
         row.scenario.titleAr.includes(query.trim()) ||
@@ -185,8 +189,8 @@ export default function ResultsPage() {
   }, [rows, query, scenarioFilter, outcome, trainerFilter, courseFilter]);
 
   const summary = useMemo(() => {
-    const scored = filtered.filter((row) => row.scorePercent != null);
-    const passed = scored.filter((row) => row.passed).length;
+    const scored = filtered.filter((row) => row.scorePercent != null && row.result?.grade !== "TRAINING");
+    const passed = scored.filter((row) => row.passed && !row.withdrawn).length;
     const average = scored.length
       ? Math.round(scored.reduce((total, row) => total + (row.scorePercent ?? 0), 0) / scored.length)
       : null;
@@ -202,7 +206,8 @@ export default function ResultsPage() {
   function exportUrl() {
     const params = new URLSearchParams({ format: "xlsx" });
     if (scenarioFilter !== "ALL") params.set("scenarioId", scenarioFilter);
-    if (outcome === "PASS" || outcome === "FAIL" || outcome === "WITHDRAWN") params.set("outcome", outcome);
+    if (outcome !== "ALL") params.set("outcome", outcome);
+    if (query.trim()) params.set("q", query.trim());
     if (trainerFilter !== "ALL") params.set("trainerId", trainerFilter);
     if (courseFilter !== "ALL") params.set("course", courseFilter);
     return `/api/simulations/results?${params.toString()}`;
@@ -290,10 +295,12 @@ export default function ResultsPage() {
         )}
         action={
           <div className="flex flex-wrap gap-2">
-            <Button variant="danger" onClick={deleteFiltered} loading={bulkBusy} disabled={filtered.length === 0}>
-              <Trash2 className="h-4 w-4" />
-              {t("Delete shown", "حذف المعروض")}
-            </Button>
+            {isAdmin && (
+              <Button variant="danger" onClick={deleteFiltered} loading={bulkBusy} disabled={filtered.length === 0}>
+                <Trash2 className="h-4 w-4" />
+                {t("Delete shown", "حذف المعروض")}
+              </Button>
+            )}
             <a
               href={exportUrl()}
               className="inline-flex items-center gap-2 rounded-xl border border-mint/40 px-3.5 py-2.5 text-sm font-semibold text-mint hover:border-mint/70 hover:text-white"
@@ -329,7 +336,7 @@ export default function ResultsPage() {
           label={t("Critical errors", "أخطاء حرجة")}
           value={summary.critical}
           tone={summary.critical > 0 ? "text-rose" : undefined}
-          hint={t("Automatic fails", "رسوب تلقائي")}
+          hint={t("Deducted in the breakdown", "تُخصم في التفصيل")}
         />
       </div>
 
@@ -514,6 +521,7 @@ export default function ResultsPage() {
                             {t("Report", "التقرير")}
                             <ExternalLink className="h-3 w-3" />
                           </Link>
+                          {isAdmin && (
                           <button
                             onClick={() => deleteAttempt(row)}
                             disabled={deleting === row.id}
@@ -522,6 +530,7 @@ export default function ResultsPage() {
                             <Trash2 className="h-3 w-3" />
                             {deleting === row.id ? t("Deleting…", "جارٍ الحذف…") : t("Delete", "حذف")}
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>

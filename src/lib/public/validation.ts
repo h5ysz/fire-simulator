@@ -1,4 +1,7 @@
 import { ServiceError } from "@/lib/simulations/service";
+import { normalizeDigits } from "@/lib/utils";
+
+export { normalizeDigits };
 
 export interface PublicSessionInput {
   traineeName: string;
@@ -23,12 +26,12 @@ export interface CleanPublicSession {
 /** Pure validation shared by the public session API and its unit tests. */
 export function cleanPublicSession(input: PublicSessionInput): CleanPublicSession {
   const traineeName = input.traineeName?.trim() ?? "";
-  const nationalId = (input.nationalId ?? "").replace(/[\s-]/g, "").toUpperCase();
+  const nationalId = normalizeDigits(input.nationalId ?? "").replace(/[\s-]/g, "").toUpperCase();
   const companyName = input.companyName?.trim() ?? "";
   const city = input.city?.trim() ?? "";
   const email = input.email?.trim().toLowerCase() || null;
   const courseName = input.courseName?.trim() || null;
-  const examNo = input.examNo?.trim() || null;
+  const examNo = normalizeDigits(input.examNo?.trim() ?? "") || null;
 
   if (traineeName.length < 2 || traineeName.length > 120) {
     throw new ServiceError("Enter the trainee's full name", "INVALID_NAME");

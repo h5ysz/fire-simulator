@@ -348,6 +348,8 @@ body .brand-score [class~="text-rose"] { color: var(--color-rose) !important; }
   body:has(.qr-entry-card) * { visibility: hidden !important; }
   body:has(.qr-entry-card) .qr-entry-card,
   body:has(.qr-entry-card) .qr-entry-card * { visibility: visible !important; }
+  body:has(.qr-entry-card) .qr-entry-card button,
+  body:has(.qr-entry-card) .qr-entry-card .no-print { display: none !important; visibility: hidden !important; }
   body:has(.qr-entry-card) .qr-entry-card {
     position: absolute !important; inset: 20mm auto auto 50% !important;
     transform: translateX(-50%); width: 150mm; background:#fff !important; color:#111 !important;

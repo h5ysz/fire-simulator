@@ -12,7 +12,7 @@ describe("button simplification", () => {
     expect(driving).toContain("Vehicle check");
   });
   it("steering hidden before moving off, one mirrors button while driving", () => {
-    expect(driving).toContain('steer.style.display=state.movedOff?"":"none"');
+    expect(driving).toContain('steer.style.visibility=state.movedOff?"visible":"hidden"'); // space reserved: pedals never jump
     expect(driving).toContain('addBtn("checkBoth"');
     expect(driving).not.toContain('addBtn("checkL"');
     // mirror elements themselves stay tappable per side

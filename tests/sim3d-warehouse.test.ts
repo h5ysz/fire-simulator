@@ -299,6 +299,7 @@ describe("warehouse rubric completeness", () => {
        ev("agent_on_fire", 110, { detail: "WATER" }), ev("withdrawn", 120)],
       [ev("alarm_raised", 5), ev("flammables_handled", 20), ev("withdrawn", 40)],
       [ev("withdrawn", 10)],
+      [ev("ended_early", 10)],
       [ev("alarm_raised", 5), ev("agent_on_fire", 20, { detail: "WATER" }),
        ev("agent_empty", 30), ev("timeout", 180)],
     ];

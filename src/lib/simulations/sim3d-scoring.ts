@@ -639,13 +639,15 @@ export type Sim3dRubricRow = {
 
 /** Rubric rows for the «طريقة احتساب الدرجات» listing in the UI (kitchen). */
 export const SIM3D_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCode[])
-  .filter((code) => !PANEL_ONLY_CODES.includes(code))
+  .filter((code) => !PANEL_ONLY_CODES.includes(code) && code !== "DRIVING_DEDUCTION" && code !== "LATE_SUBMISSION")
   .map((code) => ({ code, ...RULES[code] }));
 
 /** Rubric rows for the electrical panel room (heat row replaced). */
 export const SIM3D_PANEL_RUBRIC: Sim3dRubricRow[] = (Object.keys(RULES) as DeductionCode[])
   .filter(
     (code) =>
+      code !== "DRIVING_DEDUCTION" &&
+      code !== "LATE_SUBMISSION" &&
       code !== "HEAT_NOT_ISOLATED" &&
       code !== "CONTROL_NOT_NOTIFIED" &&
       code !== "FIGHT_BEFORE_ALARM" &&
@@ -707,6 +709,8 @@ export const SIM3D_TRANSFORMER_RUBRIC: Sim3dRubricRow[] = (
 )
   .filter(
     (code) =>
+      code !== "DRIVING_DEDUCTION" &&
+      code !== "LATE_SUBMISSION" &&
       code !== "HEAT_NOT_ISOLATED" &&
       code !== "FIGHT_BEFORE_ALARM" &&
       code !== "FIGHT_BEFORE_EVACUATION" &&
@@ -773,6 +777,7 @@ export const SIM3D_WAREHOUSE_DEDUCTION_CODES: DeductionCode[] = [
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "ENDED_EARLY",
   "MISSION_NOT_COMPLETED",
   "NO_MISSION_ACTION",
 ];
@@ -845,6 +850,7 @@ export const SIM3D_GAS_STATION_DEDUCTION_CODES: DeductionCode[] = [
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "ENDED_EARLY",
   "MISSION_NOT_COMPLETED",
   "NO_MISSION_ACTION",
 ];
@@ -933,6 +939,7 @@ export const SIM3D_INDUSTRIAL_DEDUCTION_CODES: DeductionCode[] = [
   "ARC_ZONE",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "ENDED_EARLY",
   "MISSION_NOT_COMPLETED",
   "NO_MISSION_ACTION",
 ];
@@ -1019,6 +1026,7 @@ export const SIM3D_ARCHIVE_DEDUCTION_CODES: DeductionCode[] = [
   "SWAP_AFTER_PIN",
   "UNJUSTIFIED_WITHDRAWAL",
   "EXTINGUISHER_EMPTY",
+  "ENDED_EARLY",
   "MISSION_NOT_COMPLETED",
   "NO_MISSION_ACTION",
 ];

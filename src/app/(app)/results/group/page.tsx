@@ -47,6 +47,14 @@ function GroupReport() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (!date) {
+      // Cleared date must never fall back to an all-time report.
+      setRows([]);
+      setSelectedIds(new Set());
+      setLoading(false);
+      setError(t("Choose a day first.", "اختر اليوم أولًا."));
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -68,6 +76,7 @@ function GroupReport() {
 
   // Exact sittings for this day/course (admin: all trainers; trainer: own).
   useEffect(() => {
+    if (!date) { setSessions([]); return; }
     const query = new URLSearchParams({ date });
     if (course !== "ALL") query.set("course", course);
     api.get<SessionOption[]>(`/api/simulations/course-sessions?${query.toString()}`)
@@ -85,6 +94,9 @@ function GroupReport() {
   const visibleClusters: GroupCluster<Row>[] = selectedKind ? clusters.filter((cluster) => cluster.kind === selectedKind) : clusters;
   const visibleRows = useMemo(() => visibleClusters.flatMap((cluster) => cluster.rows), [visibleClusters]);
   const selectedRows = useMemo(() => visibleRows.filter((row) => selectedIds.has(row.id)), [visibleRows, selectedIds]);
+  // Printed numbering counts selected rows only (1..N with no gaps
+  // where a name was unchecked for this report).
+  const printNumber = useMemo(() => new Map(selectedRows.map((row, index) => [row.id, index + 1])), [selectedRows]);
   const toggleRow = (id: string) => setSelectedIds((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -125,8 +137,10 @@ function GroupReport() {
     : clusters.length > 0
       ? `${t("All periods", "كل الفترات")} (${clusters.map(clusterLabel).join(" · ")})`
       : t("All periods", "كل الفترات");
-  const dateLabel = new Intl.DateTimeFormat(isAr ? "ar-SA" : "en-GB", { dateStyle: "full", timeZone: "Asia/Riyadh" })
-    .format(new Date(`${date}T12:00:00+03:00`));
+  const dateLabel = date
+    ? new Intl.DateTimeFormat(isAr ? "ar-SA" : "en-GB", { dateStyle: "full", timeZone: "Asia/Riyadh" })
+        .format(new Date(`${date}T12:00:00+03:00`))
+    : t("No day chosen", "لم يُختر يوم");
 
   // Print / Save-as-PDF share the browser print flow (A4 landscape via CSS);
   // the document title becomes the suggested PDF filename.
@@ -179,11 +193,11 @@ function GroupReport() {
           </div>
           <div>
             <Label>{t("Period", "الفترة")}</Label>
-            <Select value={selectedKind ?? "ALL"} onChange={(event) => setPeriod(event.target.value)}>
+            <Select value={period} onChange={(event) => setPeriod(event.target.value)}>
               <option value="ALL">{t("All periods", "الكل")}</option>
-              {presentKinds.map((kind) => (
+              {(["MORNING", "EVENING", "OUTSIDE"] as GroupPeriodKind[]).map((kind) => (
                 <option key={kind} value={kind}>
-                  {kindLabel(kind)} ({clusters.filter((cluster) => cluster.kind === kind).reduce((sum, cluster) => sum + cluster.rows.length, 0)})
+                  {kindLabel(kind)}{presentKinds.includes(kind) ? ` (${clusters.filter((cluster) => cluster.kind === kind).reduce((sum, cluster) => sum + cluster.rows.length, 0)})` : ""}
                 </option>
               ))}
             </Select>
@@ -278,15 +292,15 @@ function GroupReport() {
               </thead>
               <tbody>
                 {visibleClusters.map((cluster) => {
-                  const offset = visibleClusters.slice(0, visibleClusters.indexOf(cluster)).reduce((sum, item) => sum + item.rows.length, 0);
+                  const clusterSelected = cluster.rows.filter((row) => selectedIds.has(row.id)).length;
                   return (
                     <Fragment key={cluster.index}>
                       <tr className={`border-b-2 border-t-2 border-line bg-burgundy/15 print:border-neutral-400 print:bg-neutral-100 ${cluster.rows.some((row) => selectedIds.has(row.id)) ? "" : "no-print"}`}>
                         <td colSpan={10} className="px-2 py-2 text-[12px] font-black text-slate-100 print:text-black">
-                          {clusterLabel(cluster)} · {cluster.rows.length} {t("trainees", "متدرب")}
+                          {clusterLabel(cluster)} · {clusterSelected} {t("trainees", "متدرب")}
                         </td>
                       </tr>
-                      {cluster.rows.map((row, rowIndex) => {
+                      {cluster.rows.map((row) => {
                         const training = row.result?.grade === "TRAINING";
                         const outcome = training
                           ? t("Training", "تدريب")
@@ -306,7 +320,7 @@ function GroupReport() {
                                 className="h-4 w-4 accent-[#7a1f2b]"
                               />
                             </td>
-                            <td className="px-2 py-2 tabular-nums text-slate-500 print:text-neutral-600">{offset + rowIndex + 1}</td>
+                            <td className="px-2 py-2 tabular-nums text-slate-500 print:text-neutral-600">{printNumber.get(row.id) ?? "—"}</td>
                             <td className="px-2 py-2 font-semibold text-slate-100 print:text-black">{row.traineeName ?? "—"}</td>
                             <td className="px-2 py-2 tabular-nums text-slate-300 print:text-black" dir="ltr">{row.nationalId ?? row.employeeId ?? "—"}</td>
                             <td className="px-2 py-2 text-slate-300 print:text-black">{[row.companyName, row.city].filter(Boolean).join(" · ") || "—"}</td>
