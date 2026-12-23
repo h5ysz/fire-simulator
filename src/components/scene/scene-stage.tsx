@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  * Procedural scene art. Every preset is drawn from scratch (no stock assets),
  * so each scenario depicts its own real environment: a substation transformer,
  * a timber workshop, a fuel yard, a commercial kitchen, a warehouse aisle,
- * a switchgear room or a plant equipment room.
+ * a switchgear room, a plant equipment room or a defensive-driving road.
  *
  * The layers are intentionally photographic-ish: dusk gradients, rim light,
  * perspective floors, grime and grain — then animated flame/smoke overlays sit
@@ -1010,6 +1010,17 @@ const ART: Record<string, (props: { p: string }) => React.ReactElement> = {
 export function SceneArt({ scene, className }: { scene: string | null; className?: string }) {
   const raw = useId();
   const p = "s" + raw.replace(/[^a-zA-Z0-9]/g, "");
+  if ((scene ?? "").toUpperCase() === "DEFENSIVE_DRIVING") {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src="/driving/defensive-driving-cover.svg"
+        alt=""
+        className={cn("absolute inset-0 h-full w-full object-cover", className)}
+        style={{ objectPosition: "50% 62%" }}
+      />
+    );
+  }
   const Art = ART[(scene ?? "").toUpperCase()] ?? Transformer;
   return (
     <svg
@@ -1058,11 +1069,12 @@ export function SceneStage({
   children?: React.ReactNode;
 }) {
   const dragOrigin = useRef<{ x: number; y: number; lookX: number; lookY: number } | null>(null);
-  const kind = (atmosphere ?? "NONE").toUpperCase();
+  const sceneKey = (scene ?? "TRANSFORMER").toUpperCase();
+  const isDriving = sceneKey === "DEFENSIVE_DRIVING";
+  const kind = isDriving ? "NONE" : (atmosphere ?? "NONE").toUpperCase();
   const smoke = kind === "SMOKE" || kind === "SMOKE_AND_FLAME";
   const flame = kind === "FLAME" || kind === "SMOKE_AND_FLAME";
   const sparks = kind === "SPARKS" || kind === "SMOKE_AND_FLAME";
-  const sceneKey = (scene ?? "TRANSFORMER").toUpperCase();
   const fx = FX[sceneKey] ?? FX.TRANSFORMER;
   const heat = Math.max(0, Math.min(1, intensity));
   // The supplied room clips already contain fire composited at the real ignition

@@ -105,7 +105,7 @@ export default async function PublicTestPage({ params }: { params: Promise<{ tok
           <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#080d17]">
             <SceneStage
               scene={scenario.scene ?? null}
-              atmosphere="SMOKE_AND_FLAME"
+              atmosphere={scenario.code === "DEFENSIVE_DRIVING" ? "NONE" : "SMOKE_AND_FLAME"}
               intensity={0.55}
               image={scenario.coverImageUrl}
               video={scenario.sceneVideoUrl}
