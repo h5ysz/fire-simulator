@@ -1007,17 +1007,29 @@ const ART: Record<string, (props: { p: string }) => React.ReactElement> = {
   INDUSTRIAL: Industrial,
 };
 
+const REALISTIC_COVERS: Record<string, { src: string; objectPosition: string }> = {
+  KITCHEN: { src: "/covers/kitchen.svg", objectPosition: "50% 55%" },
+  ELECTRICAL_PANEL: { src: "/covers/electrical-panel.svg", objectPosition: "50% 50%" },
+  TRANSFORMER: { src: "/covers/transformer.svg", objectPosition: "50% 55%" },
+  WAREHOUSE: { src: "/covers/warehouse.svg", objectPosition: "50% 55%" },
+  GASOLINE: { src: "/covers/gas-station.svg", objectPosition: "50% 55%" },
+  INDUSTRIAL: { src: "/covers/industrial.svg", objectPosition: "50% 55%" },
+  WOODEN_ROOM: { src: "/covers/archive.svg", objectPosition: "50% 50%" },
+  DEFENSIVE_DRIVING: { src: "/driving/defensive-driving-cover.svg", objectPosition: "50% 62%" },
+};
+
 export function SceneArt({ scene, className }: { scene: string | null; className?: string }) {
   const raw = useId();
   const p = "s" + raw.replace(/[^a-zA-Z0-9]/g, "");
-  if ((scene ?? "").toUpperCase() === "DEFENSIVE_DRIVING") {
+  const cover = REALISTIC_COVERS[(scene ?? "").toUpperCase()];
+  if (cover) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src="/driving/defensive-driving-cover.svg"
+        src={cover.src}
         alt=""
         className={cn("absolute inset-0 h-full w-full object-cover", className)}
-        style={{ objectPosition: "50% 62%" }}
+        style={{ objectPosition: cover.objectPosition }}
       />
     );
   }
@@ -1077,10 +1089,10 @@ export function SceneStage({
   const sparks = kind === "SPARKS" || kind === "SMOKE_AND_FLAME";
   const fx = FX[sceneKey] ?? FX.TRANSFORMER;
   const heat = Math.max(0, Math.min(1, intensity));
-  // The supplied room clips already contain fire composited at the real ignition
-  // point. Adding procedural flames over them creates a second, floating fire.
-  // Keep the positioned procedural effects for the illustrated fallback only.
-  const useProceduralFire = !video && !image;
+  // The supplied room clips and realistic covers already contain fire at the
+  // real ignition point. Adding procedural flames over them creates a second,
+  // floating cartoon fire. Keep positioned effects for illustrated fallback only.
+  const useProceduralFire = !video && !image && !REALISTIC_COVERS[sceneKey];
   const light = {
     TRANSFORMER: { x: "47%", y: "49%", color: "255,132,54" },
     WOODEN_ROOM: { x: "68%", y: "64%", color: "255,105,35" },
