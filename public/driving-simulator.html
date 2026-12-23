@@ -153,14 +153,14 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
 #crackOverlay{position:absolute;inset:0;z-index:4;display:none;pointer-events:none}
 #crackOverlay.on{display:block}
 #crackOverlay svg{width:100%;height:100%}
-#rearCam{position:absolute;top:calc(var(--hud-h,148px) + 8px);left:50%;transform:translateX(-50%);width:min(540px,94vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
+#rearCam{position:absolute;top:calc(var(--hud-h,148px) + 60px);left:50%;transform:translateX(-50%);width:min(540px,94vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
 #rearCam.on{display:block}
 #rearCam svg{position:absolute;inset:0;width:100%;height:100%}
 .rearLabel{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgba(8,14,24,.9);border:1.5px solid var(--amber);color:#fff;font-weight:900;font-size:14px;padding:3px 16px;border-radius:99px;white-space:nowrap}
 #gearVal{color:var(--amber);margin-inline-end:6px}
 #cruiseVal{display:none;color:var(--green);font-size:11px;font-weight:900}
 #cruiseVal.on{display:block}
-@media (orientation:landscape) and (max-height:520px){#rearCam{width:min(430px,44vw);top:calc(var(--hud-h,92px) + 6px)}}
+@media (orientation:landscape) and (max-height:520px){#rearCam{width:min(430px,44vw,calc(100vw - 224px));top:calc(var(--hud-h,92px) + 6px)}}
 @media (max-aspect-ratio: 3/4){
   .pedal{width:78px;height:78px;font-size:13px}
   .pedal .ic{font-size:24px}
@@ -231,6 +231,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #exitBtn{top:calc(var(--hud-h,148px) + 7px);inset-inline-end:max(8px,env(safe-area-inset-right,0px));font-size:13.5px;padding:8px 13px;border-radius:10px}
   html[dir="rtl"] #exitBtn{inset-inline-end:auto;left:max(8px,env(safe-area-inset-left,0px))}
   .mirror{top:calc(var(--hud-h,148px) + 60px);width:42.5vw;border-width:4px;border-radius:14px}
+  #rearCam{top:calc(var(--hud-h,148px) + 60px);width:min(540px,94vw)}
   body.mirrors-big .mirror{width:46vw}
   #mirrorL{left:max(8px,env(safe-area-inset-left,0px))}
   #mirrorR{right:max(8px,env(safe-area-inset-right,0px))}

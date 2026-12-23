@@ -146,6 +146,10 @@ describe("reverse logic", () => {
     expect(driving).toContain("routePoint(state.s-26,state.x,.35)");
     expect(driving).toContain("renderer.render(scene,rearCam3d)");
     expect(driving).toContain('state.gear==="R"');
+    // rear camera clears the Exit button: below its row in portrait
+    // (hud + 60, same offset as the mirrors), side margins in landscape
+    expect(driving).toContain("#rearCam{top:calc(var(--hud-h,148px) + 60px);width:min(540px,94vw)}");
+    expect(driving).toContain("#rearCam{width:min(430px,44vw,calc(100vw - 224px))");
     // dash + HUD show gear and absolute speed
     expect(driving).toContain('document.getElementById("gearVal").textContent=state.gear');
     expect(driving).toContain("Math.round(Math.abs(state.speed))");
