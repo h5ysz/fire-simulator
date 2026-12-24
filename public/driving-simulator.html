@@ -1672,10 +1672,10 @@ function buildScene(){
 function buildCockpit(){
   cockpit=new THREE.Group();camera.add(cockpit);
   var dashMat=mat(0x1c2430,.55);
-  var dash=new THREE.Mesh(new THREE.BoxGeometry(1.9,.34,.62),dashMat);
-  dash.position.set(0,-.46,-.92);cockpit.add(dash);
-  var dashTop=new THREE.Mesh(new THREE.BoxGeometry(1.9,.07,.7),mat(0x273242,.45));
-  dashTop.position.set(0,-.28,-.95);dashTop.rotation.x=.1;cockpit.add(dashTop);
+  var dash=new THREE.Mesh(new THREE.BoxGeometry(1.9,.24,.5),dashMat);
+  dash.position.set(0,-.56,-.95);cockpit.add(dash);
+  var dashTop=new THREE.Mesh(new THREE.BoxGeometry(1.9,.05,.56),mat(0x273242,.45));
+  dashTop.position.set(0,-.43,-.97);dashTop.rotation.x=.1;cockpit.add(dashTop);
   [-1,1].forEach(function(side){
     var pillar=new THREE.Mesh(new THREE.BoxGeometry(.06,1.15,.06),mat(0x232d3b,.5));
     pillar.position.set(side*.86,.18,-.88);pillar.rotation.z=side*-.24;cockpit.add(pillar);
@@ -1685,27 +1685,27 @@ function buildCockpit(){
   /* dashboard cluster canvas */
   dashCanvas=document.createElement("canvas");dashCanvas.width=512;dashCanvas.height=192;
   dashTex=new THREE.CanvasTexture(dashCanvas);
-  var cluster=new THREE.Mesh(new THREE.PlaneGeometry(.62,.23),
+  var cluster=new THREE.Mesh(new THREE.PlaneGeometry(.56,.21),
     new THREE.MeshBasicMaterial({map:dashTex}));
-  cluster.position.set(-.36,-.3,-.83);cluster.rotation.x=-.12;cockpit.add(cluster);
-  var screen=new THREE.Mesh(new THREE.PlaneGeometry(.44,.27),
+  cluster.position.set(-.36,-.35,-.85);cluster.rotation.x=-.12;cockpit.add(cluster);
+  var screen=new THREE.Mesh(new THREE.PlaneGeometry(.4,.23),
     new THREE.MeshBasicMaterial({color:0x0e2a3f}));
-  screen.position.set(.28,-.3,-.84);screen.rotation.x=-.1;cockpit.add(screen);
+  screen.position.set(.28,-.35,-.86);screen.rotation.x=-.1;cockpit.add(screen);
   /* steering wheel */
   wheelMesh=new THREE.Group();
-  var rim=new THREE.Mesh(new THREE.TorusGeometry(.21,.028,12,36),mat(0x141a22,.45));
+  var rim=new THREE.Mesh(new THREE.TorusGeometry(.18,.025,12,36),mat(0x141a22,.45));
   wheelMesh.add(rim);
   var hub=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.05,20),mat(0x2a3546,.4));
   hub.rotation.x=Math.PI/2;wheelMesh.add(hub);
   [-.9,.9,Math.PI].forEach(function(a){
-    var spoke=new THREE.Mesh(new THREE.BoxGeometry(.035,.2,.03),mat(0x2a3546,.4));
-    spoke.position.set(Math.sin(a)*.11,Math.cos(a)*.11,0);spoke.rotation.z=-a;wheelMesh.add(spoke);
+    var spoke=new THREE.Mesh(new THREE.BoxGeometry(.032,.175,.03),mat(0x2a3546,.4));
+    spoke.position.set(Math.sin(a)*.095,Math.cos(a)*.095,0);spoke.rotation.z=-a;wheelMesh.add(spoke);
   });
   [-1,1].forEach(function(side){
-    var hand=new THREE.Mesh(new THREE.SphereGeometry(.052,12,10),mat(0xc98d64,.65));
-    hand.scale.set(1,.78,.62);hand.position.set(side*.21,0,.01);wheelMesh.add(hand);
+    var hand=new THREE.Mesh(new THREE.SphereGeometry(.044,12,10),mat(0xc98d64,.65));
+    hand.scale.set(1,.78,.62);hand.position.set(side*.18,0,.01);wheelMesh.add(hand);
   });
-  wheelMesh.position.set(-.36,-.32,-.68);wheelMesh.rotation.x=-.32;cockpit.add(wheelMesh);
+  wheelMesh.position.set(-.36,-.41,-.68);wheelMesh.rotation.x=-.32;cockpit.add(wheelMesh);
   /* mirrors */
   var mirrorMat=new THREE.MeshStandardMaterial({color:0xbfe0f2,roughness:.08,metalness:.85});
   var rear=new THREE.Mesh(new THREE.BoxGeometry(.34,.1,.03),mat(0x141a22,.4));
@@ -1744,12 +1744,12 @@ function buildCockpit(){
   hoodDent.visible=false;cockpit.add(hoodDent);
   /* phone on mount */
   phoneMesh=new THREE.Group();
-  var phBody=new THREE.Mesh(new THREE.BoxGeometry(.11,.2,.015),mat(0x0b0f16,.3));
+  var phBody=new THREE.Mesh(new THREE.BoxGeometry(.095,.17,.015),mat(0x0b0f16,.3));
   phoneMesh.add(phBody);
-  var phScreen=new THREE.Mesh(new THREE.PlaneGeometry(.095,.18),
+  var phScreen=new THREE.Mesh(new THREE.PlaneGeometry(.082,.155),
     new THREE.MeshBasicMaterial({color:0x12314d}));
   phScreen.position.z=.009;phoneMesh.add(phScreen);phoneMesh.userData.screen=phScreen;
-  phoneMesh.position.set(.62,-.28,-.8);phoneMesh.rotation.y=-.18;cockpit.add(phoneMesh);
+  phoneMesh.position.set(.62,-.32,-.82);phoneMesh.rotation.y=-.18;cockpit.add(phoneMesh);
 }
 function cockleFix(m){m.visible=false;}
 function drawDash(){
@@ -1808,6 +1808,13 @@ function resize(){
   camera.aspect=w/h;
   camera.fov=portrait?Math.min(96,baseFov+14):baseFov;
   camera.updateProjectionMatrix();
+  /* compact dashboard: sink it further on short/portrait screens and
+     shift it so the instrument cluster (speed) stays in frame */
+  if(cockpit){
+    if(portrait){cockpit.position.set(.16,-.07,0);}
+    else if(h<=540){cockpit.position.set(0,-.05,0);}
+    else{cockpit.position.set(0,0,0);}
+  }
 }
 window.addEventListener("resize",resize);
 window.addEventListener("orientationchange",function(){setTimeout(resize,60);setTimeout(resize,350);});
