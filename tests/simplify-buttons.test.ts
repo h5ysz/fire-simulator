@@ -35,7 +35,7 @@ describe("simulator result shows mission outcome, not pass/fail", () => {
     expect(fire).not.toContain('t("Failed", "راسب")');
   });
   it("driving result headline is arrival outcome", () => {
-    expect(driving).toContain("وصلت بسلام ✓");
+    expect(driving).toContain("تم الوصول ✓");
     expect(driving).toContain("لم تُنجز المهمة");
     expect(driving).not.toContain('T("ناجح ✓","Pass ✓")');
     expect(driving).not.toContain('T("راسب","Fail")');
