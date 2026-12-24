@@ -4,6 +4,6 @@ function fn(n:string){const m=h.match(new RegExp("function "+n+"\\([^)]*\\)\\{[^
 describe("driving camera arrival dust",()=>{
  it("rear camera compact top",()=>{expect(h).toContain("width:min(340px,62vw)");expect(h).toContain("width:min(300px,68vw)");});
  it("bounce grows with speed",()=>{expect(h).toContain("amp:Math.min(.46,.035+v*v*.00016)");expect(h).toContain("bumpOffset(state.bumpT");});
- it("dust after rain and arrival bay",()=>{const d=fn("dustZone"),a=fn("arrivalBay");expect(d(2400)).toBe(true);expect(d(2200)).toBe(false);expect(a(3470,2)).toBe(true);expect(a(3550,2)).toBe(false);expect(h).toContain("arrivalCloseT>=0.45");expect(h).toContain("state.s>=3470");});
+ it("dust after rain and arrival bay",()=>{const d=fn("dustZone"),a=fn("arrivalBay");expect(d(2400)).toBe(true);expect(d(2200)).toBe(false);expect(a(3430,2.7)).toBe(true);expect(a(3470,2)).toBe(false);expect(a(3430,0.5)).toBe(false);expect(a(3430,4.2)).toBe(false);expect(h).toContain("arrivalCloseT>=0.45");expect(h).toContain("state.s>=3470");});
  it("dust scored lights speed",()=>{expect(h).toContain("لم تشغّل الأنوار أثناء الغبار");expect(h).toContain("سرعة عالية أثناء الغبار");expect(h).toContain("dustOverlay");});
 });

@@ -54,6 +54,9 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 #brakeBtn{border-color:rgba(239,71,111,.7)}
 #brakeBtn.held{background:rgba(140,20,50,.95);border-color:var(--red)}
 #gasBtn{border-color:rgba(46,196,182,.7)}
+#routeMarker{position:absolute;top:calc(var(--hud-h,148px) + 8px);left:50%;transform:translateX(-50%);z-index:6;display:none;background:rgba(6,60,40,.92);border:2px solid #2ec4b6;border-radius:99px;padding:7px 18px;font-weight:900;font-size:15px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#routeMarker.on{display:block}
+#routeMarker.finish{background:rgba(30,58,138,.94);border-color:#fbbf24}
 #exitBtn{position:absolute;top:calc(64px + env(safe-area-inset-top,0px));inset-inline-end:10px;z-index:8;display:none;background:rgba(60,10,25,.88);border:1px solid var(--red);border-radius:10px;padding:9px 14px;font-weight:800;font-size:14px;min-height:44px}
 #exitBtn.on{display:block}
 #previewBar{position:absolute;top:calc(324px + env(safe-area-inset-top,0px));inset-inline-end:10px;z-index:8;display:none;grid-template-columns:1fr 1fr;width:min(330px,92vw);gap:6px;background:rgba(40,30,0,.92);border:1px dashed var(--amber);border-radius:12px;padding:8px}
@@ -356,6 +359,13 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #objective{font-size:12.5px;padding:5px 12px}
   #previewBar button{min-height:44px}
 }
+/* ===== Overhaul preview: calmer HUD, road stays the hero ===== */
+.chip,#progressWrap{background:rgba(8,15,28,.72);backdrop-filter:blur(6px)}
+#objective{background:rgba(8,15,28,.78);backdrop-filter:blur(6px);font-size:15px;padding:7px 16px;max-width:min(88vw,600px)}
+.act{background:rgba(10,20,38,.82);backdrop-filter:blur(6px);min-height:48px;padding:8px 13px}
+.pedal{width:80px;height:80px;background:rgba(10,20,38,.82);backdrop-filter:blur(6px)}
+.mirror{width:min(232px,26vw)}
+#exitBtn{background:rgba(60,10,25,.75)}
 </style>
 </head>
 <body>
@@ -372,6 +382,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
     </div>
     <div id="objective"><span id="objectiveText"></span><small id="objectiveSub"></small></div>
   </div>
+  <div id="routeMarker"></div>
   <div id="toasts"></div>
   <div class="mirror" id="mirrorL" role="button" aria-label="Left mirror"><span class="mirrorWarn" id="mirrorWarnL">⚠</span><span class="mirrorLabel" data-ar="يسار" data-en="Left">يسار</span></div>
   <div class="mirror" id="mirrorR" role="button" aria-label="Right mirror"><span class="mirrorWarn" id="mirrorWarnR">⚠</span><span class="mirrorLabel" data-ar="يمين" data-en="Right">يمين</span></div>
@@ -477,7 +488,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
           <li data-ar="التزم بالعلامات: قف عند «قف»، واحترم إشارة المرور والإفساح، وخفّف إلى 30 عند المدرسة والأعمال، واعبر المطب ببطء، وفي الدوار أفسح واشّر قبل الخروج." data-en="Obey the signs: stop at Stop, respect the traffic light and give way, slow to 30 at the school and road works, cross the bump slowly, and in the roundabout yield and signal before exiting.">التزم بالعلامات: قف عند «قف»، واحترم إشارة المرور والإفساح، وخفّف إلى 30 عند المدرسة والأعمال، واعبر المطب ببطء، وفي الدوار أفسح واشّر قبل الخروج.</li>
           <li data-ar="توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، وبعد المطر إذا جاء الغبار شغّل الأنوار وخفّف إلى 40 أو أقل وضاعف المسافة، ولا ترد على الجوال." data-en="Anticipate hazards early: pedestrians between parked cars, camels on the road, a school bus, and an emergency vehicle you pull right and stop for. In rain slow down and brake gently; after the rain, in dust turn the lights on, slow to 40 or less and double your gap, and never answer the phone.">توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، وبعد المطر إذا جاء الغبار شغّل الأنوار وخفّف إلى 40 أو أقل وضاعف المسافة، ولا ترد على الجوال.</li>
           <li data-ar="استخدم البوري بوريًا قصيرًا للتنبيه عند مشاة أو جمال أو خطر أمامك وواصل التخفيف والفرملة، ولا ترجع للخلف إلا متوقفًا تمامًا بعد فحص المرايا والنقطة العمياء وببطء مع كاميرا الرجوع ثم عد إلى D متوقفًا، ولا تثبّت السرعة إلا بين 40–60 في مقطع مفتوح جاف ومستقيم وآمن والغِه بالفرامل قبل أي خطر." data-en="Use a short horn warning for pedestrians, camels or a hazard ahead while still easing off and braking; reverse only when fully stopped after mirror/blind-spot checks, slowly with the rear camera, then return to D while stopped; set cruise only at 40–60 on a dry, open, straight, safe stretch and cancel it with the brake before any hazard.">استخدم البوري بوريًا قصيرًا للتنبيه عند مشاة أو جمال أو خطر أمامك وواصل التخفيف والفرملة، ولا ترجع للخلف إلا متوقفًا تمامًا بعد فحص المرايا والنقطة العمياء وببطء مع كاميرا الرجوع ثم عد إلى D متوقفًا، ولا تثبّت السرعة إلا بين 40–60 في مقطع مفتوح جاف ومستقيم وآمن والغِه بالفرامل قبل أي خطر.</li>
-          <li data-ar="عند الوصول: اوقف في المكان المخصص، وشد فرامل اليد لتأمين السيارة، وافحص المشاة، ثم اضغط «وصلت بسلام — إنهاء»." data-en="On arrival: park in the designated place, apply the handbrake to secure the car, check for pedestrians, then press Arrived safely — Finish.">عند الوصول: اوقف في المكان المخصص، وشد فرامل اليد لتأمين السيارة، وافحص المشاة، ثم اضغط «وصلت بسلام — إنهاء».</li>
+          <li data-ar="عند الوصول: اوقف داخل خطوط الموقف المخصص، ثم شد فرامل اليد، ثم أطفئ المحرك — وتنتهي المهمة فورًا بـ«تم الوصول»." data-en="On arrival: park inside the marked bay lines, apply the handbrake, then turn the engine off — the mission ends at once with Arrived.">عند الوصول: اوقف داخل خطوط الموقف المخصص، ثم شد فرامل اليد، ثم أطفئ المحرك — وتنتهي المهمة فورًا بـ«تم الوصول».</li>
         </ol>
         <div class="briefTips" data-ar="نصائح: خفّف قبل الخطر لا عنده، وانظر بعيدًا للأمام، واترك مسافة تسمح بالتوقف. ⚠ محاولة واحدة في وضع الاختبار، وواجه المهمة حتى الوصول." data-en="Tips: slow down before the hazard, not at it; look far ahead; keep a gap that lets you stop. ⚠ One attempt in test mode — face the mission through to arrival.">نصائح: خفّف قبل الخطر لا عنده، وانظر بعيدًا للأمام، واترك مسافة تسمح بالتوقف. ⚠ محاولة واحدة في وضع الاختبار، وواجه المهمة حتى الوصول.</div>
       </section>
@@ -559,6 +570,7 @@ var RUBRIC=[
  ["صدم مشاة — حادث خطير وتنتهي المهمة فورًا","Hitting a pedestrian — serious accident, mission ends at once","−40"],
  ["الاصطدام بسيارة — حادث وتنتهي المهمة فورًا","Crashing into a car — accident, mission ends at once","−30"],
  ["عدم إكمال الرحلة والوصول (أو الانسحاب قبل الوصول)","Not completing the journey (or withdrawing before arrival)","−50"],
+ ["الوقوف خارج خطوط الموقف المخصص عند الوصول","Parking outside the marked bay lines on arrival","−5"],
  ["عدم التحرك أصلًا ومواجهة المهمة","Never moving off / not facing the mission","−20"],
  ["الانعطاف دون إشارة قبلها بـ5 ثوانٍ أو بإشارة خاطئة (MSPSL)","Turning without signalling 5 seconds before, or wrong signal (MSPSL)","−10"],
  ["الانعطاف دون فحص مرآة / نقطة عمياء","Turning without a mirror / blind-spot check","−5"],
@@ -605,7 +617,7 @@ function freshState(){
     deductions:[], notes:[], score:100,
     flags:{}, timers:{}, lastCheck:-99, lastLaneChangeCheck:-99,
     phone:{ringing:false,t:0,done:false},
-    rain:false, dust:false, lightsOn:false, arrivalCloseT:0, bumpT:9, bumpAmp:0, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false,
+    rain:false, dust:false, lightsOn:false, arrivalCloseT:0, bumpT:9, bumpAmp:0, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false, engineOff:false,
     preview:false, autopilot:false, timescale:1, autoStep:0, autoT:0, turnProgress:{right:0,left:0},
     resultKind:null,
     gear:"D", cruise:{on:false,target:0,sustainedT:0,goodDone:false},
@@ -757,30 +769,30 @@ function signPosts(grp,w,bottom,top){
 }
 function signTexture(ar,en,bg,fg,wide){
   var cv=document.createElement("canvas");
-  cv.width=wide?1536:1024;cv.height=wide?384:512;
+  cv.width=wide?2048:1536;cv.height=wide?512:768;
   var g=cv.getContext("2d"),W=cv.width,H=cv.height;
   g.fillStyle=bg;g.fillRect(0,0,W,H);
-  g.strokeStyle=fg;g.lineWidth=16;g.strokeRect(20,20,W-40,H-40);
+  g.strokeStyle=fg;g.lineWidth=24;g.strokeRect(28,28,W-56,H-56);
   g.fillStyle=fg;g.textAlign="center";g.textBaseline="middle";
-  fitFont(g,ar,"900",wide?158:196,'"Segoe UI",Tahoma,Arial',W-150);
+  fitFont(g,ar,"900",wide?210:300,'"Segoe UI",Tahoma,Arial',W-170);
   g.fillText(ar,W/2,H*.35);
-  fitFont(g,en,"900",wide?104:132,"Arial",W-150);
+  fitFont(g,en,"900",wide?140:196,"Arial",W-170);
   g.fillText(en,W/2,H*.75);
   return signTexDone(cv);
 }
 function makeSign(ar,en,x,s,bg,fg,scale){
   var grp=new THREE.Group();var sc=scale||1;
-  var w=3.8*sc,h=1.9*sc,bottom=2.0;
+  var w=6.1*sc,h=3.05*sc,bottom=1.25;
   var board=signBoard(w,h,signTexture(ar,en,bg||"#14532d",fg||"#ffffff"));
   board.position.y=bottom+h/2;grp.add(board);
   signPosts(grp,w,bottom,bottom+h);
-  addToRoute(grp,s,x,0);return grp;
+  addToRoute(grp,s,x+(x>0?.45:-.45),0);return grp;
 }
 function symbolTexture(kind,ar,en){
-  var cv=document.createElement("canvas");cv.width=1024;cv.height=1180;
+  var cv=document.createElement("canvas");cv.width=1024;cv.height=1340;
   var g=cv.getContext("2d"),cx=512;
   var RED="#d92323",INK="#111827";
-  g.fillStyle="#ffffff";g.fillRect(0,0,1024,1180);
+  g.fillStyle="#ffffff";g.fillRect(0,0,1024,1340);
   g.lineJoin="round";g.lineCap="round";
   function triangle(){
     g.beginPath();g.moveTo(cx,34);g.lineTo(902,660);g.lineTo(122,660);g.closePath();
@@ -939,23 +951,23 @@ function symbolTexture(kind,ar,en){
     }
   }
   /* bilingual supplementary plate beneath the symbol */
-  g.fillStyle="#ffffff";g.fillRect(0,700,1024,480);
-  g.fillStyle=INK;g.fillRect(0,694,1024,12);
+  g.fillStyle="#ffffff";g.fillRect(0,700,1024,640);
+  g.fillStyle=INK;g.fillRect(0,694,1024,14);
   g.textAlign="center";g.textBaseline="middle";
-  fitFont(g,ar,"900",168,'"Segoe UI",Tahoma,Arial',924);
-  g.fillText(ar,cx,848);
-  fitFont(g,en,"900",108,"Arial",924);
-  g.fillText(en,cx,1032);
-  g.strokeStyle=INK;g.lineWidth=16;g.strokeRect(8,8,1008,1164);
+  fitFont(g,ar,"900",228,'"Segoe UI",Tahoma,Arial',940);
+  g.fillText(ar,cx,884);
+  fitFont(g,en,"900",148,"Arial",940);
+  g.fillText(en,cx,1132);
+  g.strokeStyle=INK;g.lineWidth=18;g.strokeRect(9,9,1006,1322);
   return signTexDone(cv);
 }
 function makeSymbolSign(kind,ar,en,x,s,scale){
   var grp=new THREE.Group();var sc=scale||1.15;
-  var w=2.62*sc,h=w*1180/1024,bottom=1.68;
+  var w=4.35*sc,h=w*1340/1024,bottom=1.05;
   var board=signBoard(w,h,symbolTexture(kind,ar,en));
   board.position.y=bottom+h/2;grp.add(board);
   signPosts(grp,w,bottom,bottom+h);
-  addToRoute(grp,s,x,0);return grp;
+  addToRoute(grp,s,x+(x>0?.5:-.5),0);return grp;
 }
 function makeTrafficLight(s,x){
   var grp=new THREE.Group();
@@ -1025,11 +1037,11 @@ function makeBarrier(kind){
     grp.add(seg);
     grp.add(box(.12,.72,.12,0x374151,-3.1+i*1.25,.36,-.05,.5));
   }
-  var board=signBoard(3.0,3.0*1180/1024,symbolTexture(kind,
+  var board=signBoard(3.4,3.4*1340/1024,symbolTexture(kind,
     kind==="turnR"?"انعطف يمينًا":"انعطف يسارًا",
     kind==="turnR"?"TURN RIGHT":"TURN LEFT"));
-  board.position.y=2.72;grp.add(board);
-  signPosts(grp,3.0,1.0,4.35);
+  board.position.y=3.05;grp.add(board);
+  signPosts(grp,3.4,1.0,5.2);
   if(kind==="turnR"){grp.position.set(0,0,-(TURN_R+15));}
   else{grp.position.set(TURN_L-TURN_R+15,0,-TURN_R);grp.rotation.y=-Math.PI/2;}
   scene.add(grp);return grp;
@@ -1416,6 +1428,180 @@ function roadTexture(repeatY){
   g.fillStyle="#fbbf24";g.fillRect(124,18,8,96);
   var tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1,repeatY||290);tx.anisotropy=8;return tx;
 }
+
+/* ===== Overhaul preview helpers: Saudi gantry, chevrons, road paint, roadside life ===== */
+function makeGantry(ar,en,s){
+  var grp=new THREE.Group();
+  [-1,1].forEach(function(side){
+    var post=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,6.4,12),mat(0x8b95a3,.35,.65));
+    post.position.set(side*5.6,3.2,0);post.castShadow=true;grp.add(post);
+    grp.add(box(1.1,.35,1.1,0x4b5563,side*5.6,.18,0,.6));
+  });
+  var truss=box(11.6,.28,.28,0x6b7686,0,6.35,0,.4);grp.add(truss);
+  var board=signBoard(10.8,3.1,signTexture(ar,en,"#0b6b3a","#ffffff",true));
+  board.position.y=4.65;grp.add(board);
+  addToRoute(grp,s,0,0);return grp;
+}
+function makeChevron(s,x,dir){
+  var cv=document.createElement("canvas");cv.width=1024;cv.height=512;var g=cv.getContext("2d");
+  g.fillStyle="#f5b301";g.fillRect(0,0,1024,512);g.strokeStyle="#111827";g.lineWidth=92;g.lineCap="square";
+  for(var i=0;i<3;i++){var cx=210+i*300;g.beginPath();
+    if(dir>0){g.moveTo(cx-105,80);g.lineTo(cx+105,256);g.lineTo(cx-105,432);}
+    else{g.moveTo(cx+105,80);g.lineTo(cx-105,256);g.lineTo(cx+105,432);}
+    g.stroke();}
+  g.strokeStyle="#111827";g.lineWidth=22;g.strokeRect(11,11,1002,490);
+  var grp=new THREE.Group();var board=signBoard(4.6,2.3,signTexDone(cv));
+  board.position.y=2.35;grp.add(board);signPosts(grp,4.6,1.2,3.5);
+  addToRoute(grp,s,x,0);return grp;
+}
+function makeRoadPaint(ar,en,s,color){
+  var cv=document.createElement("canvas");cv.width=1024;cv.height=512;var g=cv.getContext("2d");
+  g.clearRect(0,0,1024,512);g.fillStyle=color||"#ffffff";g.textAlign="center";g.textBaseline="middle";
+  fitFont(g,ar,"900",230,'"Segoe UI",Tahoma,Arial',940);g.fillText(ar,512,150);
+  fitFont(g,en,"900",150,"Arial",940);g.fillText(en,512,370);
+  var tex=signTexDone(cv);
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(6.8,3.4),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false,depthWrite:false}));
+  m.rotation.x=-Math.PI/2;m.rotation.z=Math.PI;
+  addToRoute(m,s,0,.075);return m;
+}
+function facadeTexture(){
+  var cv=document.createElement("canvas");cv.width=512;cv.height=512;var g=cv.getContext("2d");
+  g.fillStyle="#e8ddc9";g.fillRect(0,0,512,512);
+  for(var y=36;y<470;y+=92)for(var x=30;x<470;x+=82){
+    g.fillStyle="#33566e";g.fillRect(x,y,54,62);
+    g.fillStyle="rgba(255,255,255,.55)";g.fillRect(x+5,y+5,20,52);
+    g.fillStyle="#8a7a5c";g.fillRect(x-4,y+62,62,7);
+  }
+  var tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=8;return tx;
+}
+function buildRoadsideLife(dummy){
+  /* building facades with windows facing the road */
+  var fGeo=new THREE.PlaneGeometry(1,1);
+  var fMat=new THREE.MeshStandardMaterial({map:facadeTexture(),roughness:.85});
+  var facades=new THREE.InstancedMesh(fGeo,fMat,190);var fi=0;
+  for(var s=20;s<3520&&fi<190;s+=38){
+    [-1,1].forEach(function(side){
+      if(fi>=190||Math.abs(s-850)<32||Math.abs(s-567)<30||Math.abs(s-TURN_R)<46||Math.abs(s-TURN_L)<46)return;
+      var h=9+((s*7+side*13)%17),w=16+((s*3)%10);
+      var bp=routePoint(s,side*10.42,h/2);
+      dummy.position.set(bp[0],bp[1],bp[2]);
+      dummy.scale.set(w,h,1);
+      dummy.rotation.set(0,headingAt(s)+(side>0?-Math.PI/2:Math.PI/2),0);
+      dummy.updateMatrix();facades.setMatrixAt(fi,dummy.matrix);fi++;
+    });
+  }
+  facades.count=fi;facades.receiveShadow=true;scene.add(facades);
+  /* delineator posts with red reflectors, both edges */
+  var dGeo=new THREE.CylinderGeometry(.055,.07,1.05,8);
+  var posts=new THREE.InstancedMesh(dGeo,mat(0xf8fafc,.5),150);
+  var rGeo=new THREE.BoxGeometry(.16,.2,.05);
+  var refs=new THREE.InstancedMesh(rGeo,new THREE.MeshBasicMaterial({color:0xff2a2a,toneMapped:false,fog:false}),150);
+  var di=0;
+  for(var ds=30;ds<3480&&di<150;ds+=48){
+    [-1,1].forEach(function(side){
+      if(di>=150)return;
+      var pp=routePoint(ds,side*4.95,.53);
+      dummy.rotation.set(0,headingAt(ds),0);dummy.scale.set(1,1,1);
+      dummy.position.set(pp[0],pp[1],pp[2]);dummy.updateMatrix();posts.setMatrixAt(di,dummy.matrix);
+      var rp=routePoint(ds,side*4.95,.88);
+      dummy.position.set(rp[0],rp[1],rp[2]);dummy.updateMatrix();refs.setMatrixAt(di,dummy.matrix);di++;
+    });
+  }
+  posts.count=refs.count=di;scene.add(posts);scene.add(refs);
+  /* guardrail on open stretches (camel + dust + overtake) */
+  [[1700,2050],[2280,2460],[2680,2920]].forEach(function(seg){
+    for(var gs=seg[0];gs<seg[1];gs+=14){
+      [-1,1].forEach(function(side){
+        var rail=box(.1,.34,14.2,0xb9c4d1,0,.78,0,.35);
+        rail.castShadow=false;addToRoute(rail,gs+7,side*5.25,.78);
+        var post=box(.14,.78,.14,0x6b7686,0,.39,0,.5);
+        addToRoute(post,gs,side*5.25,.39);
+      });
+    }
+  });
+  /* shopfronts with Arabic names + awnings */
+  var shops=[["مقهى","CAFE","#7c2d12"],["صيدلية","PHARMACY","#065f46"],["مطعم","RESTAURANT","#991b1b"],
+             ["سوبر ماركت","MARKET","#1e3a8a"],["ورشة سيارات","WORKSHOP","#374151"],["محطة وقود","FUEL","#0b6b3a"],
+             ["مخبز","BAKERY","#92400e"],["حلاق","BARBER","#4c1d95"]];
+  shops.forEach(function(sh,i){
+    var ss=140+i*390,side=i%2? -1:1;
+    var grp=new THREE.Group();
+    var board=signBoard(6.4,1.7,signTexture(sh[0],sh[1],sh[2],"#ffffff",true));
+    board.position.y=3.6;grp.add(board);
+    var glass=box(6.2,2.5,.18,0x2c4a5e,0,1.35,-.25,.15);grp.add(glass);
+    var awn=box(6.8,.14,1.5,0xb91c3f,0,2.78,.55,.7);awn.rotation.x=.32;grp.add(awn);
+    grp.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+    addToRoute(grp,ss,side*10.1,0);
+  });
+  /* bus shelters, benches, bins, planters, hydrants */
+  for(var bs=260;bs<3400;bs+=520){
+    var bside=(bs/520|0)%2?-1:1,bgrp=new THREE.Group();
+    bgrp.add(box(4.6,.16,1.7,0x1e3a5f,0,2.65,0,.5));
+    [-2,2].forEach(function(px){bgrp.add(box(.14,2.6,.14,0x374151,px,1.3,-.7,.5));});
+    bgrp.add(box(3.8,.12,.55,0x8a5a2b,0,.62,-.35,.8));
+    var bsign=signBoard(2.6,.95,signTexture("موقف حافلات","BUS STOP","#1e3a5f","#ffffff",true));
+    bsign.position.set(0,3.35,0);bgrp.add(bsign);
+    bgrp.rotation.y=bside>0?-Math.PI/2:Math.PI/2;
+    addToRoute(bgrp,bs,bside*7.4,0);
+  }
+  for(var fs=120;fs<3450;fs+=240){
+    [-1,1].forEach(function(side){
+      var planter=box(1.7,.55,.8,0x9a6a44,0,.28,0,.9);
+      addToRoute(planter,fs,side*6.9,.28);
+      var shrub=ellipsoid(.75,.42,.36,0x2f7d3a,0,.78,0,.95);
+      addToRoute(shrub,fs,side*6.9,.78);
+      var bin=new THREE.Mesh(new THREE.CylinderGeometry(.3,.26,.85,12),mat(0x166534,.6));
+      bin.castShadow=true;addToRoute(bin,fs+18,side*6.7,.43);
+    });
+  }
+  [420,980,1600,2200,2850,3250].forEach(function(hs){
+    var hyd=new THREE.Group();
+    var body=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,.85,12),mat(0xd92323,.5));
+    body.position.y=.43;body.castShadow=true;hyd.add(body);
+    hyd.add(ellipsoid(.2,.16,.2,0xb91c1c,0,.92,0,.5));
+    addToRoute(hyd,hs,6.6,0);
+  });
+}
+
+function makeStartFinishMarkers(){
+  /* START: green arch + checkered line + road paint at journey start */
+  var startGrp=new THREE.Group();
+  [-1,1].forEach(function(side){
+    var post=new THREE.Mesh(new THREE.CylinderGeometry(.18,.22,6.2,12),mat(0x065f46,.45,.4));
+    post.position.set(side*5.3,3.1,0);post.castShadow=true;startGrp.add(post);
+    var flag=box(1.5,.85,.06,0x2ec4b6,side*4.45,5.55,0,.6);startGrp.add(flag);
+  });
+  var sBoard=signBoard(10.2,2.5,signTexture("نقطة البداية","START","#065f46","#ffffff",true));
+  sBoard.position.y=4.55;startGrp.add(sBoard);
+  addToRoute(startGrp,16,0,0);
+  for(var ci=0;ci<9;ci++)for(var cj=0;cj<2;cj++){
+    var sq=box(1,.03,.55,(ci+cj)%2?0x111827:0xffffff,0,.02,0,.6);sq.castShadow=false;
+    addToRoute(sq,10+cj*.58,-4+ci,.065);
+  }
+  makeRoadPaint("البداية","START",26,"#2ec4b6");
+  /* FINISH: blue arch over bay + checkered line + beacon ring */
+  var finGrp=new THREE.Group();
+  [-1,1].forEach(function(side){
+    var post2=new THREE.Mesh(new THREE.CylinderGeometry(.18,.22,6.2,12),mat(0x1d4ed8,.45,.4));
+    post2.position.set(side*5.3,3.1,0);post2.castShadow=true;finGrp.add(post2);
+    var flag2=box(1.5,.85,.06,0xfbbf24,side*4.45,5.55,0,.6);finGrp.add(flag2);
+  });
+  var fBoard=signBoard(10.6,2.5,signTexture("نقطة النهاية — الموقف","FINISH — PARKING","#1d4ed8","#ffffff",true));
+  fBoard.position.y=4.55;finGrp.add(fBoard);
+  addToRoute(finGrp,3462,0,0);
+  for(var fi=0;fi<9;fi++)for(var fj=0;fj<2;fj++){
+    var fsq=box(1,.03,.55,(fi+fj)%2?0x111827:0xffffff,0,.02,0,.6);fsq.castShadow=false;
+    addToRoute(fsq,3457+fj*.58,-4+fi,.07);
+  }
+  makeRoadPaint("النهاية","FINISH",3448,"#fbbf24");
+  var beacon=new THREE.Mesh(new THREE.TorusGeometry(2.1,.14,10,40),
+    new THREE.MeshBasicMaterial({color:0xfbbf24,toneMapped:false,fog:false}));
+  beacon.rotation.x=Math.PI/2;addToRoute(beacon,3430,2.7,.12);
+  var beam=new THREE.Mesh(new THREE.CylinderGeometry(.32,.55,17,14,1,true),
+    new THREE.MeshBasicMaterial({color:0xfbbf24,transparent:true,opacity:.28,toneMapped:false,fog:false,side:THREE.DoubleSide,depthWrite:false}));
+  addToRoute(beam,3430,2.7,8.5);
+}
 function buildScene(){
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -1524,7 +1710,7 @@ function buildScene(){
       var tp=routePoint(ts,side*7.6,1.7);
       dummy.position.set(tp[0],tp[1],tp[2]);dummy.updateMatrix();trunks.setMatrixAt(ti,dummy.matrix);
       var cp=routePoint(ts,side*7.6,4.3);
-      dummy.position.set(cp[0],cp[1],cp[2]);dummy.scale.set(1.15,.75,1.15);dummy.updateMatrix();canopies.setMatrixAt(ti,dummy.matrix);
+      dummy.position.set(cp[0],cp[1],cp[2]);dummy.scale.set(.92,.52,.92);dummy.updateMatrix();canopies.setMatrixAt(ti,dummy.matrix);
       ti++;
     });
   }
@@ -1543,6 +1729,23 @@ function buildScene(){
     });
   }
   lamps.count=li;scene.add(lamps);
+  var armGeo=new THREE.BoxGeometry(1.9,.1,.1);
+  var arms=new THREE.InstancedMesh(armGeo,mat(0x5b6675,.5,.5),Math.max(li,1));
+  var headGeo=new THREE.BoxGeometry(.72,.14,.3);
+  var heads=new THREE.InstancedMesh(headGeo,new THREE.MeshStandardMaterial({color:0xfff3c4,emissive:0xffdf8a,emissiveIntensity:.55,roughness:.4}),Math.max(li,1));
+  var ai=0;
+  for(var as=25;as<3500&&ai<li;as+=62){
+    [-1,1].forEach(function(side){
+      if(ai>=li||SIGN_S.some(function(q){return Math.abs(as-q)<11;}))return;
+      var ap=routePoint(as,side*4.35,5.95);
+      dummy.rotation.set(0,headingAt(as),0);dummy.scale.set(1,1,1);
+      dummy.position.set(ap[0],ap[1],ap[2]);dummy.updateMatrix();arms.setMatrixAt(ai,dummy.matrix);
+      var hp=routePoint(as,side*3.55,5.88);
+      dummy.position.set(hp[0],hp[1],hp[2]);dummy.updateMatrix();heads.setMatrixAt(ai,dummy.matrix);ai++;
+    });
+  }
+  arms.count=heads.count=ai;scene.add(arms);scene.add(heads);
+  buildRoadsideLife(dummy);
   /* parked cars near pedestrian event + scattered */
   var parkedCols=[0xb91c3f,0x2563eb,0xe5e7eb,0x111827,0x0f766e,0xf59e0b];
   for(var ps=1115;ps<=1345;ps+=15){
@@ -1570,7 +1773,6 @@ function buildScene(){
   makeSymbolSign("bump","مطب أمامك","SPEED BUMP",-5.7,1412,1.2);
   makeSymbolSign("keepright","الزم اليمين","KEEP RIGHT",5.7,1522,1.15);
   makeSymbolSign("noovertake","ممنوع التجاوز","NO OVERTAKING",5.7,2696,1.15);
-  makeSign("موقف مخصص","DESIGNATED PARKING",5.6,3372,"#1e3a5f","#ffffff",1.1);
   makeSymbolSign("turnL","انعطاف يسارًا","TURN LEFT",5.7,1632,1.25);
   makeSymbolSign("giveway","أفسح الطريق","GIVE WAY",5.7,1672,1.25);
   makeSymbolSign("camel","عبور جمال","CAMEL CROSSING",5.7,1768,1.35);
@@ -1580,6 +1782,22 @@ function buildScene(){
   makeSymbolSign("roundabout","دوار أمامك","ROUNDABOUT",5.7,2472,1.3);
   makeSign("تجاوز بحذر","OVERTAKE WITH CARE",5.6,2785,"#14532d","#ffffff");
   makeSign("الوصول","ARRIVAL",5.6,3400,"#065f46","#ffffff",1.25);
+  /* overhaul: overhead Saudi directional gantries + chevrons + road paint */
+  makeGantry("القيادة الوقائية — رحلة آمنة","DEFENSIVE DRIVING — SAFE JOURNEY",42);
+  makeGantry("انعطاف يمينًا — إشارة ومرايا","TURN RIGHT — SIGNAL + MIRRORS",452);
+  makeGantry("انعطاف يسارًا — أفسح الطريق","TURN LEFT — GIVE WAY",1592);
+  makeGantry("دوار أمامك — خفف السرعة","ROUNDABOUT AHEAD — SLOW DOWN",2436);
+  makeGantry("الوصول — موقف مخصص","ARRIVAL — DESIGNATED PARKING",3328);
+  makeStartFinishMarkers();
+  makeChevron(TURN_R-26,0,1);makeChevron(TURN_L-26,0,-1);
+  makeRoadPaint("قف","STOP",540,"#ffffff");
+  makeRoadPaint("مدرسة","SCHOOL",1108,"#fbbf24");
+  makeRoadPaint("مشاة","PED XING",1218,"#ffffff");
+  makeRoadPaint("مطب","BUMP",1392,"#fbbf24");
+  makeSymbolSign("camel","عبور جمال","CAMEL CROSSING",-5.7,1768,1.2);
+  makeSymbolSign("construction","منطقة أعمال","ROAD WORKS",-5.7,1498,1.15);
+  makeSymbolSign("roundabout","دوار أمامك","ROUNDABOUT",-5.7,2472,1.15);
+  makeSymbolSign("school","منطقة مدرسة","SCHOOL ZONE",-5.7,1048,1.15);
   /* arrival arch */
   arrivalGroup=new THREE.Group();
   [-1,1].forEach(function(side){arrivalGroup.add(box(.35,6.5,.35,0x065f46,side*5.2,3.25,0,.5));});
@@ -1625,12 +1843,30 @@ function buildScene(){
     arm.rotation.x=-Math.PI/2;arm.position.set(rbC[0]+side*17,.04,rbC[2]);
     arm.receiveShadow=true;scene.add(arm);
   });
-  /* designated parking bay markings */
-  [[3418,2.2],[3418,4.6],[3452,2.2],[3452,4.6]].forEach(function(q){});
-  var bayLine1=box(.16,.014,34,0xf8fafc,0,.013,0,.6);bayLine1.castShadow=false;
-  addToRoute(bayLine1,3435,4.7,.013);
-  var bayLine2=box(2.6,.014,.16,0xf8fafc,0,.013,0,.6);bayLine2.castShadow=false;
-  addToRoute(bayLine2,3452,3.4,.013);
+  /* clear marked parking bay: green bay, thick white lines, P paint, cones */
+  var baySurf=new THREE.Mesh(new THREE.PlaneGeometry(3.6,58),
+    new THREE.MeshStandardMaterial({color:0x14532d,roughness:.9,transparent:true,opacity:.55}));
+  baySurf.rotation.x=-Math.PI/2;baySurf.receiveShadow=true;addToRoute(baySurf,3430,2.7,.055);
+  [0.9,4.5].forEach(function(lx){
+    var sideLine=box(.34,.03,58,0xffffff,0,.02,0,.5);sideLine.castShadow=false;
+    addToRoute(sideLine,3430,lx,.065);
+  });
+  [3401,3459].forEach(function(ls){
+    var endLine=box(3.94,.03,.34,0xffffff,0,.02,0,.5);endLine.castShadow=false;
+    addToRoute(endLine,ls,2.7,.065);
+  });
+  for(var hatch=0;hatch<7;hatch++){
+    var stripe=box(.22,.025,3.4,0xfbbf24,0,.02,0,.6);stripe.castShadow=false;
+    stripe.rotation.y=.7;addToRoute(stripe,3406+hatch*8,-1.9,.06);
+  }
+  makeRoadPaint("موقف","PARKING P",3416,"#ffffff");
+  [[3401,0.9],[3401,4.5],[3459,0.9],[3459,4.5]].forEach(function(q){
+    var cone=new THREE.Mesh(new THREE.ConeGeometry(.3,.85,14),mat(0xff6b1a,.55));
+    cone.castShadow=true;addToRoute(cone,q[0],q[1],.43);
+    var band=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,.18,14),mat(0xffffff,.5));
+    addToRoute(band,q[0],q[1],.5);
+  });
+  makeSign("موقف — اوقف داخل الخطوط","PARK INSIDE THE LINES",6.4,3396,"#1d4ed8","#ffffff",0.85);
   /* rain */
   var rainCount=2600;rainPos=new Float32Array(rainCount*3);
   for(var ri=0;ri<rainCount;ri++){
@@ -2011,7 +2247,7 @@ function cruiseSetAllowed(speed,reason){return speed>=40&&speed<=60&&!reason;}
 function bumpBounce(speed){var v=Math.abs(speed);return {amp:Math.min(.46,.035+v*v*.00016),duration:Math.min(1.05,.55+v*.008),scrub:Math.min(9,v*.16)};}
 function bumpOffset(t,amp,duration){if(t<0||t>duration)return 0;var u=t/duration;return amp*Math.sin(Math.PI*u)-amp*.38*Math.sin(2*Math.PI*u)*(1-u);}
 function dustZone(s){return s>2350&&s<2520;}
-function arrivalBay(s,x){return s>=3380&&s<=3470&&x>=0.4&&x<=4.6;}
+function arrivalBay(s,x){return s>=3405&&s<=3455&&x>=1.75&&x<=3.65;}
 function cruiseContext(){
   var s=state.s,gapClose=false;
   if(ev&&ev.lead&&npc.lead&&npc.lead.visible&&Math.abs(state.x-1.8)<1.7){
@@ -2183,15 +2419,10 @@ function renderActions(){
       state.lightsOn,state.lightsOn,function(){state.lightsOn=true;sndClick();goodNote("الأنوار تعمل في الغبار — صرت أوضح للآخرين ✓","Lights on in dust — you are more visible ✓");renderActions();drawDash();});
   }
   if(state.movedOff&&state.s>3340){
-    addBtn("secure","🅿️",T("فرامل اليد — تأمين السيارة","Handbrake — secure the car"),
-      state.parkedSecure,state.parkedSecure,function(){
-        if(!inParkingBay()){toast("اوقف داخل مكان الوقوف المخصص أولًا","Park inside the designated parking bay first","warn");sndWarn();return;}
-        if(Math.abs(state.speed)>=0.5){toast("توقف تمامًا أولًا في منطقة الوقوف","Stop fully first in the parking area","warn");sndWarn();return;}
-        state.parkedSecure=true;sndClick();
-        toast("وقوف آمن: فرامل يد وغيـار وفحص مشاة قبل فتح الباب ✓",
-          "Parked safely: handbrake, gear, check pedestrians before opening the door ✓","");
-        renderActions();
-      });
+    addBtn("secure","🅿️",T("١) شد فرامل اليد","1) Apply handbrake"),
+      state.parkedSecure,!state.parkedSecure,function(){doSecureArrival();});
+    addBtn("engineOff","🔑",T("٢) أطفئ المحرك","2) Turn engine off"),
+      state.engineOff,state.parkedSecure&&!state.engineOff,function(){doEngineOffArrival();});
   }
   var fin=document.createElement("button");fin.type="button";fin.id="finishBtn";fin.className="act";
   fin.innerHTML="<span class='ic'>🏁</span><span>"+T("وصلت بسلام — إنهاء","Arrived safely — Finish")+"</span>";
@@ -2205,17 +2436,40 @@ function renderActions(){
   bar.appendChild(fin);
   updateFinishBtn();
 }
+function doSecureArrival(){
+  if(state.parkedSecure)return;
+  if(Math.abs(state.speed)>=0.5){toast("توقف تمامًا أولًا داخل خطوط الموقف","Stop fully first inside the bay lines","warn");sndWarn();return;}
+  if(!inParkingBay()){
+    if(!state.flags.outsideLines){state.flags.outsideLines=true;
+      deduct(5,"وقفت خارج خطوط الموقف المخصص — ادخل داخل الخطوط ثم شد فرامل اليد",
+        "You parked outside the marked bay lines — move inside the lines, then apply the handbrake");}
+    else{toast("ما زلت خارج الخطوط — حرّك السيارة داخل الموقف المحدد","Still outside the lines — move the car inside the marked bay","warn");sndWarn();}
+    return;
+  }
+  state.parkedSecure=true;sndClick();
+  goodNote("داخل الخطوط وفرامل اليد مشدودة ✓ — الآن أطفئ المحرك",
+    "Inside the lines, handbrake on ✓ — now turn the engine off");
+  renderActions();updateObjective();drawDash();
+}
+function doEngineOffArrival(){
+  if(state.engineOff)return;
+  if(!state.parkedSecure){toast("شد فرامل اليد أولًا، ثم أطفئ المحرك","Apply the handbrake first, then turn the engine off","warn");sndWarn();return;}
+  if(Math.abs(state.speed)>=0.5||!inParkingBay()){toast("اوقف تمامًا داخل خطوط الموقف أولًا","Stop fully inside the bay lines first","warn");sndWarn();return;}
+  state.engineOff=true;state.prep.engine=false;sndClick();
+  toast("تم الوصول ✓","Arrived ✓","");
+  renderActions();updateObjective();drawDash();
+}
 function inParkingBay(){
   return arrivalBay(state.s,state.x);
 }
 function updateFinishBtn(){
   var fin=document.getElementById("finishBtn");if(!fin)return;
-  var show=state.phase==="play"&&state.s>=3380;
+  var show=false; /* arrival ends itself: handbrake -> engine off -> تم الوصول */
   fin.classList.toggle("on",show);
   fin.disabled=!inParkingBay()||Math.abs(state.speed)>=0.5||!state.parkedSecure;
   fin.title=!inParkingBay()?T("اوقف داخل مكان الوقوف المخصص","Park inside the designated bay")
      :Math.abs(state.speed)>=0.5?T("توقف تمامًا أولًا","Stop fully first")
-    :(!state.parkedSecure?T("أمّن السيارة بفرامل اليد أولًا","Secure the car with the handbrake first"):"");
+    :(!state.parkedSecure?T("شد فرامل اليد أولًا","Apply the handbrake first"):T("أطفئ المحرك","Turn the engine off"));
 }
 function doPrep(id){
   if(state.phase!=="play")return;
@@ -2338,8 +2592,14 @@ function objectiveFor(){
     T("مرآة، إشارة، نقطة عمياء، ثم غيّر المسار (MSSSM)","Mirrors, signal, blind spot, then move (MSSSM)")];
   if(s<3380)return[T("انتبه لمركبة الطوارئ","Watch for the emergency vehicle"),
     T("افسح يمينًا وتوقف حتى تمر مركبة الطوارئ","Pull over right and stop until it passes")];
-  return[T("اقتربت من الوصول — اوقف في المنطقة المخصصة","Nearly there — park in the designated area"),
-    T("توقف، فرامل يد وغيـار، افحص المشاة قبل فتح الباب، ثم «وصلت بسلام»","Stop, handbrake and gear, check pedestrians before opening the door, then Arrived safely")];
+  if(inParkingBay()&&Math.abs(state.speed)<0.5&&!state.parkedSecure)
+    return[T("توقفت داخل الخطوط — شد فرامل اليد","Stopped inside the lines — apply the handbrake"),
+      T("اضغط «١) شد فرامل اليد»","Press 1) Apply handbrake")];
+  if(state.parkedSecure&&!state.engineOff)
+    return[T("فرامل اليد مشدودة — أطفئ المحرك","Handbrake on — turn the engine off"),
+      T("اضغط «٢) أطفئ المحرك» وتنتهي المهمة فورًا","Press 2) Turn engine off and the mission ends at once")];
+  return[T("اقتربت من الوصول — اوقف داخل خطوط الموقف","Nearly there — park inside the bay lines"),
+    T("الموقف الأخضر المحدد بخطوط بيضاء: اوقف داخله، شد فرامل اليد، ثم أطفئ المحرك","The green bay with white lines: park inside it, handbrake on, then engine off")];
 }
 function updateObjective(){
   var o=objectiveFor();
@@ -2387,6 +2647,17 @@ function updateHUD(){
   cv.classList.toggle("on",!!(state.cruise&&state.cruise.on));
   cv.textContent=state.cruise&&state.cruise.on?T("مثبت ","CRUISE ")+state.cruise.target:"";
   document.getElementById("distVal").textContent=Math.round(state.s)+"/"+JOURNEY+" "+T("م","m");
+  var rm=document.getElementById("routeMarker");
+  if(rm){
+    if(state.phase==="play"&&state.s<90){
+      rm.className="on";rm.textContent=T("🟢 نقطة البداية — انطلق من هنا","🟢 START — set off from here");
+    }else if(state.phase==="play"&&state.s>3050&&!state.engineOff){
+      rm.className="on finish";
+      rm.textContent=inParkingBay()&&Math.abs(state.speed)<0.5
+        ?T("🏁 نقطة النهاية — داخل الموقف","🏁 FINISH — inside the bay")
+        :T("🏁 نقطة النهاية / الموقف بعد ","🏁 FINISH / parking in ")+Math.max(0,Math.round(3430-state.s))+T(" م"," m");
+    }else rm.className="";
+  }
   document.getElementById("progressFill").style.width=Math.min(100,state.s/JOURNEY*100)+"%";
   updateFinishBtn();
 }
@@ -2472,7 +2743,7 @@ function autopilotStep(dt){
   if(s>TURN_L-30&&s<TURN_L+34){input.left=true;input.right=false;}
   if(s>3380){desired=Math.min(desired,Math.max(0,(3445-s)*.8));
     input.brake=state.speed>desired+1;input.gas=state.speed<desired-2&&s<3440;}
-  if(inParkingBay()&&state.speed<0.5){state.parkedSecure=true;finishMission("arrived");}
+  if(inParkingBay()&&state.speed<0.5){state.parkedSecure=true;state.engineOff=true;finishMission("arrived");}
 }
 
 /* ================= physics + events ================= */
@@ -2602,10 +2873,14 @@ function step(dt){
   });
   if(state.s<0){state.s=0;if(state.speed<0)state.speed=0;}
   if(state.s>=3470){state.s=3470;if(state.speed>0)state.speed=0;}
-  if(inParkingBay()&&Math.abs(state.speed)<0.5&&state.parkedSecure){
+  if(inParkingBay()&&Math.abs(state.speed)<0.5&&state.parkedSecure&&state.engineOff){
     state.arrivalCloseT+=dt;
     if(state.arrivalCloseT>=0.45){finishMission("arrived");return;}
   }else state.arrivalCloseT=0;
+  var arrivalStage=inParkingBay()&&Math.abs(state.speed)<0.5
+    ?(state.engineOff?3:state.parkedSecure?2:1):0;
+  if(state.flags.arrivalStage!==arrivalStage){state.flags.arrivalStage=arrivalStage;
+    if(arrivalStage>0){updateObjective();renderActions();}}
   if(!state.movedOff&&(state.speed>4||state.s>6))evaluateMoveOff();
   /* lane change check */
   var lane=state.x>0.4?1:(state.x<-0.4?-1:state.lane);
@@ -3121,7 +3396,7 @@ function renderResult(){
   if(state.resultKind==="accidentPed"){st.textContent=T("حادث خطير","Serious accident");st.className="fail";}
   else if(state.resultKind==="accidentCar"||state.resultKind==="accidentCamel"){st.textContent=T("حادث","Accident");st.className="fail";}
   else if(state.withdrawn){st.textContent=T("منسحب","Withdrawn");st.className="withdrawn";}
-  else if(state.arrived){st.textContent=T("وصلت بسلام ✓","Arrived safely ✓");st.className="pass";}
+  else if(state.arrived){st.textContent=T("تم الوصول ✓","Arrived ✓");st.className="pass";}
   else{st.textContent=T("لم تُنجز المهمة","Mission not accomplished");st.className="fail";}
   st.id="resultStatus";
   document.getElementById("resultScore").innerHTML=state.score+" <small>/ 100</small>";
@@ -3440,10 +3715,10 @@ window.addEventListener("keydown",function(e){
     document.getElementById(id).classList.add("held");return;}
   if(state.phase!=="play"||e.repeat)return;
   if(e.code==="KeyB")doPrep("belt");
-  else if(e.code==="KeyE"){if(state.movedOff)doCheck(false,"right");else doPrep("engine");}
+  else if(e.code==="KeyE"){if(state.s>3340&&state.movedOff)doEngineOffArrival();else if(state.movedOff)doCheck(false,"right");else doPrep("engine");}
   else if(e.code==="KeyQ")doCheck(false,"left");
   else if(e.code==="KeyR")doCheck(false,"right");
-  else if(e.code==="KeyH")doPrep("handbrake");
+  else if(e.code==="KeyH"){if(state.s>3340&&state.movedOff)doSecureArrival();else doPrep("handbrake");}
   else if(e.code==="KeyM"){if(state.movedOff)doCheck();else doPrep("mirrors");}
   else if(e.code==="KeyC")doCheck(false,"both");
   else if(e.code==="KeyZ")setIndicator("left");
