@@ -628,39 +628,47 @@ interface HumanOptions {
   gloves?: number; shoes?: number; sleeves?: number;
 }
 function buildRealisticHuman(opts: HumanOptions): HumanFigure {
+  // Slim, human-proportioned figure (~1.82 m): tapered limbs, narrow
+  // elliptical torso (never a barrel), small hands with fingers
+  // together, subtle face, smooth hair cap (no strand balls), and
+  // clothing detail — belt + buckle, shirt hem, chest/trouser
+  // pockets, trouser crease, sleeve cuffs, shoe sole + toe cap.
+  // The hi-vis vest is a close shell with an open front zip gap and
+  // reflective bands, not a fattened second torso.
   const g = new THREE.Group();
   g.rotation.order = "YXZ";
   const fabric = (color: number) => {
     const cv = document.createElement("canvas"); cv.width = cv.height = 128;
     const cx = cv.getContext("2d")!;
     cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 128; i += 3) {
-      cx.fillStyle = i % 6 ? "rgba(0,0,0,0.045)" : "rgba(255,255,255,0.07)";
+    for (let i = 0; i < 128; i += 2) {
+      cx.fillStyle = i % 4 ? "rgba(0,0,0,0.075)" : "rgba(255,255,255,0.09)";
       cx.fillRect(i, 0, 1, 128); cx.fillRect(0, i, 128, 1);
     }
-    for (let i = 0; i < 500; i += 1) {
-      cx.fillStyle = `rgba(0,0,0,${0.015 + (i % 5) * 0.006})`;
+    for (let i = 0; i < 700; i += 1) {
+      cx.fillStyle = `rgba(0,0,0,${0.02 + (i % 5) * 0.008})`;
       cx.fillRect((i * 37) % 128, (i * 53) % 128, 2, 1);
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3);
     tex.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshStandardMaterial({ color, map: tex, roughness: 0.92 });
+    return new THREE.MeshStandardMaterial({ color, map: tex, roughness: 0.94 });
   };
   const topMat = fabric(opts.top);
   const trouserMat = fabric(opts.trousers);
-  const skinMat = protoMat(opts.skin, 0.62);
-  const hairMat = protoMat(opts.hair, 0.92);
-  const shoeMat = protoMat(opts.shoes ?? 0x1d1f24, 0.55);
+  const skinMat = protoMat(opts.skin, 0.58);
+  const hairMat = protoMat(opts.hair, 0.88);
+  const shoeMat = protoMat(opts.shoes ?? 0x1d1f24, 0.48);
   const sleeveMat = fabric(opts.sleeves ?? opts.top);
   const darkMat = protoMat(0x171310, 0.7);
+  const beltMat = protoMat(0x2a211a, 0.62);
 
   const ball = (
     r: number, sx: number, sy: number, sz: number,
     material: THREE.Material, x: number, y: number, z: number,
     parent: THREE.Object3D, shadow = false,
   ) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 13), material);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
     mesh.scale.set(sx, sy, sz);
     mesh.position.set(x, y, z);
     mesh.castShadow = shadow;
@@ -668,35 +676,45 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
     parent.add(mesh);
     return mesh;
   };
-  const limb = (
-    r: number, len: number, material: THREE.Material,
+  // Tapered limb segment (wider at the joint, narrower at the end)
+  // with rounded caps — reads as a clothed arm/leg, not a sausage.
+  const tapered = (
+    rTop: number, rBottom: number, len: number, material: THREE.Material,
     x: number, y: number, z: number, parent: THREE.Object3D,
   ) => {
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 5, 12), material);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-    return mesh;
+    const grp = new THREE.Group();
+    grp.position.set(x, y, z);
+    parent.add(grp);
+    const cylMesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, len, 14), material);
+    cylMesh.castShadow = true;
+    cylMesh.receiveShadow = true;
+    grp.add(cylMesh);
+    ball(rTop, 1, 0.72, 1, material, 0, len / 2, 0, grp, true);
+    ball(rBottom, 1, 0.72, 1, material, 0, -len / 2, 0, grp, true);
+    return grp;
   };
 
-  // Legs: thigh → knee → shin → shoe with toe + sole.
+  // Legs: thigh → knee → shin → shoe with toe cap + sole.
   const makeLeg = (side: -1 | 1) => {
     const leg = new THREE.Group();
-    leg.position.set(0.105 * side, 0.88, 0);
+    leg.position.set(0.088 * side, 0.9, 0);
     g.add(leg);
-    const thigh = limb(0.095, 0.23, trouserMat, 0, -0.2, 0, leg);
-    thigh.scale.set(1, 1, 1.12);
-    ball(0.074, 1, 1, 1, trouserMat, 0, -0.42, 0.012, leg, true); // knee
+    const thigh = tapered(0.074, 0.054, 0.36, trouserMat, 0, -0.2, 0, leg);
+    thigh.scale.set(0.94, 1, 1.08);
+    // Trouser crease down the front of thigh and shin.
+    protoBox(0.008, 0.34, 0.006, beltMat, 0, -0.2, 0.066, leg, false);
+    ball(0.052, 0.95, 1, 1, trouserMat, 0, -0.42, 0.008, leg, true); // knee
     const shin = new THREE.Group();
     shin.position.set(0, -0.42, 0);
     leg.add(shin);
-    const calf = limb(0.07, 0.23, trouserMat, 0, -0.19, -0.008, shin);
-    calf.scale.set(0.92, 1, 1.08);
-    protoCyl(0.062, 0.066, 0.07, trouserMat, 0, -0.39, 0, shin, 14); // trouser cuff
-    const shoe = ball(0.075, 1.05, 0.55, 1.95, shoeMat, 0, -0.445, 0.055, shin, true);
-    shoe.rotation.x = -0.04;
-    protoBox(0.13, 0.028, 0.29, protoMat(0x111318, 0.7), 0, -0.475, 0.055, shin, false); // sole
+    const calf = tapered(0.052, 0.036, 0.34, trouserMat, 0, -0.19, -0.006, shin);
+    calf.scale.set(0.92, 1, 1.06);
+    protoBox(0.007, 0.3, 0.005, beltMat, 0, -0.19, 0.046, shin, false);
+    protoCyl(0.042, 0.046, 0.055, trouserMat, 0, -0.385, 0, shin, 14); // trouser hem
+    const shoe = ball(0.062, 0.92, 0.5, 1.85, shoeMat, 0, -0.452, 0.045, shin, true);
+    shoe.rotation.x = -0.03;
+    ball(0.05, 0.95, 0.42, 0.9, protoMat(0x3a3f47, 0.42), 0, -0.462, 0.125, shin); // toe cap
+    protoBox(0.1, 0.022, 0.245, protoMat(0x8f8a80, 0.65), 0, -0.482, 0.048, shin, false); // sole
     return { leg, shin };
   };
   const leftLeg = makeLeg(-1);
@@ -705,168 +723,190 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
   // Upper body group (lowered as one piece for the wheelchair pose).
   const upperBody = new THREE.Group();
   g.add(upperBody);
-  ball(0.19, 1.08, 0.62, 0.78, trouserMat, 0, 0.9, 0, upperBody, true); // hips/pelvis
+  ball(0.155, 1.02, 0.6, 0.72, trouserMat, 0, 0.92, 0, upperBody, true); // hips/pelvis
+  // Slanted trouser pockets + belt with buckle at the waist.
+  for (const side of [-1, 1] as const) {
+    const pocket = protoBox(0.07, 0.016, 0.01, beltMat, 0.1 * side, 0.94, 0.098, upperBody, false);
+    pocket.rotation.z = -0.5 * side;
+  }
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.148, 0.021, 8, 26), beltMat);
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(1.04, 0.66, 1);
+  belt.position.set(0, 1.0, 0);
+  upperBody.add(belt);
+  protoBox(0.05, 0.038, 0.014, protoMat(0xb9bec6, 0.3, 0.7), 0, 1.0, 0.104, upperBody, false); // buckle
+  // Narrow elliptical torso: waist in, chest out, sloping shoulders.
   const torsoProfile = [
-    new THREE.Vector2(0.001, -0.34), new THREE.Vector2(0.155, -0.33),
-    new THREE.Vector2(0.185, -0.2), new THREE.Vector2(0.175, -0.04),
-    new THREE.Vector2(0.205, 0.14), new THREE.Vector2(0.215, 0.26),
-    new THREE.Vector2(0.17, 0.35), new THREE.Vector2(0.08, 0.4),
-    new THREE.Vector2(0.001, 0.41),
+    new THREE.Vector2(0.001, -0.3), new THREE.Vector2(0.128, -0.29),
+    new THREE.Vector2(0.142, -0.18), new THREE.Vector2(0.132, -0.03),
+    new THREE.Vector2(0.152, 0.12), new THREE.Vector2(0.158, 0.23),
+    new THREE.Vector2(0.128, 0.32), new THREE.Vector2(0.062, 0.37),
+    new THREE.Vector2(0.001, 0.38),
   ];
   const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 28), topMat);
-  torso.scale.set(1.06, 1, 0.7);
-  torso.position.set(0, 1.18, 0);
+  torso.scale.set(1.04, 1, 0.62);
+  torso.position.set(0, 1.2, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
   upperBody.add(torso);
-  ball(0.185, 1.16, 0.52, 0.7, topMat, 0, 1.43, 0, upperBody, true); // shoulders/chest
+  ball(0.142, 1.14, 0.5, 0.62, topMat, 0, 1.45, 0, upperBody, true); // shoulders
+  // Shirt hem band over the belt line + chest pocket.
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.016, 8, 26), sleeveMat);
+  hem.rotation.x = Math.PI / 2;
+  hem.scale.set(1.05, 0.64, 1);
+  hem.position.set(0, 0.945, 0);
+  upperBody.add(hem);
+  protoBox(0.062, 0.075, 0.01, sleeveMat, -0.082, 1.34, 0.088, upperBody, false); // chest pocket
+  protoBox(0.062, 0.014, 0.012, beltMat, -0.082, 1.378, 0.09, upperBody, false); // pocket flap
   if (opts.dress !== undefined) {
     // Long tunic/abaya skirt over the hips, legs still visible below.
     const skirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.21, 0.31, 0.62, 20, 1, true),
+      new THREE.CylinderGeometry(0.175, 0.265, 0.6, 20, 1, true),
       protoMat(opts.dress, 0.88),
     );
-    skirt.scale.set(1.08, 1, 0.8);
-    skirt.position.set(0, 0.78, 0);
+    skirt.scale.set(1.04, 1, 0.76);
+    skirt.position.set(0, 0.79, 0);
     skirt.castShadow = true;
     upperBody.add(skirt);
   }
   // Collar + front placket so clothing reads as clothing, not a block.
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 20), sleeveMat);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.017, 8, 20), sleeveMat);
   collar.rotation.x = Math.PI / 2 - 0.18;
-  collar.position.set(0, 1.5, 0.018);
+  collar.position.set(0, 1.52, 0.014);
   upperBody.add(collar);
-  protoBox(0.035, 0.34, 0.012, sleeveMat, 0, 1.28, 0.148, upperBody, false);
+  protoBox(0.026, 0.32, 0.01, sleeveMat, 0, 1.3, 0.102, upperBody, false);
   if (opts.tie !== undefined) {
-    const tie = protoBox(0.055, 0.34, 0.014, protoMat(opts.tie, 0.7), 0, 1.3, 0.158, upperBody, false);
+    const tie = protoBox(0.042, 0.32, 0.012, protoMat(opts.tie, 0.7), 0, 1.31, 0.11, upperBody, false);
     tie.rotation.x = 0.05;
-    ball(0.032, 1, 1.25, 0.55, protoMat(opts.tie, 0.7), 0, 1.485, 0.145, upperBody);
+    ball(0.024, 1, 1.25, 0.55, protoMat(opts.tie, 0.7), 0, 1.5, 0.1, upperBody);
   }
   if (opts.vest !== undefined) {
-    // Hi-vis vest shell over the work shirt + reflective bands.
-    const vestMat = protoMat(opts.vest, 0.72);
+    // Hi-vis vest: close shell (barely wider than the shirt), open
+    // front zip gap showing the shirt, reflective bands + straps.
+    const vestMat = protoMat(opts.vest, 0.68);
     const vest = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 28), vestMat);
-    vest.scale.set(1.22, 1.02, 0.8);
-    vest.position.set(0, 1.18, 0);
+    vest.scale.set(1.1, 0.94, 0.68);
+    vest.position.set(0, 1.19, 0);
     vest.castShadow = true;
     upperBody.add(vest);
-    const stripeMat = protoMat(0xd7dde6, 0.32, 0.45);
-    for (const y of [1.08, 1.33]) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 8, 28), stripeMat);
+    protoBox(0.045, 0.44, 0.012, topMat, 0, 1.24, 0.104, upperBody, false); // open front
+    protoBox(0.012, 0.44, 0.014, beltMat, -0.028, 1.24, 0.106, upperBody, false); // zip edges
+    protoBox(0.012, 0.44, 0.014, beltMat, 0.028, 1.24, 0.106, upperBody, false);
+    const stripeMat = protoMat(0xd7dde6, 0.28, 0.5);
+    for (const y of [1.1, 1.34]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.015, 8, 28), stripeMat);
       band.rotation.x = Math.PI / 2;
-      band.scale.set(1.2, 0.78, 1);
+      band.scale.set(1.1, 0.68, 1);
       band.position.set(0, y, 0);
       upperBody.add(band);
     }
-    protoBox(0.055, 0.42, 0.014, stripeMat, -0.11, 1.22, 0.155, upperBody, false);
-    protoBox(0.055, 0.42, 0.014, stripeMat, 0.11, 1.22, 0.155, upperBody, false);
+    protoBox(0.042, 0.4, 0.012, stripeMat, -0.088, 1.24, 0.1, upperBody, false);
+    protoBox(0.042, 0.4, 0.012, stripeMat, 0.088, 1.24, 0.1, upperBody, false);
+    protoBox(0.07, 0.06, 0.012, vestMat, 0.085, 1.16, 0.102, upperBody, false); // vest pocket
   }
 
-  // Arms: shoulder → upper arm → elbow → forearm → hand.
+  // Arms: shoulder → tapered upper arm → elbow → tapered forearm →
+  // small hand, fingers together. Resting pose hangs close to the body.
   const makeArm = (side: -1 | 1) => {
     const arm = new THREE.Group();
-    arm.position.set(0.238 * side, 1.44, 0);
-    arm.rotation.z = 0.1 * side;
+    arm.position.set(0.192 * side, 1.46, 0);
+    arm.rotation.z = 0.07 * side;
     upperBody.add(arm);
-    ball(0.075, 1, 1.12, 1, sleeveMat, 0, -0.02, 0, arm, true); // shoulder
-    limb(0.07, 0.18, sleeveMat, 0, -0.17, 0, arm); // upper arm
+    ball(0.05, 1, 1.08, 1, sleeveMat, 0, -0.015, 0, arm, true); // shoulder
+    tapered(0.052, 0.04, 0.27, sleeveMat, 0, -0.16, 0, arm); // upper arm
     const forearm = new THREE.Group();
-    forearm.position.set(0, -0.33, 0);
-    forearm.rotation.x = -0.22; // natural elbow bend
+    forearm.position.set(0, -0.32, 0);
+    forearm.rotation.x = -0.24; // natural elbow bend
     arm.add(forearm);
-    ball(0.048, 1, 1, 1, sleeveMat, 0, 0, 0, forearm, true); // elbow
-    limb(0.057, 0.16, opts.gloves !== undefined ? sleeveMat : skinMat, 0, -0.15, 0, forearm);
+    ball(0.038, 1, 1, 1, sleeveMat, 0, 0, 0, forearm, true); // elbow
+    const foreMat = opts.gloves !== undefined ? sleeveMat : skinMat;
+    tapered(0.04, 0.03, 0.24, foreMat, 0, -0.135, 0, forearm);
+    protoCyl(0.034, 0.037, 0.045, sleeveMat, 0, -0.255, 0, forearm, 12); // sleeve cuff
     const handMat = opts.gloves !== undefined ? protoMat(opts.gloves, 0.8) : skinMat;
-    const hand = ball(0.052, 0.82, 1.35, 0.48, handMat, 0, -0.34, 0.012, forearm, true);
-    hand.rotation.x = 0.12;
-    ball(0.026, 0.7, 1.5, 0.7, handMat, -0.038 * side, -0.32, 0.035, forearm); // thumb
+    const hand = ball(0.042, 0.78, 1.22, 0.42, handMat, 0, -0.315, 0.008, forearm, true);
+    hand.rotation.x = 0.1;
+    ball(0.02, 0.65, 1.4, 0.65, handMat, -0.03 * side, -0.3, 0.026, forearm); // thumb
     for (let f = 0; f < 4; f += 1) {
-      const finger = limb(0.011, 0.045, handMat, -0.03 + f * 0.02, -0.425, 0.018, forearm);
-      finger.rotation.x = 0.18;
+      // Fingers together, only just separated, gently curled.
+      const finger = tapered(0.0085, 0.007, 0.042, handMat, -0.021 + f * 0.014, -0.378, 0.012, forearm);
+      finger.rotation.x = 0.22;
     }
     return { arm, forearm };
   };
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
 
-  // Neck + head with face.
-  protoCyl(0.052, 0.062, 0.13, skinMat, 0, 1.53, 0, upperBody, 14);
+  // Neck + head with a subtle face (small eyes/nose/lips/brows).
+  protoCyl(0.042, 0.05, 0.12, skinMat, 0, 1.55, 0, upperBody, 14);
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.68, 0);
+  headGroup.position.set(0, 1.7, 0);
   upperBody.add(headGroup);
-  const headScale = opts.child ? 1.18 : 1;
-  const skull = ball(0.125, 0.88 * headScale, 1.12 * headScale, 0.96 * headScale, skinMat, 0, 0.01, 0, headGroup, true);
-  void skull;
-  ball(0.09, 0.82 * headScale, 0.78 * headScale, 0.82 * headScale, skinMat, 0, -0.085, 0.028, headGroup); // jaw/chin
-  ball(0.032, 0.62, 1.05, 0.9, skinMat, 0, -0.018, 0.122, headGroup); // nose
-  ball(0.03, 0.42, 0.85, 0.62, skinMat, -0.112, -0.01, 0, headGroup); // ears
-  ball(0.03, 0.42, 0.85, 0.62, skinMat, 0.112, -0.01, 0, headGroup);
+  const headScale = opts.child ? 1.14 : 1;
+  ball(0.112, 0.86 * headScale, 1.08 * headScale, 0.94 * headScale, skinMat, 0, 0.01, 0, headGroup, true); // skull
+  ball(0.078, 0.8 * headScale, 0.74 * headScale, 0.8 * headScale, skinMat, 0, -0.078, 0.024, headGroup); // jaw/chin
+  ball(0.024, 0.58, 0.95, 0.85, skinMat, 0, -0.016, 0.104, headGroup); // nose
+  ball(0.024, 0.4, 0.82, 0.6, skinMat, -0.096, -0.008, 0, headGroup); // ears
+  ball(0.024, 0.4, 0.82, 0.6, skinMat, 0.096, -0.008, 0, headGroup);
   for (const side of [-1, 1] as const) {
-    ball(0.016, 1.1, 0.62, 0.36, protoMat(0xe9ded2, 0.4), 0.042 * side, 0.03, 0.108, headGroup); // eye white
-    ball(0.008, 1, 1, 0.42, protoMat(0x2c1c11, 0.3), 0.042 * side, 0.03, 0.118, headGroup); // iris
-    ball(0.005, 1, 1, 0.4, darkMat, 0.044 * side, 0.03, 0.13, headGroup); // pupil
-    const lid = protoBox(0.042, 0.007, 0.01, skinMat, 0.044 * side, 0.047, 0.118, headGroup, false);
-    lid.rotation.z = -0.08 * side;
-    const brow = protoBox(0.042, 0.007, 0.009, hairMat, 0.044 * side, 0.064, 0.11, headGroup, false);
-    brow.rotation.z = -0.14 * side;
-    ball(0.034, 1, 0.62, 0.5, skinMat, 0.072 * side, -0.035, 0.09, headGroup); // cheek
-    ball(0.007, 1, 0.7, 0.5, darkMat, 0.014 * side, -0.052, 0.128, headGroup); // nostril
+    ball(0.0125, 1.05, 0.58, 0.34, protoMat(0xe9ded2, 0.4), 0.036 * side, 0.028, 0.094, headGroup); // eye white
+    ball(0.006, 1, 1, 0.4, protoMat(0x2c1c11, 0.3), 0.036 * side, 0.028, 0.102, headGroup); // iris
+    const lid = protoBox(0.032, 0.005, 0.008, skinMat, 0.037 * side, 0.041, 0.1, headGroup, false);
+    lid.rotation.z = -0.06 * side;
+    const brow = protoBox(0.034, 0.0055, 0.007, hairMat, 0.037 * side, 0.056, 0.096, headGroup, false);
+    brow.rotation.z = -0.1 * side;
+    ball(0.028, 1, 0.58, 0.46, skinMat, 0.062 * side, -0.032, 0.078, headGroup); // cheek
   }
-  ball(0.021, 1.2, 0.34, 0.42, protoMat(0x8a4f43, 0.7), 0, -0.078, 0.104, headGroup); // upper lip
-  ball(0.019, 1.15, 0.4, 0.46, protoMat(0x9a5f52, 0.7), 0, -0.09, 0.102, headGroup); // lower lip
+  ball(0.016, 1.15, 0.32, 0.4, protoMat(0x8a5a4e, 0.68), 0, -0.07, 0.09, headGroup); // lips
   if (opts.beard) {
-    const beard = ball(0.105, 0.86, 0.82, 0.82, hairMat, 0, -0.085, 0.045, headGroup, true);
-    beard.scale.z = 0.72;
+    const beard = ball(0.09, 0.84, 0.8, 0.8, hairMat, 0, -0.078, 0.038, headGroup, true);
+    beard.scale.z = 0.68;
   }
   if (opts.helmet !== undefined) {
-    const helmetMat = protoMat(opts.helmet, 0.38, 0.12);
+    const helmetMat = protoMat(opts.helmet, 0.34, 0.14);
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.148, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), helmetMat,
+      new THREE.SphereGeometry(0.13, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), helmetMat,
     );
-    dome.scale.set(0.94, 1.02, 1.04);
-    dome.position.set(0, 0.045, -0.004);
+    dome.scale.set(0.92, 1.0, 1.02);
+    dome.position.set(0, 0.042, -0.004);
     dome.castShadow = true;
     headGroup.add(dome);
-    const brim = protoCyl(0.175, 0.18, 0.018, helmetMat, 0, 0.055, 0.006, headGroup, 26);
-    brim.scale.set(0.94, 1, 1.08);
-    const ridge = protoBox(0.035, 0.035, 0.22, helmetMat, 0, 0.185, 0, headGroup, false);
+    const brim = protoCyl(0.152, 0.157, 0.016, helmetMat, 0, 0.052, 0.006, headGroup, 26);
+    brim.scale.set(0.92, 1, 1.06);
+    const ridge = protoBox(0.03, 0.03, 0.19, helmetMat, 0, 0.162, 0, headGroup, false);
     ridge.rotation.x = 0.04;
-    // Hair visible below the helmet at the back/sides.
-    ball(0.12, 0.9, 0.72, 0.94, hairMat, 0, 0.005, -0.035, headGroup);
+    ball(0.102, 0.88, 0.68, 0.92, hairMat, 0, 0.004, -0.03, headGroup); // hair below helmet
   } else if (opts.scarf !== undefined) {
     const scarfMat = protoMat(opts.scarf, 0.9);
     const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.142, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.78), scarfMat,
+      new THREE.SphereGeometry(0.126, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.78), scarfMat,
     );
-    cap.scale.set(0.94, 1.08, 1.02);
-    cap.position.set(0, 0.035, -0.022);
+    cap.scale.set(0.92, 1.06, 1.0);
+    cap.position.set(0, 0.032, -0.02);
     cap.castShadow = true;
     headGroup.add(cap);
-    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.21, 0.42, 20, 1, true), scarfMat);
-    drape.scale.set(1.05, 1, 0.86);
-    drape.position.set(0, -0.24, -0.045);
+    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.185, 0.4, 20, 1, true), scarfMat);
+    drape.scale.set(1.03, 1, 0.84);
+    drape.position.set(0, -0.23, -0.04);
     drape.castShadow = true;
     headGroup.add(drape);
-    const fold = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.02, 8, 24), scarfMat);
+    const fold = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.017, 8, 24), scarfMat);
     fold.rotation.x = Math.PI / 2 - 0.25;
-    fold.position.set(0, -0.075, 0.01);
+    fold.position.set(0, -0.07, 0.008);
     headGroup.add(fold);
   } else {
-    // Hair: shaped cap swept back + side volume, face fully visible.
+    // Hair: one smooth swept cap + back volume, face fully visible.
     const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.133, 22, 15, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat,
+      new THREE.SphereGeometry(0.118, 22, 15, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat,
     );
-    hair.scale.set(0.88 * headScale, 1.0 * headScale, 0.96 * headScale);
-    hair.position.set(0, 0.045, -0.028);
-    hair.rotation.x = -0.16;
+    hair.scale.set(0.87 * headScale, 0.98 * headScale, 0.95 * headScale);
+    hair.position.set(0, 0.042, -0.026);
+    hair.rotation.x = -0.15;
     hair.castShadow = true;
     headGroup.add(hair);
-    ball(0.108, 0.9, 0.7, 0.86, hairMat, 0, 0.008, -0.058, headGroup, true);
-    for (let i = -2; i <= 2; i += 1) {
-      const strand = ball(0.045, 0.55, 0.32, 2.1, hairMat, i * 0.038, 0.145 - Math.abs(i) * 0.012, -0.015, headGroup, true);
-      strand.rotation.x = -0.22;
-    }
-    if (opts.child) ball(0.045, 1, 1, 1, hairMat, 0, 0.16, -0.01, headGroup, true); // tuft
+    ball(0.095, 0.88, 0.66, 0.84, hairMat, 0, 0.006, -0.05, headGroup, true);
+    // Sideburns, not strand balls.
+    ball(0.03, 0.45, 1.15, 0.7, hairMat, -0.092, -0.01, 0.018, headGroup);
+    ball(0.03, 0.45, 1.15, 0.7, hairMat, 0.092, -0.01, 0.018, headGroup);
   }
 
   return {
@@ -876,6 +916,75 @@ function buildRealisticHuman(opts: HumanOptions): HumanFigure {
     armL: leftArm.arm, armR: rightArm.arm,
     forearmL: leftArm.forearm, forearmR: rightArm.forearm,
   };
+}
+
+// ── Natural people poses (shared by every room with people) ────────
+// Nobody stands with both straight arms overhead. Alarmed people
+// point at chest/shoulder height, clutch their chest, cover their
+// mouth, wave with ONE bent arm, reach forward, or hold a phone at
+// eye level with a bent elbow. Sign convention: arm rotation.x < 0
+// swings the arm forward; rotation.z > 0 moves the hand toward +x
+// (inward for the left arm, outward/up for the right arm).
+interface ArmSet {
+  armL: THREE.Group; armR: THREE.Group;
+  forearmL: THREE.Group; forearmR: THREE.Group;
+}
+function posePointing(p: ArmSet, t = 0): void {
+  // Right arm pointing forward at shoulder height, left hand to chest.
+  p.armR.rotation.set(-1.32 + Math.sin(t * 2.4) * 0.05, 0, 0.14);
+  p.forearmR.rotation.set(-0.12, 0, 0);
+  p.armL.rotation.set(-0.55, 0, 0.4);
+  p.forearmL.rotation.set(-1.85, 0, 0);
+}
+function poseBackingAway(p: ArmSet, t = 0): void {
+  // Both hands up at chest height, palms out, stepping back.
+  const tremble = Math.sin(t * 17) * 0.02;
+  p.armL.rotation.set(-0.78 + tremble, 0, 0.34);
+  p.forearmL.rotation.set(-1.35, 0, 0.12);
+  p.armR.rotation.set(-0.72 - tremble, 0, -0.34);
+  p.forearmR.rotation.set(-1.42, 0, -0.12);
+}
+function poseFrozenPanic(p: ArmSet, t = 0): void {
+  // Frozen: right hand covering the mouth, left hand clutching chest.
+  const tremble = Math.sin(t * 23) * 0.025;
+  p.armR.rotation.set(-0.42 + tremble, 0, -0.3);
+  p.forearmR.rotation.set(-2.32, 0, -0.15);
+  p.armL.rotation.set(-0.6 - tremble, 0, 0.44);
+  p.forearmL.rotation.set(-1.88, 0, 0.1);
+}
+function poseWaveAndChest(p: ArmSet, t = 0, phase = 0): void {
+  // ONE bent arm waving beside the head, other hand to the chest.
+  p.armR.rotation.set(-0.22, 0, 2.18 + Math.sin(t * 5 + phase) * 0.14);
+  p.forearmR.rotation.set(-0.3, 0, -0.62 + Math.sin(t * 5 + phase + 0.7) * 0.38);
+  p.armL.rotation.set(-0.55, 0, 0.42);
+  p.forearmL.rotation.set(-1.92, 0, 0.08);
+}
+function poseReaching(p: ArmSet, t = 0): void {
+  // Child reaching forward with both arms, calling out.
+  p.armL.rotation.set(-1.18 + Math.sin(t * 6.5) * 0.13, 0, -0.26);
+  p.forearmL.rotation.set(-0.32, 0, 0);
+  p.armR.rotation.set(-1.34 + Math.cos(t * 6.5) * 0.13, 0, 0.26);
+  p.forearmR.rotation.set(-0.26, 0, 0);
+}
+function poseCarryingBox(p: ArmSet): void {
+  // Both forearms under a box held against the waist/chest.
+  p.armL.rotation.set(-0.72, 0, 0.3);
+  p.forearmL.rotation.set(-0.62, 0, 0.1);
+  p.armR.rotation.set(-0.72, 0, -0.3);
+  p.forearmR.rotation.set(-0.62, 0, -0.1);
+}
+function poseFilmingPhone(p: ArmSet, t = 0): void {
+  // Phone at eye level, elbows bent, second hand steadying.
+  p.armR.rotation.set(-0.92 + Math.sin(t * 1.3) * 0.04, 0, -0.12);
+  p.forearmR.rotation.set(-1.18, 0, -0.1);
+  p.armL.rotation.set(-0.78, 0, 0.46);
+  p.forearmL.rotation.set(-1.28, 0, 0.16);
+}
+function poseArmsDown(p: ArmSet, sway = 0): void {
+  p.armL.rotation.set(sway, 0, 0.09);
+  p.armR.rotation.set(-sway, 0, -0.09);
+  p.forearmL.rotation.set(-0.3, 0, 0);
+  p.forearmR.rotation.set(-0.3, 0, 0);
 }
 
 function hoseMesh(points: THREE.Vector3[], radius = 0.016): THREE.Mesh {
@@ -4203,6 +4312,32 @@ function buildGasStation(): SceneRefs {
       box(0.42, 0.13, 0.05, new THREE.MeshBasicMaterial({ color: 0xb91c1c }), hx, 0.68, 2.09, g, false);
     }
     box(0.62, 0.16, 0.03, M.white, 0, 0.42, 2.12, g, false); // plate
+    // Realism detail: mirrors, door seams/handles, pillars, grille,
+    // wheel-arch shadow discs, exhaust and antenna.
+    const trim = protoMat(0x14181e, 0.5, 0.3);
+    for (const sx of [-1, 1] as const) {
+      box(0.07, 0.05, 0.16, trim, sx * 0.92, 1.02, -0.72, g, false); // mirror arm
+      box(0.05, 0.15, 0.24, paint, sx * 0.99, 1.06, -0.72, g, false); // mirror shell
+      box(0.02, 0.11, 0.2, M.glassDark, sx * 1.02, 1.06, -0.72, g, false);
+      box(0.015, 0.44, 0.02, trim, sx * 0.9, 0.62, -0.28, g, false); // door seam F
+      box(0.015, 0.44, 0.02, trim, sx * 0.9, 0.62, 0.78, g, false); // door seam R
+      box(0.02, 0.035, 0.2, trim, sx * 0.905, 0.82, -0.02, g, false); // handle F
+      box(0.02, 0.035, 0.2, trim, sx * 0.905, 0.82, 1.04, g, false); // handle R
+      box(0.03, 0.46, 0.07, paint, sx * 0.79, 1.08, 0.22, g, false); // B-pillar
+      box(0.04, 0.1, 3.4, trim, sx * 0.88, 0.3, 0, g, false); // side skirt
+      for (const wz of [-1.35, 1.35]) {
+        const arch = cyl(0.42, 0.42, 0.04, trim, sx * 0.86, 0.36, wz, g, 24);
+        arch.rotation.z = Math.PI / 2;
+      }
+    }
+    box(1.1, 0.13, 0.04, trim, 0, 0.52, -2.12, g, false); // grille
+    box(0.5, 0.15, 0.03, M.white, 0, 0.38, -2.13, g, false); // front plate
+    const exhaust = cyl(0.045, 0.045, 0.22, M.steel, 0.62, 0.24, 2.18, g, 14);
+    exhaust.rotation.x = Math.PI / 2;
+    const antenna = cyl(0.006, 0.01, 0.34, trim, -0.55, 1.48, 0.95, g, 8);
+    antenna.rotation.x = 0.18;
+    box(1.66, 0.05, 0.06, trim, 0, 0.86, -1.98, g, false); // front bumper trim
+    box(1.66, 0.05, 0.06, trim, 0, 0.86, 2.06, g, false); // rear bumper trim
     // Fuel filler flap (west side, toward the dispenser)
     cyl(0.09, 0.09, 0.03, M.steelDark, -0.9, 0.78, 1.55, g, 18).rotation.z = Math.PI / 2;
     return g;
@@ -4213,30 +4348,56 @@ function buildGasStation(): SceneRefs {
   buildCar(-2.05, -3.7, 0xb8bcc2);
 
   // ── Two customers at the next pump (evacuate upwind) ──
-  const buildPerson = (x: number, z: number, shirt: number, skin: number) => {
-    const g = new THREE.Group();
+  // Differentiated people, turned three-quarter so faces/profiles
+  // read from the trainee start: one pointing at the fire at
+  // shoulder height, the other backing away, hands at chest height.
+  const buildPerson = (
+    x: number, z: number, shirt: number, trousers: number, skin: number,
+    variant: "pointing" | "backing",
+  ) => {
+    const figure = buildRealisticHuman({
+      top: shirt, trousers, skin, hair: 0x1c1712,
+      beard: variant === "pointing",
+      shoes: variant === "pointing" ? 0x1d1f24 : 0xe8e4da,
+    });
+    const g = figure.group;
     g.position.set(x, 0, z);
+    g.userData.figure = figure;
+    g.userData.variant = variant;
     scene.add(g);
-    const shirtMat = protoMat(shirt, 0.8);
-    const skinMat = protoMat(skin, 0.7);
-    box(0.16, 0.78, 0.18, protoMat(0x2b3440, 0.85), -0.11, 0.39, 0, g);
-    box(0.16, 0.78, 0.18, protoMat(0x2b3440, 0.85), 0.11, 0.39, 0, g);
-    box(0.44, 0.62, 0.26, shirtMat, 0, 1.1, 0, g);
-    const armL = box(0.11, 0.58, 0.13, shirtMat, -0.3, 1.08, 0, g);
-    armL.rotation.z = 0.25;
-    const armR = box(0.11, 0.58, 0.13, shirtMat, 0.3, 1.14, 0, g);
-    armR.rotation.z = -0.7; // raised, alarmed
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 16), skinMat);
-    head.position.set(0, 1.62, 0);
-    head.castShadow = true;
-    g.add(head);
-    cyl(0.16, 0.17, 0.09, protoMat(0x1c2733, 0.8), 0, 1.76, 0, g, 20); // cap
-    g.rotation.y = 0.7; // facing the fire
+    if (variant === "pointing") {
+      g.scale.setScalar(1.0);
+      g.rotation.y = 1.18; // three-quarter profile toward the fire
+      posePointing(figure);
+      figure.headGroup.rotation.y = 0.42; // looking at the fire
+      figure.legL.rotation.x = 0.16;
+      figure.legR.rotation.x = -0.22; // weight shifted, ready to move
+      // Cap with brim (only this customer wears one).
+      const capMat = protoMat(0x1c2733, 0.8);
+      const capDome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.124, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat,
+      );
+      capDome.scale.set(0.9, 0.88, 0.96);
+      capDome.position.set(0, 0.052, -0.01);
+      capDome.castShadow = true;
+      figure.headGroup.add(capDome);
+      const brim = protoBox(0.15, 0.014, 0.115, capMat, 0, 0.07, 0.145, figure.headGroup, false);
+      brim.rotation.x = 0.1;
+    } else {
+      g.scale.setScalar(0.96);
+      g.rotation.y = 0.42; // three-quarter front, backing toward safety
+      g.rotation.x = -0.07; // leaning away from the fire
+      poseBackingAway(figure);
+      figure.headGroup.rotation.y = 0.78; // head turned back to the fire
+      figure.legL.rotation.x = -0.38; // one foot stepping back
+      figure.legR.rotation.x = 0.24;
+      figure.shinL.rotation.x = 0.3;
+    }
     return g;
   };
   const customers = [
-    buildPerson(-1.15, -2.55, 0xe8a41c, 0xc98d64),
-    buildPerson(-0.72, -2.3, 0x2e7d4f, 0x8a5a3b),
+    buildPerson(-1.15, -2.55, 0xe8a41c, 0x2b3440, 0xc98d64, "pointing"),
+    buildPerson(-0.72, -2.3, 0x2e7d4f, 0x4a4238, 0x8a5a3b, "backing"),
   ];
 
   // ── Petrol pool at pump 3 (only fire source) ──
@@ -4926,8 +5087,7 @@ function buildIndustrial(): SceneRefs {
   ];
   workers[0].group.rotation.y = Math.atan2(1.0 - -0.25, -3.9 - -1.15); // facing panel
   workers[1].group.rotation.y = 0.5; // frozen, facing fire
-  workers[1].armL.rotation.z = 2.6; // arms raised, frozen
-  workers[1].armR.rotation.z = -2.6;
+  poseFrozenPanic(workers[1]); // hand to mouth, hand to chest — frozen
   workers[2].group.rotation.y = Math.PI; // walking south (evacuating)
   workers[3].group.rotation.y = 2.6;
   workers[4].group.rotation.y = -2.2;
@@ -5677,8 +5837,7 @@ function buildArchive(): SceneRefs {
       leg.rotation.x = -1.32; // thighs forward
       shin.rotation.x = 1.22; // shins down to the footrest
     }
-    p.forearmL.rotation.x = -0.55;
-    p.forearmR.rotation.x = -0.55;
+    poseWaveAndChest(p); // one bent arm waving for help, other to chest
     // Wheelchair frame
     const frame = new THREE.Group();
     g.add(frame);
@@ -5726,13 +5885,12 @@ function buildArchive(): SceneRefs {
     { top: 0xf2c41c, trousers: 0x2456a6, skin: 0xd8a878, hair: 0x2a1c10, scale: 0.62, child: true, shoes: 0xc0392b, labelY: 1.35 },
     sideSlot(8), 1.5,
   );
-  // Crouched under the reading table, peeking out, arms up
+  // Crouched under the reading table, peeking out, arms reaching forward
   child.group.position.y = 0;
   child.legL.rotation.x = -2.2;
   child.legR.rotation.x = -2.2;
   child.group.rotation.x = 0.35;
-  child.armL.rotation.z = 2.4;
-  child.armR.rotation.z = -2.4;
+  poseReaching(child); // arms reaching forward, calling for his mother
   const childCallout = new THREE.Sprite(new THREE.SpriteMaterial({
     map: plateTexture(["ماما! 😢", "MAMA!"], "#8f1210", "#ffffff", 384, 192),
     transparent: true, depthWrite: false,
@@ -5748,7 +5906,7 @@ function buildArchive(): SceneRefs {
   // spawn beside the entrance wall, ~107° off-axis — effectively
   // invisible (owner report 2026-12-20: «الأم في إخلاء ماطلعت»).
   // Red dress, oversized «أم الطفل / MOTHER» label + pulsing
-  // callout, arms up, turning between the trainee and the hall;
+  // callout, one arm waving, turning between the trainee and the hall;
   // then she pushes back toward the child's table unless stopped
   // and reunited. Routes/scoring unchanged.
   const mother = buildPerson(
@@ -5758,8 +5916,7 @@ function buildArchive(): SceneRefs {
     mainSlot(7), 1.55,
   );
   mother.group.rotation.y = 0.7; // turned to the trainee, shouting for help
-  mother.armL.rotation.z = 2.7;
-  mother.armR.rotation.z = -2.7;
+  poseWaveAndChest(mother); // one bent arm waving, other hand to chest
   const motherCallout = new THREE.Sprite(new THREE.SpriteMaterial({
     map: plateTexture(["طفلي! 😢", "MY CHILD!"], "#8f1210", "#ffffff", 384, 192),
     transparent: true, depthWrite: false,
@@ -5780,8 +5937,7 @@ function buildArchive(): SceneRefs {
   const docBox = box(0.46, 0.34, 0.36, protoMat(0xc8a165, 0.9), 0, 1.12, 0.34, clerk.group, false);
   box(0.34, 0.1, 0.02, M.white, 0, 1.16, 0.53, clerk.group, false);
   void docBox;
-  clerk.armL.rotation.x = -1.15;
-  clerk.armR.rotation.x = -1.15;
+  poseCarryingBox(clerk); // forearms under the document box
 
   const filming = buildPerson(
     "FILMING_VISITOR", "زائر يصوّر", "FILMING VISITOR", "filming",
@@ -5789,11 +5945,12 @@ function buildArchive(): SceneRefs {
     { top: 0x1d4ed8, trousers: 0x22252b, skin: 0xd8a878, hair: 0x1c130c, shoes: 0xe8e4da },
     mainSlot(5), 1.6,
   );
-  filming.group.rotation.y = Math.PI + 0.25; // phone up toward the fire, blocking aisle
-  filming.armR.rotation.x = -2.5; // phone held high
-  filming.armL.rotation.x = -0.5;
-  box(0.09, 0.17, 0.025, M.black, 0.3, 2.02, 0.22, filming.group, false);
-  box(0.075, 0.15, 0.01, new THREE.MeshBasicMaterial({ color: 0xffd9a8 }), 0.3, 2.02, 0.24, filming.group, false);
+  filming.group.rotation.y = Math.PI + 0.25; // phone toward the fire, blocking aisle
+  poseFilmingPhone(filming); // phone at eye level, elbows bent
+  const phone = box(0.085, 0.165, 0.022, M.black, 0.17, 1.56, 0.52, filming.group, false);
+  phone.rotation.x = -0.18;
+  const phoneScreen = box(0.07, 0.145, 0.01, new THREE.MeshBasicMaterial({ color: 0xffd9a8 }), 0.17, 1.56, 0.5, filming.group, false);
+  phoneScreen.rotation.x = -0.18;
 
   const liftVisitor = buildPerson(
     "LIFT_VISITOR", "زائر متجه للمصعد", "VISITOR → LIFT", "lift",
@@ -5802,7 +5959,7 @@ function buildArchive(): SceneRefs {
     mainSlot(4), 1.6,
   );
   liftVisitor.group.rotation.y = -Math.PI / 2; // toward the lift (west)
-  box(0.3, 0.42, 0.16, protoMat(0x7c2d12, 0.85), -0.42, 0.95, 0, liftVisitor.group, false); // bag
+  box(0.28, 0.4, 0.15, protoMat(0x7c2d12, 0.85), -0.33, 0.92, 0, liftVisitor.group, false); // bag
 
   const visitorA = buildPerson(
     "VISITOR_A", "زائرة أ", "VISITOR A", "ordinary",
@@ -5818,7 +5975,7 @@ function buildArchive(): SceneRefs {
     mainSlot(1), 1.7,
   );
   visitorB.group.rotation.y = 2.7;
-  box(0.3, 0.4, 0.08, protoMat(0x9db8d2, 0.85), 0.38, 1.0, 0.1, visitorB.group, false); // book under arm
+  box(0.28, 0.38, 0.07, protoMat(0x9db8d2, 0.85), 0.3, 0.98, 0.08, visitorB.group, false); // book under arm
   const visitorC = buildPerson(
     "VISITOR_C", "زائرة ج", "VISITOR C", "ordinary",
     4.95, 2.1,
@@ -6277,6 +6434,643 @@ function freshGame(kind: SceneRefs["kind"] = "kitchen"): GameState {
     withdrawalReady: false,
     criticalCodes: new Set(),
   };
+}
+
+// ── Fire-rooms realism pass (visual only, 2026-12-24) ───────────────
+// One post-build dressing pass shared by all seven fire rooms, in the
+// spirit of the Defensive Driving realism upgrade. It ONLY touches
+// materials, lights, sky/ambient dressing, contact shadows, dust,
+// ceiling smoke banking and the flame/smoke sprite artwork. It never
+// reads or writes game/scoring state, colliders, bounds, controls or
+// scenario objects, so removing the single applyFireRoomsRealism()
+// call (and the light base-intensity read in applyQuality) restores
+// the previous look exactly — rollback-safe by construction.
+// Extra flame sprites append to flameSprites/flameData, so the
+// existing animation loop drives them and the existing quality
+// flameVisible() index rule hides them on the light tier.
+
+function realismNoiseTexture(): THREE.CanvasTexture {
+  // Fine multi-scale grain used as a shared bump map so flat painted
+  // surfaces (walls, cabinets, panels, cardboard, concrete) catch
+  // light like real materials instead of reading as flat colour.
+  return canvasTexture(256, 256, (g, w, h) => {
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, w, h);
+    let seed = 987654321;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 9000; i += 1) {
+      const v = 96 + Math.floor(rand() * 64);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(rand() * w, rand() * h, 1.6, 1.6);
+    }
+    for (let i = 0; i < 260; i += 1) {
+      const v = 104 + Math.floor(rand() * 48);
+      g.fillStyle = `rgba(${v},${v},${v},.35)`;
+      g.beginPath();
+      g.ellipse(rand() * w, rand() * h, 4 + rand() * 16, 3 + rand() * 9, rand() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    // faint horizontal brushing / formwork lines
+    for (let y = 0; y < h; y += 3) {
+      g.fillStyle = y % 6 ? "rgba(255,255,255,.028)" : "rgba(0,0,0,.032)";
+      g.fillRect(0, y, w, 1);
+    }
+  }, 6, 6);
+}
+
+function realismSmokeTexture(): THREE.CanvasTexture {
+  // Multi-lobe smoke puff: overlapping soft lobes with a denser core
+  // and ragged edge, replacing the plain radial blob so smoke banks
+  // and rolls instead of looking like fog balls.
+  const texture = canvasTexture(256, 256, (g) => {
+    g.clearRect(0, 0, 256, 256);
+    let seed = 135792468;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const lobe = (x: number, y: number, r: number, alpha: number, shade: number) => {
+      const gr = g.createRadialGradient(x, y, 1, x, y, r);
+      gr.addColorStop(0, `rgba(${shade},${shade - 4},${shade - 10},${alpha})`);
+      gr.addColorStop(0.62, `rgba(${shade - 18},${shade - 22},${shade - 26},${alpha * 0.55})`);
+      gr.addColorStop(1, "rgba(40,38,36,0)");
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    };
+    for (let i = 0; i < 26; i += 1) {
+      const a = rand() * Math.PI * 2;
+      const d = Math.sqrt(rand()) * 62;
+      lobe(128 + Math.cos(a) * d, 128 + Math.sin(a) * d * 0.82, 34 + rand() * 52, 0.16 + rand() * 0.2, 96 + Math.floor(rand() * 46));
+    }
+    for (let i = 0; i < 12; i += 1) {
+      const a = rand() * Math.PI * 2;
+      const d = Math.sqrt(rand()) * 34;
+      lobe(128 + Math.cos(a) * d, 124 + Math.sin(a) * d * 0.8, 26 + rand() * 36, 0.3 + rand() * 0.26, 66 + Math.floor(rand() * 34));
+    }
+  });
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+function realismFlameTexture(): THREE.CanvasTexture {
+  // Layered flame artwork: deep-red outer tongues, orange mid tongues
+  // with ragged tips, and a near-white core — richer than the single
+  // prototype sprite while keeping the same silhouette family.
+  const texture = canvasTexture(256, 256, (g) => {
+    g.clearRect(0, 0, 256, 256);
+    const tongue = (
+      cx: number, baseY: number, wid: number, hei: number, lean: number,
+      stops: Array<[number, string]>, alpha: number,
+    ) => {
+      const gr = g.createRadialGradient(cx, baseY - hei * 0.3, 4, cx + lean, baseY - hei * 0.42, hei * 0.66);
+      stops.forEach(([offset, color]) => gr.addColorStop(offset, color));
+      g.globalAlpha = alpha;
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(cx - wid / 2, baseY);
+      g.bezierCurveTo(cx - wid * 0.64, baseY - hei * 0.4, cx - wid * 0.2 + lean * 0.4, baseY - hei * 0.74, cx + lean, baseY - hei);
+      g.bezierCurveTo(cx + wid * 0.24 + lean * 0.5, baseY - hei * 0.7, cx + wid * 0.62, baseY - hei * 0.38, cx + wid / 2, baseY);
+      g.bezierCurveTo(cx + wid * 0.26, baseY + 12, cx - wid * 0.26, baseY + 12, cx - wid / 2, baseY);
+      g.fill();
+      g.globalAlpha = 1;
+    };
+    tongue(128, 250, 208, 244, 6, [[0, "rgba(238,92,8,.92)"], [0.5, "rgba(205,48,4,.72)"], [1, "rgba(120,18,0,0)"]], 0.92);
+    tongue(88, 250, 122, 204, -12, [[0, "rgba(252,138,22,.94)"], [0.58, "rgba(232,72,6,.7)"], [1, "rgba(160,32,0,0)"]], 0.9);
+    tongue(170, 250, 116, 188, 14, [[0, "rgba(255,158,32,.94)"], [0.58, "rgba(240,88,8,.68)"], [1, "rgba(160,32,0,0)"]], 0.9);
+    tongue(128, 252, 128, 226, 2, [[0, "rgba(255,178,44,.96)"], [0.55, "rgba(248,110,12,.76)"], [1, "rgba(180,42,0,0)"]], 0.92);
+    tongue(112, 252, 72, 150, -6, [[0, "rgba(255,222,138,1)"], [0.52, "rgba(255,182,52,.9)"], [1, "rgba(250,122,14,0)"]], 0.94);
+    tongue(146, 252, 58, 128, 8, [[0, "rgba(255,240,190,1)"], [0.55, "rgba(255,204,84,.88)"], [1, "rgba(252,142,20,0)"]], 0.92);
+    tongue(128, 254, 40, 92, 0, [[0, "rgba(255,252,232,1)"], [0.6, "rgba(255,226,140,.92)"], [1, "rgba(255,170,50,0)"]], 0.95);
+  });
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+function realismSkyTexture(dusk: boolean): THREE.CanvasTexture {
+  // Vertical sky gradient for the outdoor rooms: deep blue overhead,
+  // pale horizon band with a warm dusk glow, faint early stars.
+  const texture = canvasTexture(512, 512, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    if (dusk) {
+      gr.addColorStop(0, "#0a1626");
+      gr.addColorStop(0.42, "#1b3350");
+      gr.addColorStop(0.68, "#3d5a7d");
+      gr.addColorStop(0.84, "#8a7a68");
+      gr.addColorStop(0.94, "#c98d54");
+      gr.addColorStop(1, "#5a4632");
+    } else {
+      gr.addColorStop(0, "#10203a");
+      gr.addColorStop(0.5, "#274a73");
+      gr.addColorStop(0.8, "#6f8dab");
+      gr.addColorStop(1, "#a8a294");
+    }
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    let seed = 246813579;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 340; i += 1) {
+      const y = rand() * h * 0.52;
+      g.fillStyle = `rgba(235,242,255,${0.14 + rand() * 0.5 * (1 - y / (h * 0.55))})`;
+      g.fillRect(rand() * w, y, rand() < 0.12 ? 2 : 1.2, 1.2);
+    }
+    // thin high cloud bands catching the last light
+    for (let i = 0; i < 14; i += 1) {
+      const y = h * (0.34 + rand() * 0.4);
+      g.fillStyle = `rgba(214,178,150,${0.03 + rand() * 0.05})`;
+      g.beginPath();
+      g.ellipse(rand() * w, y, 70 + rand() * 150, 3.5 + rand() * 6, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+function applyFireRoomsRealism(refs: SceneRefs, renderer: THREE.WebGLRenderer): void {
+  const { scene, kind } = refs;
+  const outdoor = kind === "transformer" || kind === "gas-station";
+  let seed = 112233445;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // ── Image-based ambient: tiny gradient room -> PMREM environment,
+  // so steel, glass, car paint, extinguisher bodies and polished
+  // floors pick up believable reflections instead of flat shading.
+  try {
+    const envScene = new THREE.Scene();
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(10, 16, 12),
+      new THREE.MeshBasicMaterial({ side: THREE.BackSide, color: outdoor ? 0x33506e : 0x4a4238 }),
+    );
+    envScene.add(dome);
+    const strip = (color: number, x: number, y: number, z: number, w: number, h: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+      m.position.set(x, y, z);
+      m.lookAt(0, 0, 0);
+      envScene.add(m);
+    };
+    strip(0xffffff, 0, 8, 0, 9, 5); // ceiling light bank
+    strip(outdoor ? 0xffc98a : 0xffe2b8, -8, 2.5, -3, 6, 3); // warm side glow
+    strip(0xbcd4f2, 8, 3, 2, 6, 3.4); // cool window side
+    strip(0x2c2118, 0, -8, 0, 10, 6); // dark floor bounce
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(envScene, 0.05).texture;
+    pmrem.dispose();
+  } catch { /* environment is dressing only; scene stays lit without it */ }
+
+  // ── Lights: keep each builder's intended intensities (applyQuality
+  // previously flattened every room to the kitchen values), soften
+  // shadows, and lift indoor ambient slightly so ceilings read.
+  for (const light of [refs.hemiLight, refs.ceilLight, refs.fillLight]) {
+    light.userData.baseIntensity = light.intensity;
+  }
+  if (!outdoor) {
+    refs.hemiLight.intensity *= 1.18;
+    refs.hemiLight.userData.baseIntensity = refs.hemiLight.intensity;
+  }
+  refs.ceilLight.shadow.bias = -0.0004;
+  refs.ceilLight.shadow.normalBias = 0.025;
+  refs.fireLight.distance += 1.2;
+  refs.fireLight2.distance += 0.8;
+
+  // ── Material micro-detail + reflection response.
+  const grain = realismNoiseTexture();
+  const meshes: THREE.Mesh[] = [];
+  scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) meshes.push(mesh);
+  });
+  const seenMats = new Set<THREE.Material>();
+  for (const mesh of meshes) {
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      if (!mat || seenMats.has(mat)) continue;
+      seenMats.add(mat);
+      const std = mat as THREE.MeshStandardMaterial;
+      if (std.isMeshStandardMaterial) {
+        const metal = std.metalness > 0.3;
+        std.envMapIntensity = std.transparent ? 1.5 : metal ? 1.25 : 0.55;
+        // Richer colour so rooms stop reading washed-out/flat.
+        if (!std.transparent && std.emissiveIntensity < 0.6) std.color.offsetHSL(0, 0.055, -0.012);
+        if (!std.bumpMap && std.emissiveIntensity < 0.6) {
+          if (std.map && (std.map.repeat.x > 1 || std.map.repeat.y > 1)) {
+            // Tiled floor/wall/cardboard artwork: bump from its own
+            // texture so grout, grain and print gain relief.
+            std.bumpMap = std.map;
+            std.bumpScale = 0.3;
+          } else if (!std.map) {
+            std.bumpMap = grain;
+            std.bumpScale = metal ? 0.08 : 0.18;
+          }
+        }
+        if (std.map) std.map.anisotropy = 8;
+      } else {
+        const basic = mat as THREE.MeshBasicMaterial;
+        if (basic.isMeshBasicMaterial && basic.map) {
+          // Bilingual signs/labels: crisp at grazing angles, colours
+          // not dulled by tone mapping.
+          basic.map.anisotropy = 8;
+          basic.toneMapped = false;
+        }
+      }
+    }
+  }
+
+  // Polished/wet floor sheen: the big ground plane of each room gets
+  // a lower roughness so fire and ceiling lights streak across it.
+  const tmpBox = new THREE.Box3();
+  const tmpSize = new THREE.Vector3();
+  for (const mesh of meshes) {
+    tmpBox.setFromObject(mesh);
+    tmpBox.getSize(tmpSize);
+    if (tmpSize.x > 4 && tmpSize.z > 4 && tmpSize.y < 0.25 && tmpBox.min.y > -0.3 && tmpBox.min.y < 0.1) {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        const std = mat as THREE.MeshStandardMaterial;
+        if (std.isMeshStandardMaterial) {
+          std.roughness = Math.min(std.roughness, kind === "kitchen" ? 0.34 : 0.26);
+          std.envMapIntensity = Math.max(std.envMapIntensity, 1.05);
+        }
+      }
+    }
+  }
+
+  // ── Contact shadows (ambient-occlusion feel): soft dark pool under
+  // every floor-standing prop and person, so objects sit IN the room
+  // even on the light tier where shadow maps are off.
+  const contactTex = softCircleTexture("rgba(0,0,0,.62)", "rgba(0,0,0,0)");
+  const contactMat = new THREE.MeshBasicMaterial({
+    map: contactTex, transparent: true, opacity: 0.62, depthWrite: false,
+  });
+  const contactGeo = new THREE.PlaneGeometry(1, 1);
+  const addContact = (parent: THREE.Object3D, x: number, z: number, sx: number, sz: number, y = 0.012) => {
+    const disc = new THREE.Mesh(contactGeo, contactMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(x, y, z);
+    disc.scale.set(sx, sz, 1);
+    disc.renderOrder = 2;
+    parent.add(disc);
+    return disc;
+  };
+  let contactCount = 0;
+  for (const mesh of meshes) {
+    if (contactCount >= 110) break;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    if (mats.some((m) => m.transparent)) continue;
+    tmpBox.setFromObject(mesh);
+    tmpBox.getSize(tmpSize);
+    const centre = tmpBox.getCenter(new THREE.Vector3());
+    if (
+      tmpSize.y > 0.35 && tmpSize.x > 0.65 && tmpSize.z > 0.45 &&
+      tmpSize.x < 7.5 && tmpSize.z < 7.5 &&
+      tmpBox.min.y > -0.06 && tmpBox.min.y < 0.14 &&
+      Math.abs(centre.x) < 14 && Math.abs(centre.z) < 14
+    ) {
+      addContact(scene, centre.x, centre.z, tmpSize.x * 1.22 + 0.22, tmpSize.z * 1.22 + 0.22, 0.011 + (contactCount % 6) * 0.0008);
+      contactCount += 1;
+    }
+  }
+  const peopleGroups: THREE.Group[] = [
+    ...(refs.workers?.map((w) => w.group) ?? []),
+    ...(refs.people?.map((p) => p.group) ?? []),
+    ...(refs.customers ?? []),
+  ];
+  for (const group of peopleGroups) addContact(group, 0, 0, 0.78, 0.78, 0.02);
+
+  // ── Fire: richer artwork everywhere + layered core/outer tongues
+  // and a base glow, appended so quality tiers cap them for free.
+  const richFlame = realismFlameTexture();
+  for (const sp of refs.flameSprites) {
+    (sp.material as THREE.SpriteMaterial).map = richFlame;
+    (sp.material as THREE.SpriteMaterial).needsUpdate = true;
+  }
+  if (refs.flameData.length > 0) {
+    const base = refs.flameData[0];
+    const avgW = refs.flameData.reduce((s, d) => s + d.w, 0) / refs.flameData.length;
+    const avgH = refs.flameData.reduce((s, d) => s + d.h, 0) / refs.flameData.length;
+    const glowTex = softCircleTexture("rgba(255,150,50,.85)", "rgba(255,80,0,0)");
+    const extras: Array<{ w: number; h: number; dx: number; dz: number; tex: THREE.Texture }> = [
+      { w: avgW * 0.52, h: avgH * 0.68, dx: 0, dz: 0, tex: richFlame },
+      { w: avgW * 0.44, h: avgH * 0.58, dx: avgW * 0.16, dz: 0.02, tex: richFlame },
+      { w: avgW * 0.48, h: avgH * 0.62, dx: -avgW * 0.15, dz: -0.02, tex: richFlame },
+      { w: avgW * 0.38, h: avgH * 0.5, dx: avgW * 0.05, dz: 0.03, tex: richFlame },
+      { w: avgW * 1.3, h: avgH * 1.16, dx: -avgW * 0.08, dz: -0.03, tex: richFlame },
+      { w: avgW * 1.18, h: avgH * 1.08, dx: avgW * 0.1, dz: 0.02, tex: richFlame },
+      { w: avgW * 2.1, h: avgH * 0.42, dx: 0, dz: 0.02, tex: glowTex },
+    ];
+    extras.forEach((extra, i) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: extra.tex, transparent: true, opacity: 0.5,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      sp.renderOrder = 10;
+      scene.add(sp);
+      refs.flameSprites.push(sp);
+      refs.flameData.push({
+        cx: base.cx + extra.dx, cz: base.cz + extra.dz, baseY: base.baseY,
+        w: extra.w, h: extra.h, ph: rand() * Math.PI * 2, sp: 6 + rand() * 5 + i * 0.3,
+      });
+    });
+  }
+  const emberMat = refs.embers.material as THREE.PointsMaterial;
+  emberMat.size = Math.max(emberMat.size, 0.05);
+  emberMat.color.set(0xffd28a);
+
+  // ── Smoke: multi-lobe puff artwork + darker warm-grey tint on every
+  // smoke system the room owns (rising, ceiling layer, corridor).
+  const puff = realismSmokeTexture();
+  const smokeSystems: THREE.Sprite[][] = [
+    refs.smokeSprites,
+    refs.smokeLayer ?? [],
+    refs.mainSmoke ?? [],
+    refs.corridorSmoke ?? [],
+  ];
+  for (const system of smokeSystems) {
+    for (const sp of system) {
+      const mat = sp.material as THREE.SpriteMaterial;
+      mat.map = puff;
+      mat.color.set(0x9a938a); // warm grey, not a black ball
+      mat.needsUpdate = true;
+    }
+  }
+
+  // ── Extinguisher finish: glossy red body + inspection tag on every
+  // unit (wall, choice rack and the trainee's viewmodel alike).
+  const tagMat = new THREE.MeshStandardMaterial({
+    color: 0xf5c542, roughness: 0.65, side: THREE.DoubleSide,
+  });
+  const dressExtinguisher = (group: THREE.Group) => {
+    group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const std = mesh.material as THREE.MeshStandardMaterial;
+      if (std.isMeshStandardMaterial && std.color.r > 0.45 && std.color.g < 0.3 && std.color.b < 0.3) {
+        std.roughness = Math.min(std.roughness, 0.3);
+        std.envMapIntensity = 1.05;
+      }
+    });
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.065, 0.095), tagMat);
+    tag.position.set(0.105, 0.55, 0.035);
+    tag.rotation.set(0.12, 0.3, 0.22);
+    group.add(tag);
+    const tie = new THREE.Mesh(
+      new THREE.BoxGeometry(0.006, 0.07, 0.006),
+      new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.8 }),
+    );
+    tie.position.set(0.085, 0.625, 0.03);
+    tie.rotation.z = 0.3;
+    group.add(tie);
+  };
+  dressExtinguisher(refs.wallExtinguisher);
+  for (const unit of refs.extUnits) dressExtinguisher(unit.group);
+  dressExtinguisher(refs.viewmodel);
+
+  const b = refs.bounds;
+
+  // ── Visible floor detail in EVERY room: expansion/tile joints,
+  // scuffs and wear, a painted hazard outline around the fire area
+  // (not in the kitchen — its layout stays exactly as approved) and
+  // a scorch stain under the fire. This is the difference a trainee
+  // sees at normal distance, not just softer shadows.
+  {
+    const jointMat = new THREE.MeshBasicMaterial({
+      color: 0x14161a, transparent: true, opacity: 0.16, depthWrite: false,
+    });
+    const jointGeo = new THREE.PlaneGeometry(1, 1);
+    const addStrip = (
+      x: number, z: number, w: number, d: number,
+      mat: THREE.Material, y = 0.013,
+    ) => {
+      const strip = new THREE.Mesh(jointGeo, mat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(x, y, z);
+      strip.scale.set(w, d, 1);
+      strip.renderOrder = 2;
+      scene.add(strip);
+      return strip;
+    };
+    const step = kind === "kitchen" || kind === "panel" ? 0.9 : 1.25;
+    for (let x = Math.ceil(b.minX / step) * step; x <= b.maxX; x += step) {
+      addStrip(x, (b.minZ + b.maxZ) / 2, 0.02, b.maxZ - b.minZ, jointMat);
+    }
+    for (let z = Math.ceil(b.minZ / step) * step; z <= b.maxZ; z += step) {
+      addStrip((b.minX + b.maxX) / 2, z, b.maxX - b.minX, 0.02, jointMat);
+    }
+    // Scuffs / wear / oil stains scattered on the floor.
+    const scuffTex = softCircleTexture("rgba(18,16,14,.85)", "rgba(18,16,14,0)");
+    for (let i = 0; i < 30; i += 1) {
+      const scuff = new THREE.Mesh(jointGeo, new THREE.MeshBasicMaterial({
+        map: scuffTex, transparent: true, opacity: 0.06 + rand() * 0.1, depthWrite: false,
+      }));
+      scuff.rotation.x = -Math.PI / 2;
+      scuff.rotation.z = rand() * Math.PI;
+      scuff.position.set(
+        b.minX + rand() * (b.maxX - b.minX), 0.0125,
+        b.minZ + rand() * (b.maxZ - b.minZ),
+      );
+      const sc = 0.35 + rand() * 1.1;
+      scuff.scale.set(sc, sc * (0.45 + rand() * 0.5), 1);
+      scuff.renderOrder = 2;
+      scene.add(scuff);
+    }
+    // Painted hazard outline around the fire area + scorch stain.
+    const fb = refs.fireBase;
+    if (kind !== "kitchen") {
+      const paintMat = new THREE.MeshBasicMaterial({
+        color: kind === "archive" ? 0xb03a2e : 0xf2c41c,
+        transparent: true, opacity: 0.82, depthWrite: false,
+      });
+      const hw = kind === "warehouse" || kind === "industrial" ? 1.9 : 1.55;
+      const hd = kind === "gas-station" ? 1.35 : 1.55;
+      const lw = 0.09;
+      addStrip(fb.x, fb.z - hd, hw * 2, lw, paintMat, 0.016);
+      addStrip(fb.x, fb.z + hd, hw * 2, lw, paintMat, 0.016);
+      addStrip(fb.x - hw, fb.z, lw, hd * 2, paintMat, 0.016);
+      addStrip(fb.x + hw, fb.z, lw, hd * 2, paintMat, 0.016);
+      // Worn paint: dark breaks along the lines.
+      for (let i = 0; i < 14; i += 1) {
+        const along = (rand() - 0.5) * 2;
+        const horizontal = rand() < 0.5;
+        addStrip(
+          fb.x + (horizontal ? along * hw : (rand() < 0.5 ? -hw : hw)),
+          fb.z + (horizontal ? (rand() < 0.5 ? -hd : hd) : along * hd),
+          horizontal ? 0.22 + rand() * 0.3 : lw + 0.01,
+          horizontal ? lw + 0.01 : 0.22 + rand() * 0.3,
+          jointMat, 0.017,
+        );
+      }
+    }
+    const scorchR = kind === "kitchen" || kind === "panel" ? 0.85 : 1.7;
+    const scorch = new THREE.Mesh(jointGeo, new THREE.MeshBasicMaterial({
+      map: softCircleTexture("rgba(8,6,5,.95)", "rgba(8,6,5,0)"),
+      transparent: true, opacity: 0.55, depthWrite: false,
+    }));
+    scorch.rotation.x = -Math.PI / 2;
+    scorch.position.set(fb.x, 0.015, fb.z);
+    scorch.scale.set(scorchR * 2, scorchR * 1.7, 1);
+    scorch.renderOrder = 3;
+    scene.add(scorch);
+  }
+
+  if (outdoor) {
+    // ── Dusk sky dome, distant skyline silhouettes and horizon ground
+    // so the yard/forecourt sits in a place, not a black void.
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(48, 32, 18),
+      new THREE.MeshBasicMaterial({
+        map: realismSkyTexture(kind === "gas-station"),
+        side: THREE.BackSide, fog: false, depthWrite: false,
+      }),
+    );
+    sky.renderOrder = -10;
+    scene.add(sky);
+    scene.background = new THREE.Color(kind === "gas-station" ? 0x1b3350 : 0x16283f);
+    if (scene.fog) scene.fog.color.set(kind === "gas-station" ? 0x27394f : 0x1d2f45);
+    const horizon = new THREE.Mesh(
+      new THREE.CircleGeometry(47, 40),
+      new THREE.MeshStandardMaterial({ color: 0x232830, roughness: 0.96 }),
+    );
+    horizon.rotation.x = -Math.PI / 2;
+    horizon.position.y = -0.03;
+    scene.add(horizon);
+    const skylineMat = new THREE.MeshBasicMaterial({ color: 0x1c2a3d, fog: false });
+    const windowMat = new THREE.MeshBasicMaterial({ color: 0xffc978, fog: false });
+    for (let i = 0; i < 30; i += 1) {
+      const a = (i / 30) * Math.PI * 2 + rand() * 0.12;
+      const r = 32 + rand() * 9;
+      const wdt = 3 + rand() * 5;
+      const hgt = 2.6 + rand() * 6.5;
+      const block = new THREE.Mesh(new THREE.BoxGeometry(wdt, hgt, 3), skylineMat);
+      block.position.set(Math.cos(a) * r, hgt / 2 - 0.1, Math.sin(a) * r);
+      block.rotation.y = -a + Math.PI / 2;
+      scene.add(block);
+      // a few lit windows on the nearer blocks
+      if (r < 37) {
+        for (let k = 0; k < 5; k += 1) {
+          if (rand() < 0.45) continue;
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.42), windowMat);
+          const lx = (rand() - 0.5) * (wdt - 0.8);
+          const ly = 0.7 + rand() * (hgt - 1.2);
+          win.position.set(
+            block.position.x + Math.cos(-a + Math.PI / 2) * lx - Math.cos(a) * 1.56,
+            ly,
+            block.position.z - Math.sin(-a + Math.PI / 2) * lx - Math.sin(a) * 1.56,
+          );
+          win.rotation.y = -a - Math.PI / 2;
+          scene.add(win);
+        }
+      }
+    }
+    // Floodlight glows on poles at the back corners.
+    const floodTex = softCircleTexture("rgba(255,214,150,.95)", "rgba(255,190,110,0)");
+    for (const fx of [b.minX - 0.5, b.maxX + 0.5]) {
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.07, 4.6, 10),
+        new THREE.MeshStandardMaterial({ color: 0x39424c, roughness: 0.5, metalness: 0.5 }),
+      );
+      pole.position.set(fx, 2.3, b.minZ - 0.6);
+      scene.add(pole);
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.22, 0.18),
+        new THREE.MeshBasicMaterial({ color: 0xffe9c4 }),
+      );
+      head.position.set(fx, 4.65, b.minZ - 0.6);
+      scene.add(head);
+      const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: floodTex, transparent: true, opacity: 0.4, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }));
+      glowSprite.position.set(fx, 4.65, b.minZ - 0.45);
+      glowSprite.scale.set(2.6, 2.6, 1);
+      glowSprite.renderOrder = 8;
+      scene.add(glowSprite);
+    }
+    // Wet-look puddles reflecting sky/fire on the hardstanding.
+    const puddleMat = new THREE.MeshStandardMaterial({
+      color: 0x141c26, roughness: 0.06, metalness: 0.15,
+      transparent: true, opacity: 0.62, envMapIntensity: 1.7, depthWrite: false,
+    });
+    const puddleSpots: Array<[number, number, number]> = [
+      [b.minX + 1.1, b.maxZ - 1.0, 0.85],
+      [b.maxX - 1.2, b.maxZ - 0.8, 0.7],
+      [b.minX + 0.9, (b.minZ + b.maxZ) / 2, 0.6],
+      [b.maxX - 0.9, (b.minZ + b.maxZ) / 2 + 0.8, 0.75],
+      [(b.minX + b.maxX) / 2 - 1.6, b.maxZ - 0.7, 0.55],
+    ];
+    for (const [px, pz, pr] of puddleSpots) {
+      const puddle = new THREE.Mesh(new THREE.CircleGeometry(pr, 26), puddleMat);
+      puddle.rotation.x = -Math.PI / 2;
+      puddle.position.set(px, 0.014, pz);
+      puddle.scale.set(1.35, 0.8, 1);
+      puddle.renderOrder = 3;
+      scene.add(puddle);
+    }
+  } else {
+    // ── Indoor atmosphere: faint smoke banking at the ceiling and
+    // dust motes drifting in the light (static points, negligible
+    // cost on phones; the animated smoke systems stay as built).
+    tmpBox.setFromObject(scene);
+    const ceilingY = Math.min(Math.max(tmpBox.max.y, 2.8), 4.4) - 0.32;
+    for (let i = 0; i < 9; i += 1) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: puff, transparent: true, opacity: 0.1 + rand() * 0.06,
+        color: 0x4a443e, depthWrite: false,
+      }));
+      const fx = b.minX + (b.maxX - b.minX) * (0.12 + 0.76 * rand());
+      const fz = b.minZ + (b.maxZ - b.minZ) * (0.12 + 0.76 * rand());
+      sp.position.set(fx, ceilingY - rand() * 0.25, fz);
+      const sc = 3 + rand() * 2.4;
+      sp.scale.set(sc, sc * 0.42, 1);
+      sp.renderOrder = 13;
+      scene.add(sp);
+    }
+    // Glowing ceiling light panels with dark frames.
+    const panelMat = new THREE.MeshBasicMaterial({ color: 0xfff3da });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.55, metalness: 0.35 });
+    for (let ix = 0; ix < 3; ix += 1) {
+      for (let iz = 0; iz < 2; iz += 1) {
+        const px = b.minX + (b.maxX - b.minX) * (0.22 + ix * 0.28);
+        const pz = b.minZ + (b.maxZ - b.minZ) * (0.3 + iz * 0.4);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.06, 0.55), frameMat);
+        frame.position.set(px, ceilingY + 0.34, pz);
+        scene.add(frame);
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.44), panelMat);
+        panel.rotation.x = Math.PI / 2;
+        panel.position.set(px, ceilingY + 0.3, pz);
+        scene.add(panel);
+      }
+    }
+    const moteCount = 150;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i += 1) {
+      motePos[i * 3] = b.minX + rand() * (b.maxX - b.minX);
+      motePos[i * 3 + 1] = 0.35 + rand() * (ceilingY - 0.5);
+      motePos[i * 3 + 2] = b.minZ + rand() * (b.maxZ - b.minZ);
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+    const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
+      map: softCircleTexture("rgba(255,236,200,.9)", "rgba(255,236,200,0)"),
+      size: 0.016, transparent: true, opacity: 0.17, color: 0xffe9c4,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+    }));
+    motes.frustumCulled = false;
+    motes.renderOrder = 8;
+    scene.add(motes);
+  }
 }
 
 /**
@@ -8603,12 +9397,15 @@ export function Simulator3D({
     sceneRef.current = refs;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
+    // Visual-only realism dressing (materials/lighting/sky/fire art);
+    // no scenario, scoring or control state is touched.
+    applyFireRoomsRealism(refs, renderer);
     mount.appendChild(renderer.domElement);
     canvasRef.current = renderer.domElement;
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;";
@@ -8683,9 +9480,11 @@ export function Simulator3D({
       const q = QUALITY[next];
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
       renderer.toneMappingExposure = q.exposure;
-      refs.hemiLight.intensity = 0.5 * q.light;
-      refs.ceilLight.intensity = 1.05 * q.light;
-      refs.fillLight.intensity = 0.32 * q.light;
+      // Builder-intended base intensities (set by the realism pass),
+      // scaled by the quality tier's light factor.
+      refs.hemiLight.intensity = (refs.hemiLight.userData.baseIntensity ?? 0.5) * q.light;
+      refs.ceilLight.intensity = (refs.ceilLight.userData.baseIntensity ?? 1.05) * q.light;
+      refs.fillLight.intensity = (refs.fillLight.userData.baseIntensity ?? 0.32) * q.light;
       const shadows = q.shadowMap > 0;
       if (renderer.shadowMap.enabled !== shadows) {
         renderer.shadowMap.enabled = shadows;
@@ -9578,9 +10377,19 @@ export function Simulator3D({
             refs.poolMesh.scale.set(1.25 * poolScale, 0.85 * poolScale, 1);
           }
         }
-        // Customers walk upwind to the muster point once evacuated.
-        if (isGasStation && game.controlNotified && refs.customers) {
+        // Customers: alarmed idle poses until evacuated, then a
+        // natural walk (arm/leg swing) upwind to the muster point.
+        if (isGasStation && refs.customers) {
           refs.customers.forEach((person, i) => {
+            const figure = person.userData.figure as HumanFigure | undefined;
+            if (!game.controlNotified) {
+              if (figure) {
+                if (person.userData.variant === "pointing") posePointing(figure, game.elapsed);
+                else poseBackingAway(figure, game.elapsed);
+              }
+              person.position.y = Math.abs(Math.sin(game.elapsed * 2.2 + i * 2)) * 0.012;
+              return;
+            }
             const target = new THREE.Vector3(-4.55 + i * 0.55, 0, 4.75);
             const to = target.clone().sub(person.position);
             to.y = 0;
@@ -9588,10 +10397,30 @@ export function Simulator3D({
             if (dist > 0.08) {
               person.position.addScaledVector(to.normalize(), Math.min(dist, dt * 1.7));
               person.rotation.y = Math.atan2(to.x, to.z);
-              person.position.y = Math.abs(Math.sin(game.elapsed * 7 + i)) * 0.04;
+              person.rotation.x = 0.1; // hurrying lean
+              const phase = game.elapsed * 8.5 + i * 1.7;
+              const swing = Math.sin(phase) * 0.62;
+              person.position.y = Math.abs(Math.sin(phase)) * 0.045;
+              if (figure) {
+                figure.legL.rotation.x = swing;
+                figure.legR.rotation.x = -swing;
+                figure.shinL.rotation.x = Math.max(0, -Math.cos(phase)) * 0.8;
+                figure.shinR.rotation.x = Math.max(0, Math.cos(phase)) * 0.8;
+                figure.armL.rotation.set(-swing * 0.75, 0, 0.1);
+                figure.armR.rotation.set(swing * 0.75, 0, -0.1);
+                figure.forearmL.rotation.set(-0.45 - Math.max(0, swing) * 0.3, 0, 0);
+                figure.forearmR.rotation.set(-0.45 - Math.max(0, -swing) * 0.3, 0, 0);
+                figure.headGroup.rotation.y *= 0.92;
+              }
             } else {
               person.position.y = 0;
+              person.rotation.x = 0;
               person.rotation.y = Math.PI;
+              if (figure) {
+                poseArmsDown(figure);
+                figure.legL.rotation.x *= 0.8;
+                figure.legR.rotation.x *= 0.8;
+              }
             }
           });
         }
@@ -9651,35 +10480,28 @@ export function Simulator3D({
             worker.legR.rotation.x = -swing;
             worker.shinL.rotation.x = Math.max(0, -Math.cos(worker.walkPhase)) * 0.85;
             worker.shinR.rotation.x = Math.max(0, Math.cos(worker.walkPhase)) * 0.85;
-            worker.armL.rotation.x = -swing * 1.05;
-            worker.armR.rotation.x = swing * 1.05;
-            worker.forearmL.rotation.x = -0.35 - Math.max(0, swing) * 0.35;
-            worker.forearmR.rotation.x = -0.35 - Math.max(0, -swing) * 0.35;
-            worker.armL.rotation.z = 0.18;
-            worker.armR.rotation.z = -0.18;
+            worker.armL.rotation.x = -swing * 0.72;
+            worker.armR.rotation.x = swing * 0.72;
+            worker.forearmL.rotation.set(-0.38 - Math.max(0, swing) * 0.3, 0, 0);
+            worker.forearmR.rotation.set(-0.38 - Math.max(0, -swing) * 0.3, 0, 0);
+            worker.armL.rotation.z = 0.09;
+            worker.armR.rotation.z = -0.09;
             worker.group.position.y = Math.abs(Math.sin(worker.walkPhase)) * 0.065;
             worker.group.rotation.x = speed > 1.4 ? 0.21 : 0.13; // running lean
             return dist < 0.22;
           };
-          const idlePose = (worker: IndustrialWorker, armsUp = false) => {
+          const idlePose = (worker: IndustrialWorker, panicked = false) => {
             worker.legL.rotation.x *= 0.8;
             worker.legR.rotation.x *= 0.8;
             worker.shinL.rotation.x *= 0.8;
             worker.shinR.rotation.x *= 0.8;
-            worker.forearmL.rotation.x += (-0.22 - worker.forearmL.rotation.x) * 0.2;
-            worker.forearmR.rotation.x += (-0.22 - worker.forearmR.rotation.x) * 0.2;
             worker.group.position.y = 0;
             worker.group.rotation.x *= 0.8;
-            if (armsUp) {
-              worker.armL.rotation.z = 2.6 + Math.sin(game.elapsed * 6) * 0.12;
-              worker.armR.rotation.z = -2.6 - Math.sin(game.elapsed * 6 + 1) * 0.12;
-              worker.armL.rotation.x = 0;
-              worker.armR.rotation.x = 0;
+            if (panicked) {
+              // Frozen/coughing: hand to mouth, hand to chest.
+              poseFrozenPanic(worker, game.elapsed);
             } else {
-              worker.armL.rotation.x *= 0.8;
-              worker.armR.rotation.x *= 0.8;
-              worker.armL.rotation.z = 0.12;
-              worker.armR.rotation.z = -0.12;
+              poseArmsDown(worker, Math.sin(game.elapsed * 1.4 + worker.walkPhase) * 0.05);
             }
           };
           for (const worker of refs.workers) {
@@ -9701,8 +10523,10 @@ export function Simulator3D({
                 // Pushing toward the control panel through the mist:
                 // leaning in, both arms reaching forward, determined.
                 walkToward(worker, new THREE.Vector3(1.05, 0, -3.95), 0.5);
-                worker.armL.rotation.x = -1.25 + Math.sin(worker.walkPhase) * 0.18;
-                worker.armR.rotation.x = -1.25 - Math.sin(worker.walkPhase) * 0.18;
+                worker.armL.rotation.set(-1.18 + Math.sin(worker.walkPhase) * 0.14, 0, -0.14);
+                worker.armR.rotation.set(-1.18 - Math.sin(worker.walkPhase) * 0.14, 0, 0.14);
+                worker.forearmL.rotation.x = -0.38;
+                worker.forearmR.rotation.x = -0.38;
                 worker.group.rotation.x = 0.3;
                 const distFire = Math.hypot(
                   worker.group.position.x - refs.fireBase.x,
@@ -9724,7 +10548,7 @@ export function Simulator3D({
                 }
               }
             } else if (worker.role === "frozen") {
-              // Frozen in panic: arms up, visible trembling, head
+              // Frozen in panic: hand to mouth, visible trembling, head
               // turning between the fire and the exit until directed.
               idlePose(worker, true);
               worker.group.position.x = worker.baseX + Math.sin(game.elapsed * 31) * 0.012;
@@ -9758,8 +10582,8 @@ export function Simulator3D({
               // the fire, waiting for alarm/direction.
               idlePose(worker);
               worker.group.rotation.y += Math.sin(game.elapsed * 0.9 + worker.walkPhase) * dt * 0.7;
-              worker.armL.rotation.x = Math.sin(game.elapsed * 1.6 + worker.walkPhase) * 0.16;
-              worker.armR.rotation.x = -Math.sin(game.elapsed * 1.6 + worker.walkPhase) * 0.16;
+              worker.armL.rotation.x = Math.sin(game.elapsed * 1.6 + worker.walkPhase) * 0.1;
+              worker.armR.rotation.x = -Math.sin(game.elapsed * 1.6 + worker.walkPhase) * 0.1;
               worker.group.position.y = Math.abs(Math.sin(game.elapsed * 2.2 + worker.walkPhase)) * 0.015;
             }
           }
@@ -9791,17 +10615,19 @@ export function Simulator3D({
             if (person.role !== "wheelchair") {
               person.shinL.rotation.x = Math.max(0, -Math.cos(person.walkPhase)) * 0.85;
               person.shinR.rotation.x = Math.max(0, Math.cos(person.walkPhase)) * 0.85;
-              if (person.role !== "clerk") {
-                person.forearmL.rotation.x = -0.35 - Math.max(0, swing) * 0.35;
-                person.forearmR.rotation.x = -0.35 - Math.max(0, -swing) * 0.35;
+              if (person.role !== "clerk" && person.role !== "child") {
+                person.forearmL.rotation.set(-0.38 - Math.max(0, swing) * 0.3, 0, 0);
+                person.forearmR.rotation.set(-0.38 - Math.max(0, -swing) * 0.3, 0, 0);
               }
             }
             if (person.role === "wheelchair") {
-              // Arms push the rims; big wheels rotate with travel.
-              person.armL.rotation.x = -0.7 + Math.sin(person.walkPhase) * 0.55;
-              person.armR.rotation.x = -0.7 - Math.sin(person.walkPhase) * 0.55;
-              person.armL.rotation.z = 0.35;
-              person.armR.rotation.z = -0.35;
+              // Arms push the rims (outward, elbows bent); wheels rotate.
+              person.armL.rotation.x = -0.55 + Math.sin(person.walkPhase) * 0.42;
+              person.armR.rotation.x = -0.55 - Math.sin(person.walkPhase) * 0.42;
+              person.armL.rotation.z = -0.3;
+              person.armR.rotation.z = 0.3;
+              person.forearmL.rotation.set(-0.55, 0, 0);
+              person.forearmR.rotation.set(-0.55, 0, 0);
               for (const wheel of person.wheels) {
                 const r = wheel.position.y;
                 wheel.rotation.x += (dt * speed) / Math.max(0.08, r);
@@ -9813,59 +10639,54 @@ export function Simulator3D({
                 sndSqueak();
               }
             } else if (person.role === "clerk") {
-              // Carrying the document box with both arms.
+              // Carrying the document box, forearms under it.
               person.legL.rotation.x = swing;
               person.legR.rotation.x = -swing;
-              person.armL.rotation.x = -1.15;
-              person.armR.rotation.x = -1.15;
+              poseCarryingBox(person);
               person.group.position.y = Math.abs(Math.sin(person.walkPhase)) * 0.05;
               person.group.rotation.x = 0.14;
             } else if (person.role === "child") {
-              person.legL.rotation.x = swing * 1.15;
-              person.legR.rotation.x = -swing * 1.15;
-              person.armL.rotation.x = -swing;
-              person.armR.rotation.x = swing;
-              person.armL.rotation.z = 0.5;
-              person.armR.rotation.z = -0.5;
+              // Running with arms reaching forward toward his mother.
+              person.legL.rotation.x = swing * 1.05;
+              person.legR.rotation.x = -swing * 1.05;
+              person.armL.rotation.set(-1.05 + Math.sin(person.walkPhase) * 0.3, 0, -0.24);
+              person.armR.rotation.set(-1.05 - Math.sin(person.walkPhase) * 0.3, 0, 0.24);
+              person.forearmL.rotation.x = -0.3;
+              person.forearmR.rotation.x = -0.3;
               person.group.position.y = Math.abs(Math.sin(person.walkPhase)) * 0.07;
               person.group.rotation.x = 0.1;
             } else {
               person.legL.rotation.x = swing;
               person.legR.rotation.x = -swing;
-              person.armL.rotation.x = -swing * 1.05;
-              person.armR.rotation.x = swing * 1.05;
-              person.armL.rotation.z = 0.18;
-              person.armR.rotation.z = -0.18;
+              person.armL.rotation.x = -swing * 0.72;
+              person.armR.rotation.x = swing * 0.72;
+              person.armL.rotation.z = 0.09;
+              person.armR.rotation.z = -0.09;
               person.group.position.y = Math.abs(Math.sin(person.walkPhase)) * 0.065;
               person.group.rotation.x = speed > 1.4 ? 0.18 : 0.1;
             }
             return dist < 0.22;
           };
-          const idlePerson = (person: ArchivePerson, armsUp = false) => {
+          const idlePerson = (person: ArchivePerson, panicked = false) => {
             person.legL.rotation.x *= 0.8;
             person.legR.rotation.x *= 0.8;
             person.group.position.y = 0;
             person.group.rotation.x *= 0.8;
-            if (armsUp) {
-              person.armL.rotation.z = 2.6 + Math.sin(game.elapsed * 6 + person.walkPhase) * 0.14;
-              person.armR.rotation.z = -2.6 - Math.sin(game.elapsed * 6 + 1 + person.walkPhase) * 0.14;
-              person.armL.rotation.x = 0;
-              person.armR.rotation.x = 0;
+            if (person.role === "mother" && !person.out) {
+              // Shouting for her child: one bent arm waving, hand to chest.
+              poseWaveAndChest(person, game.elapsed, person.walkPhase);
+            } else if (panicked) {
+              // Blocked by smoke: coughing, hand to mouth + chest.
+              poseFrozenPanic(person, game.elapsed + person.walkPhase);
             } else if (person.role === "clerk") {
-              person.armL.rotation.x = -1.15;
-              person.armR.rotation.x = -1.15;
+              poseCarryingBox(person);
             } else if (person.role === "filming" && person.state === "idle") {
-              person.armR.rotation.x = -2.5 + Math.sin(game.elapsed * 1.3) * 0.08;
-              person.armL.rotation.x = -0.5;
-            } else if (person.role === "wheelchair") {
-              person.armL.rotation.x = Math.sin(game.elapsed * 2.1) * 0.25 - 0.4;
-              person.armR.rotation.z = -2.5 + Math.sin(game.elapsed * 5) * 0.25; // waving for help
-              person.armR.rotation.x = 0;
+              poseFilmingPhone(person, game.elapsed);
+            } else if (person.role === "wheelchair" && !person.out) {
+              // Waving for help with one bent arm, other hand to chest.
+              poseWaveAndChest(person, game.elapsed, 1.3);
             } else {
-              person.armL.rotation.x *= 0.8;
-              person.armR.rotation.x *= 0.8;
-              person.armL.rotation.z = 0.12;
-              person.armR.rotation.z = -0.12;
+              poseArmsDown(person, Math.sin(game.elapsed * 1.4 + person.walkPhase) * 0.05);
             }
           };
           const followRoute = (person: ArchivePerson, speed: number) => {
@@ -9920,8 +10741,7 @@ export function Simulator3D({
             } else if (person.role === "child") {
               // Hidden under the table: trembling, peeking, crying.
               person.group.rotation.x = 0.35 + Math.sin(game.elapsed * 9) * 0.03;
-              person.armL.rotation.z = 2.4 + Math.sin(game.elapsed * 7) * 0.15;
-              person.armR.rotation.z = -2.4 - Math.cos(game.elapsed * 7) * 0.15;
+              poseReaching(person, game.elapsed); // reaching out, calling
               person.group.position.x = person.baseX + Math.sin(game.elapsed * 13) * 0.012;
             } else if (person.role === "mother") {
               const startAt = game.alarmRaised ? 2.5 : 8;
@@ -9946,8 +10766,7 @@ export function Simulator3D({
                 } else if (Math.random() < dt * 0.16) {
                   person.pauseUntil = game.elapsed + 2.2;
                 }
-                person.armL.rotation.z = 2.5;
-                person.armR.rotation.z = -2.5;
+                poseWaveAndChest(person, game.elapsed, person.walkPhase);
               } else if (person.phase === 2) {
                 if (game.elapsed < person.pauseUntil) {
                   idlePerson(person, true);
@@ -10473,19 +11292,19 @@ export function Simulator3D({
         const fw = u.w * (0.45 + 0.55 * f) * (0.92 + 0.1 * Math.sin(tNow * u.sp * 1.6 + u.ph));
         sp.scale.set(Math.max(fw, 0.001), Math.max(fh, 0.001), 1);
         sp.position.set(u.cx + Math.sin(tNow * 2.1 + u.ph) * 0.02 * f, u.baseY + fh / 2 - 0.04, u.cz);
-        (sp.material as THREE.SpriteMaterial).opacity = 0.46 * Math.min(1, f * 2.2);
+        (sp.material as THREE.SpriteMaterial).opacity = 0.6 * Math.min(1, f * 2.2);
         (sp.material as THREE.SpriteMaterial).rotation = Math.sin(tNow * 1.7 + u.ph) * 0.09;
         sp.visible = f > 0.01 && flameVisible(idx);
       });
       const gf = 0.8 + 0.25 * Math.sin(tNow * 9) + 0.12 * Math.sin(tNow * 23.7);
-      (refs.glow.material as THREE.SpriteMaterial).opacity = 0.22 * f * gf;
+      (refs.glow.material as THREE.SpriteMaterial).opacity = 0.36 * f * gf;
       const glowScale = refs.kind === "transformer" ? 1.9 : refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 1.5 : 1;
       refs.glow.scale.set(1.5 * glowScale * (0.4 + 0.6 * f), 1.3 * glowScale * (0.4 + 0.6 * f), 1);
       refs.glow2.scale.set(0.9 * glowScale * (0.4 + 0.6 * f), 0.75 * glowScale * (0.4 + 0.6 * f), 1);
-      (refs.glow2.material as THREE.SpriteMaterial).opacity = 0.16 * f * gf;
+      (refs.glow2.material as THREE.SpriteMaterial).opacity = 0.26 * f * gf;
       refs.glow.visible = f > 0.01;
       refs.glow2.visible = f > 0.01;
-      refs.fireLight.intensity = (4 + 15 * f) * q.light * (0.85 + 0.3 * Math.sin(tNow * 11) + 0.14 * Math.sin(tNow * 27.3));
+      refs.fireLight.intensity = (5 + 19 * f) * q.light * (0.85 + 0.3 * Math.sin(tNow * 11) + 0.14 * Math.sin(tNow * 27.3));
       refs.fireLight.position.x = refs.fireBase.x + Math.sin(tNow * 7.3) * 0.05;
       refs.fireLight2.intensity = 6 * f * q.light * (0.85 + 0.3 * Math.sin(tNow * 13.7 + 2));
       // Flame particles
@@ -10545,7 +11364,7 @@ export function Simulator3D({
           const sc = (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 1.1 : 0.7) + hh * (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 2.6 : 1.9);
           sp.scale.set(sc, sc * 0.8, 1);
           (sp.material as THREE.SpriteMaterial).opacity =
-            (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 0.5 : 0.42) * smokeAmt * Math.sin(Math.PI * Math.min(1, hh * 1.15));
+            (refs.kind === "warehouse" || refs.kind === "gas-station" || refs.kind === "industrial" || refs.kind === "archive" ? 0.5 : 0.44) * smokeAmt * Math.sin(Math.PI * Math.min(1, hh * 1.15));
           (sp.material as THREE.SpriteMaterial).rotation += u.rot * dt;
         });
       }
@@ -10884,14 +11703,14 @@ export function Simulator3D({
       {/* Desktop: click to capture the mouse (pointer lock). Esc releases
           it, then HUD buttons (incl. the end button) are clickable again. */}
       {hud.started && !hud.finished && isDesktop && !pointerLocked && (
-        <div className="pointer-events-none absolute left-1/2 top-[62%] z-[18] -translate-x-1/2 -translate-y-1/2 p-4">
+        <div className="pointer-events-none absolute left-1/2 top-[62%] z-[18] -translate-x-1/2 -translate-y-1/2 p-4 [@media_(max-height:500px)]:top-[42%]">
           <button
             type="button"
             onClick={requestPointerLock}
-            className="pointer-events-auto border-[1.5px] border-[#ffb03a] bg-[rgba(10,10,12,.88)] px-[22px] py-3 text-center text-base font-black leading-[1.7] text-[#ffe9c9] shadow-[0_14px_40px_rgba(0,0,0,.6)]"
+            className="pointer-events-auto max-w-[min(92vw,430px)] rounded-2xl border border-[#ffb03a]/80 bg-[rgba(10,10,12,.72)] px-4 py-2 text-center text-[15px] font-black leading-snug text-[#ffe9c9] shadow-[0_10px_30px_rgba(0,0,0,.5)] backdrop-blur-md"
           >
             {t("Click the scene to capture the mouse", "انقر على المشهد لالتقاط الفأرة")}
-            <small className="block text-[12.5px] font-bold text-[#d8d3cc]">
+            <small className="mt-0.5 block text-[11.5px] font-bold leading-snug text-[#d8d3cc]">
               {lockFailed
                 ? t("Mouse capture was blocked — click again, or drag to look and use WASD to walk.",
                     "تعذّر التقاط الفأرة — انقر مرة أخرى، أو اسحب للنظر واستخدم WASD للمشي.")
@@ -11129,12 +11948,12 @@ export function Simulator3D({
 
       {/* Objective pill + toast (prototype) */}
       {hud.started && !hud.finished && hud.message && !settingsOpen && !hud.lastDeduction && !hud.arcWarning && !hud.smokeWarning && !hud.mainExitCut && !(isChoiceRoom && hud.nearBracket && !choiceBarHidden) && (
-        <p className={cn("pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(30vw,300px)] rounded-xl bg-black/70 px-2.5 py-1 text-center text-[11.5px] font-bold leading-snug text-[#ffe9c9]", isPortrait && "end-auto left-1/2 top-[98px] w-[calc(100%-1rem)] max-w-[94vw] -translate-x-1/2 text-[11px]", "[@media_(max-height:500px)]:end-auto [@media_(max-height:500px)]:left-auto [@media_(max-height:500px)]:right-2 [@media_(max-height:500px)]:top-[52px] [@media_(max-height:500px)]:max-w-[34vw] [@media_(max-height:500px)]:text-[10.5px]")}>
+        <p className={cn("pointer-events-none absolute end-[10px] top-14 z-[6] max-w-[min(27vw,270px)] rounded-xl border border-white/15 bg-black/55 px-2.5 py-1.5 text-center text-[11px] font-bold leading-snug text-[#ffe9c9] shadow-lg backdrop-blur-md", isPortrait && "end-auto left-1/2 top-[98px] w-[calc(100%-1rem)] max-w-[94vw] -translate-x-1/2 text-[11px]", "[@media_(max-height:500px)]:end-auto [@media_(max-height:500px)]:left-auto [@media_(max-height:500px)]:right-2 [@media_(max-height:500px)]:top-[52px] [@media_(max-height:500px)]:max-w-[34vw] [@media_(max-height:500px)]:text-[10.5px]")}>
           {hud.message}
         </p>
       )}
       {isIndustrialRoom && hud.started && !hud.finished && !hud.objectiveKind && (
-        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[62vw] [@media_(max-height:500px)]:whitespace-nowrap [@media_(max-height:500px)]:text-[11px]")}>
+        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(62vw,360px)] rounded-lg border border-[#4ade80]/50 bg-[rgba(8,20,12,.72)] px-2.5 py-1 text-[12px] shadow-lg backdrop-blur-md font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[62vw] [@media_(max-height:500px)]:whitespace-nowrap [@media_(max-height:500px)]:text-[11px]")}>
           {t(
             `Workers at muster: ${hud.workersOut}/5${hud.headcountDone ? " • headcount 5/6" : ""}${hud.missingReported ? " • missing reported ✓" : ""}${hud.estopPressed ? " • line stopped ✓" : ""}`,
             `العمال في التجمع: ${hud.workersOut}/5${hud.headcountDone ? " • العدّ 5/6" : ""}${hud.missingReported ? " • أُبلغ عن المفقود ✓" : ""}${hud.estopPressed ? " • الخط متوقف ✓" : ""}`,
@@ -11142,7 +11961,7 @@ export function Simulator3D({
         </p>
       )}
       {isArchiveRoom && hud.started && !hud.finished && !hud.objectiveKind && (
-        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(72vw,430px)] border border-[#4ade80]/60 bg-[rgba(8,20,12,.88)] px-2.5 py-1 text-[12.5px] font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[62vw] [@media_(max-height:500px)]:whitespace-nowrap [@media_(max-height:500px)]:text-[11px]")}>
+        <p className={cn("pointer-events-none absolute start-2 top-14 z-[6] max-w-[min(72vw,430px)] rounded-lg border border-[#4ade80]/50 bg-[rgba(8,20,12,.72)] px-2.5 py-1 text-[12px] shadow-lg backdrop-blur-md font-extrabold leading-snug text-white", isPortrait && "top-auto bottom-[176px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] text-[11.5px] max-[360px]:bottom-[168px] min-[430px]:bottom-[198px]", "[@media_(max-height:500px)]:bottom-[64px] [@media_(max-height:500px)]:left-2 [@media_(max-height:500px)]:right-auto [@media_(max-height:500px)]:top-auto [@media_(max-height:500px)]:max-w-[62vw] [@media_(max-height:500px)]:whitespace-nowrap [@media_(max-height:500px)]:text-[11px]")}>
           {t(
             `Out: ${hud.workersOut}/${hud.peopleTotal || 9} • Main: ${hud.mainExitCut ? "CUT ⚠" : "open"} • Side: open • Smoke: ${hud.smokeExposure}%${hud.doorContained ? " • door ✓" : ""}${hud.fireServiceCalled ? " • fire service ✓" : ""}${hud.crouching ? " • crouching" : ""}`,
             `الخارجون: ${hud.workersOut}/${hud.peopleTotal || 9} • الرئيسي: ${hud.mainExitCut ? "مقطوع ⚠" : "مفتوح"} • الجانبي: مفتوح • الدخان: ${hud.smokeExposure}%${hud.doorContained ? " • الباب ✓" : ""}${hud.fireServiceCalled ? " • الإطفاء ✓" : ""}${hud.crouching ? " • منخفض" : ""}`,
@@ -11156,13 +11975,13 @@ export function Simulator3D({
         </p>
       )}
       {hud.lastDeduction && hud.started && !hud.finished && !hud.arcWarning && !hud.smokeWarning && (
-        <p className={cn("pointer-events-none absolute left-1/2 top-[52px] z-[21] max-w-[min(92vw,520px)] -translate-x-1/2 border border-[#ff7a5c] bg-[rgba(120,12,4,.92)] px-3 py-1.5 text-center text-[13px] font-extrabold leading-snug text-white", isPortrait && "left-[42%] top-[52px] max-w-[76vw] text-[12px]", "[@media_(max-height:500px)]:left-[36%] [@media_(max-height:500px)]:top-[46px] [@media_(max-height:500px)]:max-w-[40vw] [@media_(max-height:500px)]:text-[12px]")}>
+        <p className={cn("pointer-events-none absolute left-1/2 top-[52px] z-[21] max-w-[min(92vw,520px)] -translate-x-1/2 rounded-xl border border-[#ff7a5c] bg-[rgba(120,12,4,.88)] px-3 py-1.5 shadow-xl backdrop-blur-md text-center text-[13px] font-extrabold leading-snug text-white", isPortrait && "left-[42%] top-[52px] max-w-[76vw] text-[12px]", "[@media_(max-height:500px)]:left-[36%] [@media_(max-height:500px)]:top-[46px] [@media_(max-height:500px)]:max-w-[40vw] [@media_(max-height:500px)]:text-[12px]")}>
           {hud.lastDeduction}
         </p>
       )}
 
       {hud.started && !hud.finished && (
-        <p className={cn("pointer-events-none absolute left-1/2 top-[10px] z-[30] -translate-x-1/2 whitespace-nowrap border px-4 py-1.5 text-center text-[15px] font-black text-white shadow-[0_8px_24px_rgba(0,0,0,.55)]", room.scenarioSeconds - hud.elapsed <= 30 ? "border-[#ff7a5c] bg-[rgba(120,12,4,.94)]" : "border-white/40 bg-[rgba(8,8,10,.88)]", isPortrait && "left-[42%] top-[10px] px-2.5 py-1 text-[12.5px]", "[@media_(max-height:500px)]:top-[8px] [@media_(max-height:500px)]:text-[13px]")} dir="ltr">
+        <p className={cn("pointer-events-none absolute left-1/2 top-[10px] z-[30] -translate-x-1/2 whitespace-nowrap rounded-full border px-4 py-1.5 text-center text-[15px] font-black text-white shadow-[0_8px_24px_rgba(0,0,0,.55)] backdrop-blur-md", room.scenarioSeconds - hud.elapsed <= 30 ? "border-[#ff7a5c] bg-[rgba(120,12,4,.94)]" : "border-white/40 bg-[rgba(8,8,10,.88)]", isPortrait && "left-[42%] top-[10px] px-2.5 py-1 text-[12.5px]", "[@media_(max-height:500px)]:top-[8px] [@media_(max-height:500px)]:text-[13px]")} dir="ltr">
           {t("Time remaining", "الوقت المتبقي")} {formatTime(Math.max(0, room.scenarioSeconds - hud.elapsed))}
         </p>
       )}
