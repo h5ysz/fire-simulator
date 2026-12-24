@@ -152,15 +152,18 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
 #hazardBanner.blink{border-color:#fff;background:rgba(120,20,20,.96)}
 #crackOverlay{position:absolute;inset:0;z-index:4;display:none;pointer-events:none}
 #crackOverlay.on{display:block}
+#dustOverlay{position:absolute;inset:0;z-index:5;display:none;pointer-events:none;background:radial-gradient(ellipse at center,rgba(194,154,92,.08) 0%,rgba(176,132,72,.34) 62%,rgba(128,91,45,.58) 100%);mix-blend-mode:multiply}
+#dustOverlay.on{display:block;animation:dustDrift 1.1s ease-in-out infinite alternate}
+@keyframes dustDrift{from{opacity:.72;transform:translateX(-4px)}to{opacity:1;transform:translateX(4px)}}
 #crackOverlay svg{width:100%;height:100%}
-#rearCam{position:absolute;top:calc(var(--hud-h,148px) + 60px);left:50%;transform:translateX(-50%);width:min(540px,94vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
+#rearCam{position:absolute;top:calc(var(--hud-h,148px) + 8px);left:50%;transform:translateX(-50%);width:min(340px,62vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
 #rearCam.on{display:block}
 #rearCam svg{position:absolute;inset:0;width:100%;height:100%}
 .rearLabel{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgba(8,14,24,.9);border:1.5px solid var(--amber);color:#fff;font-weight:900;font-size:14px;padding:3px 16px;border-radius:99px;white-space:nowrap}
 #gearVal{color:var(--amber);margin-inline-end:6px}
 #cruiseVal{display:none;color:var(--green);font-size:11px;font-weight:900}
 #cruiseVal.on{display:block}
-@media (orientation:landscape) and (max-height:520px){#rearCam{width:min(430px,44vw,calc(100vw - 224px));top:calc(var(--hud-h,92px) + 6px)}}
+@media (orientation:landscape) and (max-height:520px){#rearCam{width:min(300px,34vw,calc(100vw - 224px));top:calc(var(--hud-h,92px) + 6px)}}
 @media (max-aspect-ratio: 3/4){
   .pedal{width:78px;height:78px;font-size:13px}
   .pedal .ic{font-size:24px}
@@ -231,7 +234,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #exitBtn{top:calc(var(--hud-h,148px) + 7px);inset-inline-end:max(8px,env(safe-area-inset-right,0px));font-size:13.5px;padding:8px 13px;border-radius:10px}
   html[dir="rtl"] #exitBtn{inset-inline-end:auto;left:max(8px,env(safe-area-inset-left,0px))}
   .mirror{top:calc(var(--hud-h,148px) + 60px);width:42.5vw;border-width:4px;border-radius:14px}
-  #rearCam{top:calc(var(--hud-h,148px) + 60px);width:min(540px,94vw)}
+  #rearCam{top:calc(var(--hud-h,148px) + 8px);width:min(300px,68vw)}
   body.mirrors-big .mirror{width:46vw}
   #mirrorL{left:max(8px,env(safe-area-inset-left,0px))}
   #mirrorR{right:max(8px,env(safe-area-inset-right,0px))}
@@ -372,6 +375,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   <div id="toasts"></div>
   <div class="mirror" id="mirrorL" role="button" aria-label="Left mirror"><span class="mirrorWarn" id="mirrorWarnL">⚠</span><span class="mirrorLabel" data-ar="يسار" data-en="Left">يسار</span></div>
   <div class="mirror" id="mirrorR" role="button" aria-label="Right mirror"><span class="mirrorWarn" id="mirrorWarnR">⚠</span><span class="mirrorLabel" data-ar="يمين" data-en="Right">يمين</span></div>
+  <div id="dustOverlay"></div>
   <div id="rearCam"><svg viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke-width="5"><path d="M210 360 L285 150" stroke="#2ec4b6"/><path d="M430 360 L355 150" stroke="#2ec4b6"/><path d="M150 360 L262 150" stroke="#ffb703" stroke-dasharray="14 10"/><path d="M490 360 L378 150" stroke="#ffb703" stroke-dasharray="14 10"/><path d="M185 300 L455 300" stroke="#ef476f"/><path d="M225 235 L415 235" stroke="#ffb703"/><path d="M262 185 L378 185" stroke="#2ec4b6"/></g></svg><span class="rearLabel" data-ar="📷 كاميرا الرجوع — R" data-en="📷 Rear camera — R">📷 كاميرا الرجوع — R</span></div>
   <div id="crackOverlay"><svg viewBox="0 0 1000 600" preserveAspectRatio="none">
     <g stroke="rgba(255,255,255,.55)" stroke-width="2" fill="none">
@@ -457,7 +461,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
         <h2 data-ar="إرشادات قبل البدء" data-en="Briefing before you start">إرشادات قبل البدء</h2>
         <p class="briefLead" data-ar="اقرأ النبذة والخطوات بالترتيب، ثم اضغط «بدء الاختبار» أسفل هذا المستطيل." data-en="Read the brief and the steps in order, then press Start test below this box.">اقرأ النبذة والخطوات بالترتيب، ثم اضغط «بدء الاختبار» أسفل هذا المستطيل.</p>
         <div class="briefCols">
-          <section><h3 data-ar="عن هذه الرحلة" data-en="About this journey">عن هذه الرحلة</h3><p data-ar="رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر ومخاطر متتابعة حتى تصل." data-en="One defensive-driving journey starting inside the car: prepare yourself and the vehicle, then drive a road with turns, signs, a traffic light, pedestrians, rain and a sequence of hazards until you arrive.">رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر ومخاطر متتابعة حتى تصل.</p></section>
+          <section><h3 data-ar="عن هذه الرحلة" data-en="About this journey">عن هذه الرحلة</h3><p data-ar="رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر وغبار ومخاطر متتابعة حتى تصل." data-en="One defensive-driving journey starting inside the car: prepare yourself and the vehicle, then drive a road with turns, signs, a traffic light, pedestrians, rain, dust and a sequence of hazards until you arrive.">رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر وغبار ومخاطر متتابعة حتى تصل.</p></section>
           <section><h3 data-ar="هدف المهمة" data-en="Mission goal">هدف المهمة</h3><p data-ar="الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك درجته تحت النجاح." data-en="Arrive safely and complete the journey in time by anticipating hazards early and taking the correct action. Leaving before arrival is Withdrawn, and never moving off scores below the pass mark.">الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك درجته تحت النجاح.</p></section>
         </div>
         <h3 data-ar="طريقة الاستخدام" data-en="How to use it">طريقة الاستخدام</h3>
@@ -468,10 +472,10 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
           <li data-ar="افحص السيارة أولًا: الإطارات والأنوار والوقود وخطة الطريق والطقس من زر «فحص السيارة»، وافحص العدادات والتحذيرات." data-en="Check the vehicle first: tires, lights, fuel, route plan and weather from the Vehicle check button, and check the dashboard and warnings.">افحص السيارة أولًا: الإطارات والأنوار والوقود وخطة الطريق والطقس من زر «فحص السيارة»، وافحص العدادات والتحذيرات.</li>
           <li data-ar="اضبط المقعد والمرايا، واربط حزام الأمان قبل أي تحرك." data-en="Adjust the seat and mirrors, and fasten the seatbelt before moving at all.">اضبط المقعد والمرايا، واربط حزام الأمان قبل أي تحرك.</li>
           <li data-ar="شغّل المحرك بعد فحص العدادات، ثم حرّر فرامل اليد، وافحص النقطة العمياء، وتحرّك بهدوء." data-en="Start the engine after the dashboard check, then release the handbrake, check the blind spot, and move off gently.">شغّل المحرك بعد فحص العدادات، ثم حرّر فرامل اليد، وافحص النقطة العمياء، وتحرّك بهدوء.</li>
-          <li data-ar="حافظ على مسافة أمان ثانيتين (4 ثوانٍ في المطر وخلف الشاحنات)، وافحص المرايا كل 5–8 ثوانٍ." data-en="Keep a 2-second safe gap (4 seconds in rain and behind trucks), and check the mirrors every 5–8 seconds.">حافظ على مسافة أمان ثانيتين (4 ثوانٍ في المطر وخلف الشاحنات)، وافحص المرايا كل 5–8 ثوانٍ.</li>
+          <li data-ar="حافظ على مسافة أمان ثانيتين (4 ثوانٍ في المطر والغبار وخلف الشاحنات)، وافحص المرايا كل 5–8 ثوانٍ." data-en="Keep a 2-second safe gap (4 seconds in rain, dust and behind trucks), and check the mirrors every 5–8 seconds.">حافظ على مسافة أمان ثانيتين (4 ثوانٍ في المطر والغبار وخلف الشاحنات)، وافحص المرايا كل 5–8 ثوانٍ.</li>
           <li data-ar="قبل كل انعطاف أو تغيير مسار: مرآة، ثم إشارة مبكرة، ثم نقطة عمياء، ثم سرعة مناسبة، ثم نفّذ بالتوجيه بنفسك يمينًا/يسارًا حتى تكتمل اللفة." data-en="Before every turn or lane change: mirror, early signal, blind spot, suitable speed, then steer yourself left/right until the turn is complete.">قبل كل انعطاف أو تغيير مسار: مرآة، ثم إشارة مبكرة، ثم نقطة عمياء، ثم سرعة مناسبة، ثم نفّذ بالتوجيه بنفسك يمينًا/يسارًا حتى تكتمل اللفة.</li>
           <li data-ar="التزم بالعلامات: قف عند «قف»، واحترم إشارة المرور والإفساح، وخفّف إلى 30 عند المدرسة والأعمال، واعبر المطب ببطء، وفي الدوار أفسح واشّر قبل الخروج." data-en="Obey the signs: stop at Stop, respect the traffic light and give way, slow to 30 at the school and road works, cross the bump slowly, and in the roundabout yield and signal before exiting.">التزم بالعلامات: قف عند «قف»، واحترم إشارة المرور والإفساح، وخفّف إلى 30 عند المدرسة والأعمال، واعبر المطب ببطء، وفي الدوار أفسح واشّر قبل الخروج.</li>
-          <li data-ar="توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، ولا ترد على الجوال." data-en="Anticipate hazards early: pedestrians between parked cars, camels on the road, a school bus, and an emergency vehicle you pull right and stop for. In rain slow down and brake gently, and never answer the phone.">توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، ولا ترد على الجوال.</li>
+          <li data-ar="توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، وبعد المطر إذا جاء الغبار شغّل الأنوار وخفّف إلى 40 أو أقل وضاعف المسافة، ولا ترد على الجوال." data-en="Anticipate hazards early: pedestrians between parked cars, camels on the road, a school bus, and an emergency vehicle you pull right and stop for. In rain slow down and brake gently; after the rain, in dust turn the lights on, slow to 40 or less and double your gap, and never answer the phone.">توقّع المخاطر مبكرًا: مشاة بين السيارات الواقفة، جمال على الطريق، حافلة مدرسة، ومركبة طوارئ تفسح لها يمينًا وتتوقف. في المطر خفّف سرعتك وافرمل بنعومة، وبعد المطر إذا جاء الغبار شغّل الأنوار وخفّف إلى 40 أو أقل وضاعف المسافة، ولا ترد على الجوال.</li>
           <li data-ar="استخدم البوري بوريًا قصيرًا للتنبيه عند مشاة أو جمال أو خطر أمامك وواصل التخفيف والفرملة، ولا ترجع للخلف إلا متوقفًا تمامًا بعد فحص المرايا والنقطة العمياء وببطء مع كاميرا الرجوع ثم عد إلى D متوقفًا، ولا تثبّت السرعة إلا بين 40–60 في مقطع مفتوح جاف ومستقيم وآمن والغِه بالفرامل قبل أي خطر." data-en="Use a short horn warning for pedestrians, camels or a hazard ahead while still easing off and braking; reverse only when fully stopped after mirror/blind-spot checks, slowly with the rear camera, then return to D while stopped; set cruise only at 40–60 on a dry, open, straight, safe stretch and cancel it with the brake before any hazard.">استخدم البوري بوريًا قصيرًا للتنبيه عند مشاة أو جمال أو خطر أمامك وواصل التخفيف والفرملة، ولا ترجع للخلف إلا متوقفًا تمامًا بعد فحص المرايا والنقطة العمياء وببطء مع كاميرا الرجوع ثم عد إلى D متوقفًا، ولا تثبّت السرعة إلا بين 40–60 في مقطع مفتوح جاف ومستقيم وآمن والغِه بالفرامل قبل أي خطر.</li>
           <li data-ar="عند الوصول: اوقف في المكان المخصص، وشد فرامل اليد لتأمين السيارة، وافحص المشاة، ثم اضغط «وصلت بسلام — إنهاء»." data-en="On arrival: park in the designated place, apply the handbrake to secure the car, check for pedestrians, then press Arrived safely — Finish.">عند الوصول: اوقف في المكان المخصص، وشد فرامل اليد لتأمين السيارة، وافحص المشاة، ثم اضغط «وصلت بسلام — إنهاء».</li>
         </ol>
@@ -541,12 +545,13 @@ var RUBRIC=[
  ["عدم فحص النقطة العمياء قبل التحرك","No blind-spot check before moving off","−10"],
  ["عدم فحص قبل القيادة: مقعد / مرايا / عدادات / إطارات / أنوار / وقود وخطة طريق (لكل خطوة)","Pre-driving check skipped: seat / mirrors / dashboard / tires / lights / fuel & route (each)","−5"],
  ["تشغيل المحرك قبل فحص العدادات، أو تحرير فرامل اليد قبل التشغيل","Engine before dashboard check, or handbrake released before starting","−5"],
- ["كسر قاعدة الثانيتين (4 ثوانٍ في المطر وخلف الشاحنات)","Breaking the 2-second rule (4 seconds in rain / behind trucks)","−10"],
+ ["كسر قاعدة الثانيتين (4 ثوانٍ في المطر والغبار وخلف الشاحنات)","Breaking the 2-second rule (4 seconds in rain / behind trucks)","−10"],
  ["توقّع متأخر: مسافة قصيرة لحظة الفرملة المفاجئة","Late anticipation: short gap when the car ahead brakes suddenly","−5"],
  ["الاقتراب من التقاطع بسرعة عالية دون تخفيف","Approaching the intersection fast without easing off","−5"],
  ["السرعة عالية قرب السيارات الواقفة والمشاة","Speeding past parked cars where pedestrians may emerge","−5"],
  ["الرد على الجوال أثناء القيادة","Answering the phone while driving","−15"],
  ["سرعة فوق 56 أثناء المطر","Driving above 56 in the rain","−10"],
+ ["سرعة فوق 40 أثناء الغبار أو عدم تشغيل الأنوار فيه","Driving above 40 in dust or not turning lights on in dust","−10"],
  ["فرملة حادة على طريق مبلل (انزلاق)","Harsh braking on a wet road (skid)","−10"],
  ["تغيير المسار دون فحص مرآة / نقطة عمياء","Changing lane without mirror / blind-spot check","−10"],
  ["تجاوز سرعة الطريق: فوق 68 كم/ساعة لأكثر من ثانيتين (الحد 60)","Exceeding the road limit: above 68 km/h for over 2 seconds (limit 60)","−5"],
@@ -577,7 +582,7 @@ var RUBRIC=[
  ["تبديل الغيار إلى الرجوع R أو التقدم D أثناء الحركة","Shifting into Reverse (R) or Forward (D) while moving","−5"],
  ["الرجوع للخلف دون فحص مرايا / نقطة عمياء حديث","Reversing without a recent mirror / blind-spot check","−5"],
  ["الرجوع للخلف بسرعة فوق 8 كم/ساعة باستمرار","Reversing above 8 km/h sustained","−5"],
- ["تثبيت السرعة خارج 40–60 أو في منطقة غير آمنة (مطر/مدرسة/أعمال/جمال/مطب/دوار/منعطف/طوارئ)","Setting cruise outside 40–60 or in an unsafe zone (rain/school/works/camels/bump/roundabout/turn/emergency)","−5"],
+ ["تثبيت السرعة خارج 40–60 أو في منطقة غير آمنة (مطر/غبار/مدرسة/أعمال/جمال/مطب/دوار/منعطف/طوارئ)","Setting cruise outside 40–60 or in an unsafe zone (rain/dust/school/works/camels/bump/roundabout/turn/emergency)","−5"],
  ["بوري قصير في محله، ورجوع بطيء بعد الفحص، ومثبت سرعة آمن مستمر","Well-timed short horn, slow checked reversing, sustained safe cruise","0 ✓"],
  ["فحص المرايا كل 5–8 ثوانٍ وتطبيق MSPSL / MSSSM","Mirror checks every 5–8 seconds, MSPSL / MSSSM applied","0 ✓"],
  ["توقّع مبكر ومسافة آمنة وتخفيف قبل الخطر","Early anticipation, safe gap, easing off before danger","0 ✓"]
@@ -600,7 +605,7 @@ function freshState(){
     deductions:[], notes:[], score:100,
     flags:{}, timers:{}, lastCheck:-99, lastLaneChangeCheck:-99,
     phone:{ringing:false,t:0,done:false},
-    rain:false, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false,
+    rain:false, dust:false, lightsOn:false, arrivalCloseT:0, bumpT:9, bumpAmp:0, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false,
     preview:false, autopilot:false, timescale:1, autoStep:0, autoT:0, turnProgress:{right:0,left:0},
     resultKind:null,
     gear:"D", cruise:{on:false,target:0,sustainedT:0,goodDone:false},
@@ -676,7 +681,7 @@ function sndHorn(){
 
 /* ================= three scene ================= */
 var renderer,scene,camera,cockpit,wheelMesh,beltStrap,phoneMesh,mirrorWarn,dashCanvas,dashTex;
-var npc={},ped=null,rainPts=null,rainPos=null,arrivalGroup=null;
+var npc={},ped=null,rainPts=null,rainPos=null,dustPts=null,dustPos=null,arrivalGroup=null;
 var mirrorCamL=null,mirrorCamR=null,rearCam3d=null,allCars=[],parkedCars=[];
 var segGroups=[],lightMats=null;
 var SIGN_S=[60,498,548,718,760,1048,1085,1178,1412,1498,1522,1632,1672,1768,2018,2472,2696,2785,3372,3400];
@@ -1571,6 +1576,7 @@ function buildScene(){
   makeSymbolSign("camel","عبور جمال","CAMEL CROSSING",5.7,1768,1.35);
   makeSymbolSign("construction","منطقة أعمال","ROAD WORKS",5.7,1498,1.3);
   makeSymbolSign("slippery","طريق زلق","SLIPPERY ROAD",5.7,2018,1.25);
+  makeSign("عاصفة غبار","DUST STORM",5.7,2332,"#92400e","#ffffff",1.25);
   makeSymbolSign("roundabout","دوار أمامك","ROUNDABOUT",5.7,2472,1.3);
   makeSign("تجاوز بحذر","OVERTAKE WITH CARE",5.6,2785,"#14532d","#ffffff");
   makeSign("الوصول","ARRIVAL",5.6,3400,"#065f46","#ffffff",1.25);
@@ -1639,6 +1645,15 @@ function buildScene(){
   rainPts=new THREE.Points(rainGeo,new THREE.PointsMaterial({
     size:.16,map:new THREE.CanvasTexture(spriteCv),transparent:true,opacity:.75,depthWrite:false,color:0xbfdcff}));
   rainPts.visible=false;scene.add(rainPts);
+  /* dust storm particles (after rain) */
+  var dustCount=3200;dustPos=new Float32Array(dustCount*3);
+  for(var di=0;di<dustCount;di++){dustPos[di*3]=(Math.random()-.5)*42;dustPos[di*3+1]=Math.random()*13;dustPos[di*3+2]=(Math.random()-.5)*56;}
+  var dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute("position",new THREE.BufferAttribute(dustPos,3));
+  var dustCv=document.createElement("canvas");dustCv.width=dustCv.height=32;var dg=dustCv.getContext("2d");
+  var dgrad=dg.createRadialGradient(16,16,1,16,16,15);dgrad.addColorStop(0,"rgba(222,184,120,.9)");dgrad.addColorStop(1,"rgba(222,184,120,0)");
+  dg.fillStyle=dgrad;dg.fillRect(0,0,32,32);
+  dustPts=new THREE.Points(dustGeo,new THREE.PointsMaterial({size:.34,map:new THREE.CanvasTexture(dustCv),transparent:true,opacity:.62,depthWrite:false,color:0xd8b878}));
+  dustPts.visible=false;scene.add(dustPts);
   /* crash smoke */
   var smokeCv=document.createElement("canvas");smokeCv.width=smokeCv.height=64;
   var smg=smokeCv.getContext("2d");var sgrad=smg.createRadialGradient(32,32,3,32,32,30);
@@ -1962,15 +1977,17 @@ function reverseSpeedNext(speed,gas,brake,dt){
   return Math.max(-12,Math.min(12,speed));
 }
 function cruiseSpeedNext(speed,target,dt){
-  var d=Math.max(-7,Math.min(7,(target-speed)*.6));
-  return speed+d*dt;
+  if(Math.abs(target-speed)<.6)return target; /* actually holds the set speed */
+  var d=Math.max(-9,Math.min(9,(target-speed)*1.4));
+  var next=speed+d*dt;
+  return (speed<target&&next>target)||(speed>target&&next<target)?target:next;
 }
 /* Cruise is allowed only on dry, open, straight, safe stretches.
    Returns a reason key when unsafe, null when the stretch is safe. */
 function cruiseUnsafeReason(s,ctx){
   ctx=ctx||{};
-  if(ctx.rain||(s>2050&&s<2450))return "rain";
-  if(ctx.phone)return "phone";
+  if(ctx.dust||(s>2350&&s<2520))return "dust";
+  if(ctx.rain||(s>2050&&s<2320))return "rain";
   if(ctx.gapClose)return "gap";
   if(s>1040&&s<1420)return "school";
   if(s>1400&&s<1520)return "bump";
@@ -1979,19 +1996,24 @@ function cruiseUnsafeReason(s,ctx){
   if((s>560&&s<720)||(s>1640&&s<1780))return "turn";
   if(s>2420&&s<2630)return "roundabout";
   if(s>3180)return "emergency";
-  var safe=(s>=35&&s<=270)||(s>=900&&s<=1030)||(s>=1960&&s<=2035)||(s>=2630&&s<=2760);
+  var safe=(s>=35&&s<=460)||(s>=900&&s<=1030)||(s>=1960&&s<=2035)||(s>=2630&&s<=3150);
   return safe?null:"notOpen";
 }
 function cruiseSetAllowed(speed,reason){return speed>=40&&speed<=60&&!reason;}
+/* Actual suspension bounce over a bump: amplitude grows with speed. */
+function bumpBounce(speed){var v=Math.abs(speed);return {amp:Math.min(.46,.035+v*v*.00016),duration:Math.min(1.05,.55+v*.008),scrub:Math.min(9,v*.16)};}
+function bumpOffset(t,amp,duration){if(t<0||t>duration)return 0;var u=t/duration;return amp*Math.sin(Math.PI*u)-amp*.38*Math.sin(2*Math.PI*u)*(1-u);}
+function dustZone(s){return s>2350&&s<2520;}
+function arrivalBay(s,x){return s>=3380&&s<=3470&&x>=0.4&&x<=4.6;}
 function cruiseContext(){
   var s=state.s,gapClose=false;
   if(ev&&ev.lead&&npc.lead&&npc.lead.visible&&Math.abs(state.x-1.8)<1.7){
-    var lg=ev.lead.s-4.4-s;if(lg>0&&lg<38)gapClose=true;
+    var lg=ev.lead.s-4.4-s;if(lg>0&&lg<24)gapClose=true;
   }
   if(ev&&ev.truck&&s>2600&&Math.abs(state.x-1.8)<1.7){
-    var tg=ev.truck.s-8.5-s;if(tg>0&&tg<42)gapClose=true;
+    var tg=ev.truck.s-8.5-s;if(tg>0&&tg<26)gapClose=true;
   }
-  return {rain:!!state.rain,phone:!!(state.phone&&state.phone.ringing),gapClose:gapClose};
+  return {rain:!!state.rain,dust:!!state.dust,phone:!!(state.phone&&state.phone.ringing),gapClose:gapClose};
 }
 function hornContext(){
   var s=state.s;if(!ev)return null;
@@ -2049,12 +2071,12 @@ function toggleCruise(){
   }
   var reason=cruiseUnsafeReason(state.s,cruiseContext());
   if(!cruiseSetAllowed(state.speed,reason)){
-    toast(reason==="rain"?"لا تثبيت سرعة في المطر — الطريق زلق"
+    toast(reason==="dust"?"لا تثبيت سرعة في الغبار — الرؤية ضعيفة":reason==="rain"?"لا تثبيت سرعة في المطر — الطريق زلق"
       :reason==="gap"?"لا تثبيت سرعة والمسافة أمامك قصيرة"
       :reason&&reason!=="notOpen"?"لا تثبيت سرعة في منطقة خطر — خفّف وانتبه"
       :(state.speed<40||state.speed>60)?"مثبت السرعة بين 40 و60 كم/ساعة فقط"
       :"مثبت السرعة في مقطع مفتوح جاف ومستقيم وآمن فقط",
-      reason==="rain"?"No cruise in the rain — slippery road"
+      reason==="dust"?"No cruise in dust — poor visibility":reason==="rain"?"No cruise in the rain — slippery road"
       :reason==="gap"?"No cruise with a short gap ahead"
       :reason&&reason!=="notOpen"?"No cruise in a hazard zone — slow down and pay attention"
       :(state.speed<40||state.speed>60)?"Cruise only between 40 and 60 km/h"
@@ -2149,6 +2171,10 @@ function renderActions(){
     else
       addBtn("cruise","🎯",T("مثبت السرعة","Cruise"),false,false,function(){toggleCruise();});
   }
+  if(state.movedOff&&(state.dust||state.s>2280&&state.s<2560)){
+    addBtn("lights","💡",state.lightsOn?T("الأنوار تعمل","Lights on"):T("تشغيل الأنوار","Turn lights on"),
+      state.lightsOn,state.lightsOn,function(){state.lightsOn=true;sndClick();goodNote("الأنوار تعمل في الغبار — صرت أوضح للآخرين ✓","Lights on in dust — you are more visible ✓");renderActions();drawDash();});
+  }
   if(state.movedOff&&state.s>3340){
     addBtn("secure","🅿️",T("فرامل اليد — تأمين السيارة","Handbrake — secure the car"),
       state.parkedSecure,state.parkedSecure,function(){
@@ -2173,11 +2199,11 @@ function renderActions(){
   updateFinishBtn();
 }
 function inParkingBay(){
-  return state.s>=3410&&state.s<=3460&&state.x>=0.4&&state.x<=4.6;
+  return arrivalBay(state.s,state.x);
 }
 function updateFinishBtn(){
   var fin=document.getElementById("finishBtn");if(!fin)return;
-  var show=state.phase==="play"&&state.s>=3410;
+  var show=state.phase==="play"&&state.s>=3380;
   fin.classList.toggle("on",show);
   fin.disabled=!inParkingBay()||Math.abs(state.speed)>=0.5||!state.parkedSecure;
   fin.title=!inParkingBay()?T("اوقف داخل مكان الوقوف المخصص","Park inside the designated bay")
@@ -2295,7 +2321,9 @@ function objectiveFor(){
     T("إشارة يسار + فحص مرآة يسار قبل الانعطاف، وخفّف السرعة","Left indicator + left mirror check before turning, and slow down")];
   if(s<2050)return[T("عبور جمال — خفّف وتوقّع جمالًا على الطريق","Camel crossing — slow down, expect camels on the road"),
     T("قف وانتظر حتى تعبر الجمال تمامًا","Stop and wait until the camels have fully crossed")];
-  if(s<2480)return[T("مطر وطريق زلق — قلّل سرعتك 30٪ وضاعف المسافة","Rain and slippery road — cut speed 30%, double your gap"),
+  if(s<2520&&s>=2350)return[T("عاصفة غبار — الرؤية ضعيفة","Dust storm — poor visibility"),
+    T("شغّل الأنوار، خفّف إلى 40 أو أقل، وضاعف مسافة الأمان","Lights on, slow to 40 or less, double your gap")];
+  if(s<2350)return[T("مطر وطريق زلق — قلّل سرعتك 30٪ وضاعف المسافة","Rain and slippery road — cut speed 30%, double your gap"),
     T("أنوار ومسافة 4 ثوانٍ وفرملة ناعمة، لا فرملة حادة","Headlights, 4-second gap, gentle braking, no harsh braking")];
   if(s<2700)return[T("دوار — أفسح لمن داخل الدوار","Roundabout — give way to traffic inside"),
     T("خفّف، أفسح، واشّر يمينًا قبل الخروج (MSPSL)","Slow, yield, signal right before your exit (MSPSL)")];
@@ -2465,14 +2493,14 @@ function step(dt){
     toast("شغّل المحرك وحرّر فرامل اليد أولًا","Start the engine and release the handbrake first","warn");sndWarn();
     setTimeout(function(){state.flags.gasHint=false;},3500);
   }
-  var wet=state.s>2050&&state.s<2450;
-  state.rain=wet;
-  /* cruise: brake cancels, gas overrides, hazard/rain/turn auto-cancels */
+  var wet=state.s>2050&&state.s<2320;
+  state.rain=wet;state.dust=dustZone(state.s);
+  /* cruise: brake cancels, set speed holds, hazard/rain/turn auto-cancels */
   if(state.cruise.on&&!state.autopilot){
     if(input.brake)cancelCruise("brake");
     else if(cruiseUnsafeReason(state.s,cruiseContext()))cancelCruise("hazard");
     else{
-      if(!input.gas)state.cruise.sustainedT+=dt;
+      state.cruise.sustainedT+=dt;
       if(state.cruise.sustainedT>=6&&!state.cruise.goodDone){
         state.cruise.goodDone=true;
         goodNote("مثبت سرعة آمن في مقطع مفتوح ✓ — والفرامل تلغيه عند الحاجة",
@@ -2494,7 +2522,7 @@ function step(dt){
     }else state.reverseFastT=0;
   }else{
     var accel=0;
-    if(state.cruise.on&&canDrive&&!input.gas&&!input.brake){
+    if(state.cruise.on&&canDrive&&!input.brake){
       state.speed=cruiseSpeedNext(state.speed,state.cruise.target,dt);
     }else{
       if(input.gas&&canDrive)accel=11*(1-state.speed/130);
@@ -2566,7 +2594,11 @@ function step(dt){
     }
   });
   if(state.s<0){state.s=0;if(state.speed<0)state.speed=0;}
-  if(state.s>=3560){state.s=3560;state.speed=Math.min(state.speed,4);}
+  if(state.s>=3470){state.s=3470;if(state.speed>0)state.speed=0;}
+  if(inParkingBay()&&Math.abs(state.speed)<0.5&&state.parkedSecure){
+    state.arrivalCloseT+=dt;
+    if(state.arrivalCloseT>=0.45){finishMission("arrived");return;}
+  }else state.arrivalCloseT=0;
   if(!state.movedOff&&(state.speed>4||state.s>6))evaluateMoveOff();
   /* lane change check */
   var lane=state.x>0.4?1:(state.x<-0.4?-1:state.lane);
@@ -2695,11 +2727,13 @@ function updateEvents(dt,v,wet){
     if(!state.flags.bumpChecked&&state.prevS<1450&&s>=1450){
       state.flags.bumpChecked=true;
       noiseHit(.35,.5,180);tone(65,.3,"sine",.45,42);
-      if(state.speed>32){
+      var bb=bumpBounce(state.speed);state.bumpT=0;state.bumpAmp=bb.amp;state.bumpDuration=bb.duration;
+      state.speed=Math.max(0,state.speed-bb.scrub);
+      if(state.speed+bb.scrub>32){
         state.jolt=1;state.shake=Math.max(state.shake,.55);
         deduct(10,"عبرت المطب بسرعة عالية — ارتجت السيارة بقوة",
           "You crossed the speed bump too fast — the car jolted hard");
-      }else if(state.speed>22){
+      }else if(state.speed+bb.scrub>22){
         state.jolt=.45;
         toast("المطب: خفّف أكثر قبل المطب","Speed bump: slow down more before it","warn");
       }else{
@@ -2819,6 +2853,20 @@ function updateEvents(dt,v,wet){
       if(ev.rainBrakeT>.35&&!state.flags.rainSkid){state.flags.rainSkid=true;state.skid=1.1;state.shake=.55;
         sndBrake();deduct(10,"فرملة حادة على طريق مبلل — انزلقت السيارة","Harsh braking on a wet road — the car skidded");}
     }else ev.rainBrakeT=0;
+  }
+  /* ---- dust storm after rain ---- */
+  if(state.dust){
+    if(!state.flags.dustSeen){state.flags.dustSeen=true;renderActions();
+      toast("عاصفة غبار بعد المطر — شغّل الأنوار وخفّف وضاعف المسافة","Dust storm after the rain — lights on, slow down, double your gap","warn");}
+    if(state.speed>40){ev.dustSpeedT=(ev.dustSpeedT||0)+dt;
+      if(ev.dustSpeedT>1&&!state.flags.dustSpeed){state.flags.dustSpeed=true;
+        deduct(10,"سرعة عالية أثناء الغبار والرؤية ضعيفة","Driving too fast in dust with poor visibility");}
+    }else ev.dustSpeedT=0;
+    if(!state.lightsOn){ev.dustLightsT=(ev.dustLightsT||0)+dt;
+      if(ev.dustLightsT>5&&!state.flags.dustLights){state.flags.dustLights=true;
+        deduct(10,"لم تشغّل الأنوار أثناء الغبار","You did not turn the lights on in the dust");}
+    }else if(!state.flags.dustLightsGood){state.flags.dustLightsGood=true;
+      goodNote("أنوار وسرعة آمنة في الغبار ✓","Lights and safe speed in dust ✓");}
   }
   /* ---- truck + blind spot ---- */
   var TR=ev.truck;TR.s+=TR.v*dt;
@@ -3042,7 +3090,7 @@ function finishMission(kind){
         state.withdrawn?"Withdrew before completing the journey":"Did not complete the journey before time ran out");
   }
   document.getElementById("hazardBanner").classList.remove("on");
-  document.getElementById("rearCam").classList.remove("on");
+  document.getElementById("rearCam").classList.remove("on");document.getElementById("dustOverlay").classList.remove("on");
   document.body.classList.remove("mirrors-big");
   state.score=Math.max(0,Math.min(100,100-state.deductions.reduce(function(a,d){return a+d.pts;},0)));
   if(engineGain)engineGain.gain.value=0;
@@ -3396,6 +3444,7 @@ window.addEventListener("keydown",function(e){
   else if(e.code==="KeyF")doHorn();
   else if(e.code==="KeyV")toggleGear();
   else if(e.code==="KeyT")toggleCruise();
+  else if(e.code==="KeyL"&&state.movedOff){state.lightsOn=true;renderActions();drawDash();}
 });
 window.addEventListener("keyup",function(e){
   if(KEYMAP[e.code]){input[KEYMAP[e.code]]=false;
@@ -3445,7 +3494,8 @@ function frame(now){
     var shakeX=state.shake?(Math.random()-.5)*.09*state.shake:0;
     var shakeY=state.shake?(Math.random()-.5)*.07*state.shake:0;
     var camP=routePoint(state.s-.25,state.x-.36,1.28);
-    var joltY=state.jolt>0?Math.sin((1-state.jolt)*Math.PI)*.1*state.jolt:0;
+    var joltY=bumpOffset(state.bumpT,state.bumpAmp,state.bumpDuration||.7);
+    if(state.bumpT<2)state.bumpT+=dt;
     if(state.jolt>0)state.jolt=Math.max(0,state.jolt-dt*1.7);
     camera.position.set(camP[0]+shakeX,camP[1]+shakeY+joltY,camP[2]+shakeX*.6);
     var glance=(ev&&ev.glanceT>0)?(ev.glanceSide||-1)*3.6:0;
@@ -3484,8 +3534,19 @@ function frame(now){
           pos.setY(ri,y);
         }
         pos.needsUpdate=true;
-      }else if(scene.fog.far<420&&state.s>2480){
+      }else if(scene.fog.far<420&&(state.s>2520||state.s<2050)){
         scene.fog.near=90;scene.fog.far=420;scene.background.set(0x9fc7e8);scene.fog.color.set(0xa8c8e4);
+      }
+    }
+    document.getElementById("dustOverlay").classList.toggle("on",!!state.dust&&state.phase==="play");
+    if(dustPts){
+      dustPts.visible=!!state.dust&&state.phase==="play";
+      if(dustPts.visible){
+        scene.fog.near=8;scene.fog.far=95;scene.background.set(0xc7a468);scene.fog.color.set(0xc2a06b);
+        var dustP=routePoint(state.s+8,state.x,0);dustPts.position.set(dustP[0],0,dustP[2]);dustPts.rotation.y=headingAt(state.s);
+        var dpos=dustPts.geometry.attributes.position;
+        for(var ddi=0;ddi<dpos.count;ddi++){var dx=dpos.getX(ddi)+dt*9;if(dx>21)dx=-21;dpos.setX(ddi,dx);}
+        dpos.needsUpdate=true;
       }
     }
     renderer.setScissorTest(false);

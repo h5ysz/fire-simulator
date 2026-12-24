@@ -148,8 +148,8 @@ describe("reverse logic", () => {
     expect(driving).toContain('state.gear==="R"');
     // rear camera clears the Exit button: below its row in portrait
     // (hud + 60, same offset as the mirrors), side margins in landscape
-    expect(driving).toContain("#rearCam{top:calc(var(--hud-h,148px) + 60px);width:min(540px,94vw)}");
-    expect(driving).toContain("#rearCam{width:min(430px,44vw,calc(100vw - 224px))");
+    expect(driving).toContain("#rearCam{top:calc(var(--hud-h,148px) + 8px);width:min(300px,68vw)}");
+    expect(driving).toContain("#rearCam{width:min(300px,34vw,calc(100vw - 224px))");
     // dash + HUD show gear and absolute speed
     expect(driving).toContain('document.getElementById("gearVal").textContent=state.gear');
     expect(driving).toContain("Math.round(Math.abs(state.speed))");
@@ -172,9 +172,11 @@ describe("cruise logic", () => {
     expect(cruiseUnsafeReason(2550)).toBe("roundabout");
     expect(cruiseUnsafeReason(3250)).toBe("emergency");
     expect(cruiseUnsafeReason(150, { rain: true })).toBe("rain");
-    expect(cruiseUnsafeReason(150, { phone: true })).toBe("phone");
+    expect(cruiseUnsafeReason(150, { phone: true })).toBeNull(); // ringing phone does not cancel cruise
     expect(cruiseUnsafeReason(150, { gapClose: true })).toBe("gap");
-    expect(cruiseUnsafeReason(420)).toBe("notOpen");
+    expect(cruiseUnsafeReason(420)).toBeNull();
+    expect(cruiseUnsafeReason(2900)).toBeNull();
+    expect(cruiseUnsafeReason(500)).toBe("notOpen");
   });
 
   it("set only 40–60, maintains target, brake/gas/hazard behaviour wired", () => {
@@ -185,10 +187,10 @@ describe("cruise logic", () => {
     expect(cruiseSetAllowed(50, "rain")).toBe(false);
     let speed = 44;
     for (let i = 0; i < 600; i++) speed = cruiseSpeedNext(speed, 52, 1 / 60);
-    expect(Math.abs(speed - 52)).toBeLessThan(0.5);
+    expect(speed).toBe(52); // actually holds the set speed exactly
     expect(driving).toContain('if(input.brake)cancelCruise("brake")');
     expect(driving).toContain('cancelCruise("hazard")');
-    expect(driving).toContain("!input.gas&&!input.brake"); // gas overrides, cruise stays set
+    expect(driving).toContain("state.cruise.on&&canDrive&&!input.brake"); // holds even while gas still held
     expect(driving).toContain("مثبت سرعة آمن في مقطع مفتوح");
     expect(driving).toContain("حاولت تثبيت السرعة خارج 40–60 أو في منطقة غير آمنة");
     expect(driving).toContain('T("مثبت ","CRUISE ")+state.cruise.target');
