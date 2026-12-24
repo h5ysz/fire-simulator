@@ -895,8 +895,8 @@ export function AdminClient({
                     className="accent-[#ff6b2c]"
                   />
                   {t(
-                    "Critical safety errors fail the attempt automatically by default",
-                    "أخطاء السلامة الحرجة تُرسب المحاولة تلقائياً افتراضياً",
+                    "Flag critical safety errors by default",
+                    "تمييز أخطاء السلامة الحرجة افتراضيًا",
                   )}
                 </label>
 
