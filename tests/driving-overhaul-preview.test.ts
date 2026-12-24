@@ -15,7 +15,7 @@ describe("driving overhaul preview", () => {
 
   it("adds richer roadside detail", () => {
     expect(html).toContain("buildRoadsideLife(dummy);");
-    expect(html).toContain("facadeTexture()");
+    expect(html).toContain("facadeTexture(v)");
     expect(html).toContain("موقف حافلات");
     expect(html).toContain("guardrail on open stretches");
     expect(html).toContain("delineator posts with red reflectors");
