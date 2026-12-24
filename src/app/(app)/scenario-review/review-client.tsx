@@ -374,7 +374,7 @@ export function ReviewClient({ role, scenarios }: { role: string; scenarios: Rev
                         )}
                       >
                         <ShieldAlert className="h-3 w-3" />
-                        {t("critical fail", "الرسوب الحرج")} {scenario.criticalFailEnabled ? "ON" : "OFF"}
+                        {t("critical safety errors", "أخطاء السلامة الحرجة")} {scenario.criticalFailEnabled ? "ON" : "OFF"}
                       </span>
                       {!ready && (
                         <span className="inline-flex items-center gap-1 rounded border border-amber/30 px-1.5 py-0.5 text-amber">

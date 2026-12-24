@@ -927,8 +927,8 @@ function FeedbackPanel({
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose/35 bg-rose/10 px-3 py-2 text-[11px] leading-5 text-rose">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {t(
-            "This is a critical safety error (-20). Pass is the final combined score (70+).",
-            "هذا خطأ سلامة حرج. يؤدي تلقائياً إلى الرسوب في التقييم العملي.",
+            "This is a critical safety error — choose the safer action.",
+            "هذا خطأ سلامة حرج — اختر الإجراء الأكثر أمانًا.",
           )}
         </div>
       )}

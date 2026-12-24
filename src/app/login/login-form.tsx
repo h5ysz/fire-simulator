@@ -55,7 +55,10 @@ export function LoginForm() {
             <div>
               <LabLogo imageClassName="h-12" />
               <p className="text-lg font-bold text-burgundy-deep">
-                {t("Fire Safety Simulator", "محاكي السلامة من الحرائق")}
+                {t(
+                  "Fire Safety & Defensive Driving Simulator",
+                  "محاكي السلامة من الحرائق والقيادة الوقائية",
+                )}
               </p>
             </div>
           </div>
@@ -69,15 +72,15 @@ export function LoginForm() {
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-burgundy-deep/75">
               {t(
-                "Branching fire scenarios, realistic smoke and flame cues, and a server-graded practical assessment. No trainee ever sees the correct answer before choosing.",
-                "سيناريوهات حرائق متفرعة، مؤثرات دخان ولهب واقعية، وتقييم عملي يُصحح على الخادم. لا يرى المتدرب الإجابة الصحيحة قبل أن يختار.",
+                "Realistic fire scenarios and a defensive-driving journey, from getting in the car to arriving safely. No trainee ever sees the correct answer before choosing.",
+                "سيناريوهات حرائق واقعية ورحلة قيادة وقائية من ركوب السيارة إلى الوصول بسلام. لا يرى المتدرب الإجابة الصحيحة قبل أن يختار.",
               )}
             </p>
             <ul className="mt-6 space-y-3 text-sm text-burgundy-deep/85">
               {[
-                [t("Scenarios distinguish ordinary staff actions from trained response-team duties.", "تفرّق السيناريوهات بين إجراءات الموظف العادي ومهام فرق الاستجابة المدرّبة.")],
-                [t("Critical safety errors result in an automatic fail.", "أخطاء السلامة الحرجة تؤدي إلى الرسوب تلقائياً.")],
-                [t("Each attempt is recorded against the published scenario version the trainee completed.", "تُوثّق كل محاولة وفق إصدار السيناريو المنشور الذي خاضه المتدرب.")],
+                [t("Fire safety: alarm, evacuation, isolation and the right extinguisher.", "السلامة من الحرائق: الإنذار والإخلاء والعزل واختيار الطفاية المناسبة.")],
+                [t("Defensive driving: seat belt, mirrors, safe distance and anticipating road hazards.", "القيادة الوقائية: حزام الأمان والمرايا ومسافة الأمان وتوقّع مخاطر الطريق.")],
+                [t("Safety comes first in every decision.", "السلامة أولًا في كل قرار.")],
               ].map(([line]) => (
                 <li key={line} className="flex items-start gap-2.5">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-mint" />
@@ -116,7 +119,7 @@ export function LoginForm() {
           <div className="mb-8 flex items-center justify-between">
             <div className="flex items-center gap-3 lg:hidden">
               <LabLogo imageClassName="h-10" />
-              <span className="font-bold text-white">{t("Fire Simulator", "محاكي الحرائق")}</span>
+              <span className="font-bold text-white">{t("Fire & Driving Simulator", "محاكي الحرائق والقيادة")}</span>
             </div>
             <button
               type="button"
