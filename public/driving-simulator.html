@@ -134,6 +134,9 @@ h2{font-size:18px;margin:16px 0 8px;color:var(--amber)}
 #restartBtn{background:transparent;border:2px dashed var(--amber);color:var(--amber)}
 #exitResultBtn{background:#22314d;border:2px solid var(--line)}
 #confirmOverlay{z-index:30;align-items:center}
+#resumeOverlay{z-index:40;align-items:center}
+#resumeOverlay .card{max-width:440px;text-align:center}
+#resumeBtn{display:block;width:100%;margin-top:16px;background:linear-gradient(180deg,#ffc93c,#f59e0b);color:#1a1200;border:none;border-radius:16px;padding:18px;font-size:20px;font-weight:900;min-height:64px}
 #confirmOverlay .card{max-width:440px;text-align:center}
 .confirmBtns{display:flex;gap:10px;margin-top:16px}
 .confirmBtns button{flex:1;border-radius:12px;padding:15px;font-weight:900;font-size:16px;min-height:56px;border:none}
@@ -574,6 +577,13 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
       </div>
     </div>
   </div>
+  <div class="overlay hidden" id="resumeOverlay">
+    <div class="card">
+      <h1 style="font-size:24px" data-ar="توقّف مؤقت" data-en="Paused">توقّف مؤقت</h1>
+      <p class="sub" data-ar="غادرت المحاكي أو خرجت من ملء الشاشة، فتوقّفت الرحلة والوقت كما هما. اضغط للمتابعة من نفس المكان." data-en="You left the simulator or exited fullscreen, so the journey and timer are paused as they were. Tap to continue from the same place.">غادرت المحاكي أو خرجت من ملء الشاشة، فتوقّفت الرحلة والوقت كما هما. اضغط للمتابعة من نفس المكان.</p>
+      <button id="resumeBtn" type="button" data-ar="متابعة القيادة" data-en="Resume driving">متابعة القيادة</button>
+    </div>
+  </div>
   <div id="errorBox"></div>
 </div>
 <script src="/driving/three.min.js"></script>
@@ -719,6 +729,13 @@ function sndEngine(){tone(60,.9,"sawtooth",.35,110);noiseHit(.5,.15,400);tone(90
 function sndPhone(){tone(1046,.16,"sine",.3);tone(1046,.16,"sine",.3,null,.22);tone(1318,.22,"sine",.3,null,.44);}
 function sndBrake(){noiseHit(.7,.22,3200);tone(2400,.5,"sine",.06,1800);}
 function sndCrash(){noiseHit(.8,.7,300);tone(55,.8,"sine",.6,32);}
+/* Two-axle speed-bump thump: front wheels, then rear wheels ~0.22s later.
+   Louder and deeper the faster the crossing, audible on phone speakers. */
+function sndBump(speed){
+  var v=Math.abs(speed),g=Math.min(.85,.3+v*.014),f=Math.max(38,78-v*.8);
+  noiseHit(.28,g,240);tone(f,.32,"sine",g,f*.62);
+  setTimeout(function(){noiseHit(.24,g*.82,210);tone(f*.92,.28,"sine",g*.82,f*.58);},220);
+}
 function sndGood(){tone(784,.16,"sine",.25);tone(1046,.24,"sine",.25,null,.15);}
 function sndWarn(){tone(440,.18,"square",.16);tone(440,.18,"square",.16,null,.22);}
 /* Realistic dual-tone car horn: two sustained tones (~400 + ~500 Hz)
@@ -1044,7 +1061,7 @@ function makeBump(s){
   var grp=new THREE.Group();
   var yellow=new THREE.MeshStandardMaterial({color:0xf5b301,roughness:.55,emissive:0x8a5f00,emissiveIntensity:.45});
   var black=new THREE.MeshStandardMaterial({color:0x171a1f,roughness:.65,emissive:0x000000,emissiveIntensity:0});
-  var base=box(8.9,.035,1.85,0x22262d,0,.018,0,.9);
+  var base=box(8.9,.04,2.3,0x22262d,0,.02,0,.9);
   base.castShadow=false;grp.add(base);
   var segW=.8,n=11;
   for(var i=0;i<n;i++){
@@ -1053,7 +1070,7 @@ function makeBump(s){
       i%2?black:yellow);
     /* cylinder axis Y -> X (across the road); the theta half faces up */
     seg.rotation.z=Math.PI/2;
-    seg.scale.set(.34,1,1); /* local X is world up after the Z rotation */
+    seg.scale.set(.5,1,1.18); /* taller hump: ~0.39m crest, clearly visible */
     seg.position.set(-4.4+segW*(i+.5),.03,0);
     seg.castShadow=true;seg.receiveShadow=true;grp.add(seg);
   }
@@ -1062,7 +1079,7 @@ function makeBump(s){
   for(var ri=0;ri<n;ri+=2){
     var refl=new THREE.Mesh(new THREE.SphereGeometry(.075,12,8),reflMat);
     refl.scale.set(1,.55,.55);
-    refl.position.set(-4.4+segW*(ri+.5),.2,.56);
+    refl.position.set(-4.4+segW*(ri+.5),.3,.72);
     grp.add(refl);
   }
   /* painted road markings before the hump: transverse line + chevrons */
@@ -1529,7 +1546,7 @@ function makeGantry(ar,en,s){
   board.position.y=4.65;grp.add(board);
   addToRoute(grp,s,0,0);return grp;
 }
-function makeChevron(s,x,dir){
+function makeChevronBoard(dir){
   var cv=document.createElement("canvas");cv.width=1024;cv.height=512;var g=cv.getContext("2d");
   g.fillStyle="#f5b301";g.fillRect(0,0,1024,512);g.strokeStyle="#111827";g.lineWidth=92;g.lineCap="square";
   for(var i=0;i<3;i++){var cx=210+i*300;g.beginPath();
@@ -1537,9 +1554,21 @@ function makeChevron(s,x,dir){
     else{g.moveTo(cx+105,80);g.lineTo(cx-105,256);g.lineTo(cx+105,432);}
     g.stroke();}
   g.strokeStyle="#111827";g.lineWidth=22;g.strokeRect(11,11,1002,490);
-  var grp=new THREE.Group();var board=signBoard(4.6,2.3,signTexDone(cv));
-  board.position.y=2.35;grp.add(board);signPosts(grp,4.6,1.2,3.5);
-  addToRoute(grp,s,x,0);return grp;
+  var grp=new THREE.Group();var board=signBoard(3.9,1.95,signTexDone(cv));
+  board.position.y=2.15;grp.add(board);signPosts(grp,3.9,1.15,3.15);
+  return grp;
+}
+/* Chevron boards belong on the OUTSIDE of the curve, beyond the actual
+   turn opening, facing the approaching driver — never in the middle of
+   the road before the opening (that read as "turn here" into a wall).
+   Right turn: far side of the junction, offset to the outside (left).
+   Left turn: far side east of the junction, offset to the outside
+   (south), rotated to face the eastbound approach. */
+function makeTurnChevrons(){
+  var r=makeChevronBoard(1);
+  r.position.set(-3.1,0,-(TURN_R+13.5));scene.add(r);
+  var l=makeChevronBoard(-1);
+  l.position.set(TURN_L-TURN_R+13.5,0,-TURN_R+3.1);l.rotation.y=-Math.PI/2;scene.add(l);
 }
 function makeRoadPaint(ar,en,s,color){
   var cv=document.createElement("canvas");cv.width=1024;cv.height=512;var g=cv.getContext("2d");
@@ -1663,7 +1692,7 @@ function buildRoadsideLife(dummy){
   var di=0;
   for(var ds=30;ds<3480&&di<150;ds+=48){
     [-1,1].forEach(function(side){
-      if(di>=150)return;
+      if(di>=150||Math.abs(ds-TURN_R)<26||Math.abs(ds-TURN_L)<26)return;
       var pp=routePoint(ds,side*4.95,.53);
       dummy.rotation.set(0,headingAt(ds),0);dummy.scale.set(1,1,1);
       dummy.position.set(pp[0],pp[1],pp[2]);dummy.updateMatrix();posts.setMatrixAt(di,dummy.matrix);
@@ -1673,7 +1702,7 @@ function buildRoadsideLife(dummy){
   }
   posts.count=refs.count=di;scene.add(posts);scene.add(refs);
   /* guardrail on open stretches (camel + dust + overtake) */
-  [[1700,2050],[2280,2460],[2680,2920]].forEach(function(seg){
+  [[1745,2050],[2280,2460],[2680,2920]].forEach(function(seg){
     for(var gs=seg[0];gs<seg[1];gs+=14){
       [-1,1].forEach(function(side){
         var rail=box(.1,.34,14.2,0xb9c4d1,0,.78,0,.35);
@@ -1688,7 +1717,7 @@ function buildRoadsideLife(dummy){
              ["سوبر ماركت","MARKET","#1e3a8a"],["ورشة سيارات","WORKSHOP","#374151"],["محطة وقود","FUEL","#0b6b3a"],
              ["مخبز","BAKERY","#92400e"],["حلاق","BARBER","#4c1d95"]];
   shops.forEach(function(sh,i){
-    var ss=140+i*390,side=i%2? -1:1;
+    var ss=140+i*390,side=i%2? -1:1;if(Math.abs(ss-TURN_R)<60||Math.abs(ss-TURN_L)<60)ss+=130;
     var grp=new THREE.Group();
     var board=signBoard(6.4,1.7,signTexture(sh[0],sh[1],sh[2],"#ffffff",true));
     board.position.y=3.6;grp.add(board);
@@ -1719,6 +1748,7 @@ function buildRoadsideLife(dummy){
     addToRoute(bgrp,bs,bside*7.4,0);
   }
   for(var fs=120;fs<3450;fs+=240){
+    if(Math.abs(fs-TURN_R)<44||Math.abs(fs-TURN_L)<44)continue;
     [-1,1].forEach(function(side){
       var planter=box(1.7,.55,.8,0x9a6a44,0,.28,0,.9);
       addToRoute(planter,fs,side*6.9,.28);
@@ -1747,7 +1777,7 @@ function buildTrees(dummy){
   var spots=[];
   for(var ts=15;ts<3500;ts+=46){
     [-1,1].forEach(function(side){
-      if(Math.abs(ts-TURN_R)<22||Math.abs(ts-TURN_L)<22||Math.abs(ts-850)<18||Math.abs(ts-567)<16)return;
+      if(Math.abs(ts-TURN_R)<36||Math.abs(ts-TURN_L)<36||Math.abs(ts-850)<18||Math.abs(ts-567)<16)return;
       if(SIGN_S.some(function(q){return Math.abs(ts-q)<15;}))return;
       spots.push({s:ts,side:side,palm:((ts/46|0)+(side>0?1:0))%3===0,seed:ts*7+(side>0?13:29)});
     });
@@ -1856,6 +1886,40 @@ function makeStartFinishMarkers(){
     new THREE.MeshBasicMaterial({color:0xfbbf24,transparent:true,opacity:.28,toneMapped:false,fog:false,side:THREE.DoubleSide,depthWrite:false}));
   addToRoute(beam,3430,2.7,8.5);
 }
+/* Paved, marked turn openings: textured asphalt apron through each
+   junction (not a plain grey slab), dashed guide line along the lane
+   path the trainee must steer, and a painted turn arrow on approach. */
+function makeTurnAprons(asphaltMat){
+  [[0,-TURN_R],[TURN_L-TURN_R,-TURN_R]].forEach(function(c){
+    var sq=new THREE.Mesh(new THREE.PlaneGeometry(16,16),
+      new THREE.MeshStandardMaterial({map:roadTexture(2),roughness:.92}));
+    sq.rotation.x=-Math.PI/2;sq.position.set(c[0],.045,c[1]);
+    sq.receiveShadow=true;scene.add(sq);roadMats.push(sq.material);
+  });
+  function guide(p0,p1,p2,color){
+    var m=new THREE.MeshBasicMaterial({color:color,toneMapped:false});
+    for(var i=0;i<=14;i++){
+      if(i%2)continue;
+      var t=i/14,u=1-t;
+      var x=u*u*p0[0]+2*u*t*p1[0]+t*t*p2[0];
+      var z=u*u*p0[1]+2*u*t*p1[1]+t*t*p2[1];
+      var dx=2*u*(p1[0]-p0[0])+2*t*(p2[0]-p1[0]);
+      var dz=2*u*(p1[1]-p0[1])+2*t*(p2[1]-p1[1]);
+      var dash=new THREE.Mesh(new THREE.BoxGeometry(.22,.02,1.15),m);
+      dash.position.set(x,.075,z);dash.rotation.y=Math.atan2(dx,dz);
+      scene.add(dash);
+    }
+  }
+  /* right turn lane path + both edges */
+  guide([1.8,-(TURN_R-16)],[1.8,-(TURN_R-1.8)],[16,-(TURN_R-1.8)],0xfbbf24);
+  guide([4.3,-(TURN_R-16)],[4.3,-(TURN_R-4.3)],[16,-(TURN_R-4.3)],0xffffff);
+  guide([-0.7,-(TURN_R-16)],[-0.7,-(TURN_R+0.7)],[16,-(TURN_R+0.7)],0xffffff);
+  /* left turn lane path + both edges */
+  var cx=TURN_L-TURN_R;
+  guide([cx-16,-(TURN_R-1.8)],[cx+1.8,-(TURN_R-1.8)],[cx+1.8,-(TURN_R+16)],0xfbbf24);
+  guide([cx-16,-(TURN_R-4.3)],[cx-0.7,-(TURN_R-4.3)],[cx-0.7,-(TURN_R+16)],0xffffff);
+  guide([cx-16,-(TURN_R+0.7)],[cx+4.3,-(TURN_R+0.7)],[cx+4.3,-(TURN_R+16)],0xffffff);
+}
 function buildScene(){
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -1885,7 +1949,14 @@ function buildScene(){
     {pos:[0,0,-TURN_R],yaw:-Math.PI/2,len:(TURN_L-TURN_R)+18,center:(TURN_L-TURN_R)/2},
     {pos:[TURN_L-TURN_R,0,-TURN_R],yaw:0,len:1900,center:941}
   ];
-  segDefs.forEach(function(sd){
+  /* sidewalk/curb intervals (local u) with real gaps where the crossing
+     road opens, so no pavement or curb blocks either turn mouth */
+  var walkGaps=[
+    [[-5,TURN_R-6],[TURN_R+6,TURN_R+18]],
+    [[-9,-6],[6,(TURN_L-TURN_R)-6],[(TURN_L-TURN_R)+6,(TURN_L-TURN_R)+18]],
+    [[-9,-6],[6,1891]]
+  ];
+  segDefs.forEach(function(sd,sgi){
     var g=new THREE.Group();g.position.set(sd.pos[0],sd.pos[1],sd.pos[2]);
     g.rotation.y=sd.yaw;scene.add(g);segGroups.push(g);
     var roadMat=new THREE.MeshStandardMaterial({map:roadTexture(Math.round(sd.len/10)),roughness:.92});
@@ -1894,19 +1965,20 @@ function buildScene(){
     road.rotation.x=-Math.PI/2;road.position.set(0,.03,-sd.center);
     road.receiveShadow=true;g.add(road);
     [-1,1].forEach(function(side){
-      var walk=box(2.6,.14,sd.len,0x9aa0a8,side*5.9,.07,-sd.center,.9);
-      walk.castShadow=false;g.add(walk);
-      var curb=box(.3,.2,sd.len,0xf59e0b,side*4.65,.1,-sd.center,.8);
-      curb.castShadow=false;g.add(curb);
+      walkGaps[sgi].forEach(function(iv){
+        var len=iv[1]-iv[0];if(len<1)return;
+        var mid=(iv[0]+iv[1])/2;
+        var walk=box(2.6,.14,len,0x9aa0a8,side*5.9,.07,-mid,.9);
+        walk.castShadow=false;g.add(walk);
+        var curb=box(.3,.2,len,0xf59e0b,side*4.65,.1,-mid,.8);
+        curb.castShadow=false;g.add(curb);
+      });
     });
   });
   var asphaltMat=new THREE.MeshStandardMaterial({color:0x4a5058,roughness:.92});
   roadMats.push(asphaltMat);
-  /* corner asphalt + straight stubs closed by barriers */
-  [[0,-TURN_R],[TURN_L-TURN_R,-TURN_R]].forEach(function(c){
-    var sq=new THREE.Mesh(new THREE.PlaneGeometry(14,14),asphaltMat);
-    sq.rotation.x=-Math.PI/2;sq.position.set(c[0],.04,c[1]);sq.receiveShadow=true;scene.add(sq);
-  });
+  /* paved marked turn openings + straight stubs closed by barriers */
+  makeTurnAprons(asphaltMat);
   var stubR=new THREE.Mesh(new THREE.PlaneGeometry(9,34),asphaltMat);
   stubR.rotation.x=-Math.PI/2;stubR.position.set(0,.035,-(TURN_R+20));stubR.receiveShadow=true;scene.add(stubR);
   var stubL=new THREE.Mesh(new THREE.PlaneGeometry(34,9),asphaltMat);
@@ -1961,6 +2033,7 @@ function buildScene(){
   for(var ls=25;ls<3500&&li<nLamp;ls+=62){
     [-1,1].forEach(function(side){
       if(li>=nLamp)return;
+      if(Math.abs(ls-TURN_R)<32||Math.abs(ls-TURN_L)<32)return; /* no pole in a turn mouth */
       if(SIGN_S.some(function(q){return Math.abs(ls-q)<11;}))return;
       dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
       var lp=routePoint(ls,side*5.1,3);
@@ -1975,7 +2048,7 @@ function buildScene(){
   var ai=0;
   for(var as=25;as<3500&&ai<li;as+=62){
     [-1,1].forEach(function(side){
-      if(ai>=li||SIGN_S.some(function(q){return Math.abs(as-q)<11;}))return;
+      if(ai>=li||Math.abs(as-TURN_R)<32||Math.abs(as-TURN_L)<32||SIGN_S.some(function(q){return Math.abs(as-q)<11;}))return;
       var ap=routePoint(as,side*4.35,5.95);
       dummy.rotation.set(0,headingAt(as),0);dummy.scale.set(1,1,1);
       dummy.position.set(ap[0],ap[1],ap[2]);dummy.updateMatrix();arms.setMatrixAt(ai,dummy.matrix);
@@ -2028,7 +2101,7 @@ function buildScene(){
   makeGantry("دوار أمامك — خفف السرعة","ROUNDABOUT AHEAD — SLOW DOWN",2436);
   makeGantry("الوصول — موقف مخصص","ARRIVAL — DESIGNATED PARKING",3328);
   makeStartFinishMarkers();
-  makeChevron(TURN_R-26,0,1);makeChevron(TURN_L-26,0,-1);
+  makeTurnChevrons();
   makeRoadPaint("قف","STOP",540,"#ffffff");
   makeRoadPaint("مدرسة","SCHOOL",1108,"#fbbf24");
   makeRoadPaint("مشاة","PED XING",1218,"#ffffff");
@@ -2429,7 +2502,9 @@ function applyQuality(){
 }
 function resize(){
   if(!renderer)return;
-  var w=window.innerWidth,h=window.innerHeight;
+  var vv=window.visualViewport;
+  var w=Math.round(vv&&vv.width?vv.width:window.innerWidth);
+  var h=Math.round(vv&&vv.height?vv.height:window.innerHeight);
   renderer.setSize(w,h);
   var portrait=h>w;
   camera.aspect=w/h;
@@ -2441,10 +2516,66 @@ function resize(){
     if(portrait){cockpit.position.set(.16,-.07,0);}
     else if(h<=540){cockpit.position.set(0,-.05,0);}
     else{cockpit.position.set(0,0,0);}
+    cockpit.userData.baseY=cockpit.position.y;
   }
 }
 window.addEventListener("resize",resize);
-window.addEventListener("orientationchange",function(){setTimeout(resize,60);setTimeout(resize,350);});
+window.addEventListener("orientationchange",function(){[60,350,800].forEach(function(ms){setTimeout(restoreLayout,ms);});});
+if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",restoreLayout);
+  window.visualViewport.addEventListener("scroll",restoreLayout);
+}
+/* Leaving the simulator on mobile (app switch, call, notification shade,
+   fullscreen exit) must not leave held pedals stuck, the timer running,
+   audio dead, or a stale canvas size on return. Pause in place and
+   offer one tap to resume: that tap is the user gesture browsers need
+   to restore fullscreen and audio. State and timer are preserved. */
+function clearInputs(){
+  input.gas=input.brake=input.left=input.right=false;
+  ["gasBtn","brakeBtn","leftBtn","rightBtn"].forEach(function(id){
+    var el=document.getElementById(id);if(el)el.classList.remove("held");});
+}
+function restoreLayout(){
+  lastT=performance.now();
+  resize();
+  if(typeof syncHudVars==="function")syncHudVars();
+}
+function suspendForLeave(){
+  clearInputs();
+  if(state.phase!=="play")return;
+  if(document.getElementById("confirmOverlay")&&
+     !document.getElementById("confirmOverlay").classList.contains("hidden"))return;
+  state.paused=true;state.resumeNeeded=true;
+  if(engineGain)engineGain.gain.value=0;
+  if(rainGain)rainGain.gain.value=0;
+  if(AC&&AC.state==="running"&&AC.suspend)AC.suspend().catch(function(){});
+  document.getElementById("resumeOverlay").classList.remove("hidden");
+}
+function resumeFromLeave(){
+  state.resumeNeeded=false;state.paused=false;clearInputs();
+  document.getElementById("resumeOverlay").classList.add("hidden");
+  audioInit();if(AC&&AC.state==="suspended")AC.resume().catch(function(){});
+  var el=document.getElementById("app");
+  if((window.innerWidth<900||"ontouchstart" in window)&&el.requestFullscreen&&!document.fullscreenElement){
+    try{var p=el.requestFullscreen();if(p&&p.catch)p.catch(function(){});}catch(e){}
+  }
+  restoreLayout();
+  [120,450].forEach(function(ms){setTimeout(restoreLayout,ms);});
+}
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden)suspendForLeave();else restoreLayout();
+});
+window.addEventListener("pagehide",suspendForLeave);
+window.addEventListener("blur",suspendForLeave);
+window.addEventListener("pageshow",restoreLayout);
+window.addEventListener("focus",restoreLayout);
+document.addEventListener("fullscreenchange",function(){
+  restoreLayout();[120,450].forEach(function(ms){setTimeout(restoreLayout,ms);});
+  if(!document.fullscreenElement&&state.phase==="play"&&
+     (window.innerWidth<900||"ontouchstart" in window))suspendForLeave();
+});
+window.addEventListener("pointerup",function(){if(document.hidden)clearInputs();});
+window.addEventListener("pointercancel",clearInputs);
 
 /* ================= events / NPC state ================= */
 var ev=null;
@@ -2638,7 +2769,7 @@ function cruiseUnsafeReason(s,ctx){
 }
 function cruiseSetAllowed(speed,reason){return speed>=40&&speed<=60&&!reason;}
 /* Actual suspension bounce over a bump: amplitude grows with speed. */
-function bumpBounce(speed){var v=Math.abs(speed);return {amp:Math.min(.46,.035+v*v*.00016),duration:Math.min(1.05,.55+v*.008),scrub:Math.min(9,v*.16)};}
+function bumpBounce(speed){var v=Math.abs(speed);return {amp:Math.min(.62,.06+v*v*.00028),duration:Math.min(1.2,.65+v*.01),scrub:Math.min(13,v*.22)};}
 function bumpOffset(t,amp,duration){if(t<0||t>duration)return 0;var u=t/duration;return amp*Math.sin(Math.PI*u)-amp*.38*Math.sin(2*Math.PI*u)*(1-u);}
 function dustZone(s){return s>2350&&s<2520;}
 function arrivalBay(s,x){return s>=3405&&s<=3455&&x>=1.75&&x<=3.65;}
@@ -3403,18 +3534,18 @@ function updateEvents(dt,v,wet){
     /* ---- speed bump ---- */
     if(!state.flags.bumpChecked&&state.prevS<1450&&s>=1450){
       state.flags.bumpChecked=true;
-      noiseHit(.35,.5,180);tone(65,.3,"sine",.45,42);
+      sndBump(state.speed);
       var bb=bumpBounce(state.speed);state.bumpT=0;state.bumpAmp=bb.amp;state.bumpDuration=bb.duration;
       state.speed=Math.max(0,state.speed-bb.scrub);
       if(state.speed+bb.scrub>32){
-        state.jolt=1;state.shake=Math.max(state.shake,.55);
+        state.jolt=1;state.shake=Math.max(state.shake,.8);
         deduct(10,"عبرت المطب بسرعة عالية — ارتجت السيارة بقوة",
           "You crossed the speed bump too fast — the car jolted hard");
       }else if(state.speed+bb.scrub>22){
-        state.jolt=.45;
+        state.jolt=.6;state.shake=Math.max(state.shake,.35);
         toast("المطب: خفّف أكثر قبل المطب","Speed bump: slow down more before it","warn");
       }else{
-        state.jolt=.12;
+        state.jolt=.25;
         goodNote("عبرت المطب ببطء وهدوء ✓","You crossed the bump slowly and smoothly ✓");
       }
     }
@@ -3777,6 +3908,8 @@ function finishMission(kind){
   document.getElementById("exitBtn").classList.remove("on");
   document.getElementById("previewBar").classList.remove("on");
   document.getElementById("confirmOverlay").classList.add("hidden");
+  document.getElementById("resumeOverlay").classList.add("hidden");
+  state.paused=false;state.resumeNeeded=false;clearInputs();
   if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(function(){});
   if(kind==="arrived")sndGood();
   renderResult();
@@ -3858,7 +3991,8 @@ function startTest(){
   audioInit();
   document.getElementById("previewBar").classList.remove("staged-hide");
   resetWorld();
-  state.phase="play";
+  state.phase="play";state.paused=false;state.resumeNeeded=false;
+  document.getElementById("resumeOverlay").classList.add("hidden");
   document.getElementById("entryOverlay").classList.add("hidden");
   document.getElementById("resultOverlay").classList.add("hidden");
   document.getElementById("hud").classList.add("on");
@@ -3883,6 +4017,7 @@ function backToEntry(){
   renderActions();updatePreviewLabels();
 }
 document.getElementById("startBtn").onclick=startTest;
+document.getElementById("resumeBtn").onclick=resumeFromLeave;
 document.getElementById("restartBtn").onclick=backToEntry;
 document.getElementById("exitResultBtn").onclick=backToEntry;
 document.getElementById("exitBtn").onclick=function(){
@@ -3893,6 +4028,7 @@ document.getElementById("exitBtn").onclick=function(){
 document.getElementById("confirmNo").onclick=function(){
   state.paused=false;
   document.getElementById("confirmOverlay").classList.add("hidden");
+  audioInit();restoreLayout();
 };
 document.getElementById("confirmYes").onclick=function(){
   state.paused=false;finishMission("withdrawn");
@@ -4173,6 +4309,12 @@ function frame(now){
     var shakeY=state.shake?(Math.random()-.5)*.07*state.shake:0;
     var camP=routePoint(state.s-.25,state.x-.36,1.28);
     var joltY=bumpOffset(state.bumpT,state.bumpAmp,state.bumpDuration||.7);
+    var bumpPitch=(bumpOffset(state.bumpT+.09,state.bumpAmp,state.bumpDuration||.7)
+      -bumpOffset(state.bumpT-.09,state.bumpAmp,state.bumpDuration||.7))*.55;
+    if(cockpit){ /* dash lags the body bounce so the bump is felt, not just seen */
+      cockpit.position.y=(cockpit.userData.baseY||0)-joltY*.55;
+      cockpit.rotation.x=bumpPitch*.7;
+    }
     if(state.bumpT<2)state.bumpT+=dt;
     if(state.jolt>0)state.jolt=Math.max(0,state.jolt-dt*1.7);
     camera.position.set(camP[0]+shakeX,camP[1]+shakeY+joltY,camP[2]+shakeX*.6);
@@ -4192,6 +4334,7 @@ function frame(now){
         }
       });
       camera.lookAt(lookP[0],lookP[1],lookP[2]);
+      if(bumpPitch)camera.rotateX(bumpPitch);
     }
     if(wheelMesh)wheelMesh.rotation.z=-state.steer*1.85;
     if(npc.sun){
