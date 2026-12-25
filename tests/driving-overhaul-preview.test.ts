@@ -9,7 +9,7 @@ describe("driving overhaul preview", () => {
     expect(html).toContain("var w=4.35*sc,h=w*1340/1024,bottom=1.05;");
     expect(html).toContain('fitFont(g,ar,"900",228');
     expect(html).toContain("makeGantry(");
-    expect(html).toContain("makeChevron(TURN_R-26,0,1)");
+    expect(html).toContain("makeTurnChevrons()");
     expect(html).toContain("makeRoadPaint(");
   });
 
