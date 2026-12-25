@@ -43,7 +43,7 @@ describe("driving realism / rain / HUD preview", () => {
   it("alerts are capped at two and sit clear of the mirrors", () => {
     expect(html).toContain("while(box.children.length>2)");
     expect(html).toContain("max 2: never reaches the mirrors");
-    expect(html).toContain("#toasts{top:auto;bottom:calc(var(--controls-h,150px) + 46px);left:50%!important");
+    expect(html).toContain("#toasts{top:calc(var(--hud-h,112px) + 128px);bottom:auto;right:10px");
   });
 
   it("start badge sits low, small, and fades after setting off", () => {

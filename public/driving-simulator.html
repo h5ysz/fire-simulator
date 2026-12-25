@@ -162,14 +162,13 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
 #dustOverlay.on{display:block;animation:dustDrift 1.1s ease-in-out infinite alternate}
 @keyframes dustDrift{from{opacity:.72;transform:translateX(-4px)}to{opacity:1;transform:translateX(4px)}}
 #crackOverlay svg{width:100%;height:100%}
-#rearCam{position:absolute;top:calc(var(--hud-h,148px) + 8px);left:50%;transform:translateX(-50%);width:min(340px,62vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
+#rearCam{position:absolute;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(216px,40vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
 #rearCam.on{display:block}
 #rearCam svg{position:absolute;inset:0;width:100%;height:100%}
 .rearLabel{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgba(8,14,24,.9);border:1.5px solid var(--amber);color:#fff;font-weight:900;font-size:14px;padding:3px 16px;border-radius:99px;white-space:nowrap}
 #gearVal{color:var(--amber);margin-inline-end:6px}
 #cruiseVal{display:none;color:var(--green);font-size:11px;font-weight:900}
 #cruiseVal.on{display:block}
-@media (orientation:landscape) and (max-height:520px){#rearCam{width:min(300px,34vw,calc(100vw - 224px));top:calc(var(--hud-h,92px) + 6px)}}
 @media (max-aspect-ratio: 3/4){
   .pedal{width:78px;height:78px;font-size:13px}
   .pedal .ic{font-size:24px}
@@ -240,7 +239,6 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #exitBtn{top:calc(var(--hud-h,148px) + 7px);inset-inline-end:max(8px,env(safe-area-inset-right,0px));font-size:13.5px;padding:8px 13px;border-radius:10px}
   html[dir="rtl"] #exitBtn{inset-inline-end:auto;left:max(8px,env(safe-area-inset-left,0px))}
   .mirror{top:calc(var(--hud-h,148px) + 60px);width:42.5vw;border-width:4px;border-radius:14px}
-  #rearCam{top:calc(var(--hud-h,148px) + 8px);width:min(300px,68vw)}
   body.mirrors-big .mirror{width:46vw}
   #mirrorL{left:max(8px,env(safe-area-inset-left,0px))}
   #mirrorR{right:max(8px,env(safe-area-inset-right,0px))}
@@ -371,11 +369,18 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
 #exitBtn{background:rgba(60,10,25,.75)}
 /* ===== Realism/rain/HUD preview: compact controls, alerts clear of mirrors ===== */
 #rainGlass{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0}
-#toasts{top:auto;bottom:calc(var(--controls-h,150px) + 46px);left:50%!important;right:auto!important;transform:translateX(-50%);width:min(540px,88vw);max-width:88vw;align-items:center;gap:5px}
-.toast{font-size:13px;line-height:1.4;padding:6px 12px;border-radius:99px;background:rgba(10,20,38,.86);backdrop-filter:blur(6px);text-align:center;max-width:100%}
-#app:has(#hazardBanner.on) #toasts{bottom:calc(var(--controls-h,150px) + 128px)}
+/* Alerts: small, semi-transparent, anchored top-side (far right, below the
+   right mirror) — never in the middle of the road view. Max 2 (JS cap). */
+#toasts{top:calc(var(--hud-h,112px) + 128px);bottom:auto;right:10px;left:auto!important;transform:none;width:min(300px,62vw);max-width:62vw;align-items:stretch;gap:4px;z-index:9}
+.toast{font-size:12px;line-height:1.35;padding:5px 10px;border-radius:10px;background:rgba(10,20,38,.72);backdrop-filter:blur(6px);text-align:start;max-width:100%}
 #app:has(#phoneUI.on) #toasts{visibility:hidden}
-#hazardBanner{padding:9px 18px;font-size:clamp(15px,3vw,20px);border-radius:14px;bottom:calc(var(--controls-h,150px) + 8px)}
+#app:has(#hazardBanner.on) #toasts{bottom:auto}
+/* Hazard/accident banner: compact strip at the very top, under the HUD */
+#hazardBanner{top:calc(var(--hud-h,112px) + 6px);bottom:auto;padding:7px 14px;font-size:clamp(13px,2.4vw,16px);line-height:1.4;border-radius:12px;max-width:min(520px,92vw);background:rgba(70,8,18,.88);z-index:10}
+#hazardBanner .hz{font-size:12px}
+/* Rear camera: small rear-view-mirror strip at the very top centre */
+#rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(216px,40vw);border-width:3px;border-radius:12px;z-index:7}
+.rearLabel{font-size:11px;padding:2px 10px;top:4px}
 #routeMarker{top:auto;bottom:calc(var(--controls-h,150px) + 8px);font-size:13px;padding:5px 14px;border-width:1.5px;background:rgba(6,60,40,.82);backdrop-filter:blur(5px);transition:opacity .6s ease,transform .6s ease}
 #routeMarker.fade{opacity:.38;transform:translateX(-50%) scale(.9)}
 #routeMarker.finish{background:rgba(30,58,138,.86)}
@@ -403,7 +408,9 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   .pedal{width:var(--pedal);height:var(--pedal)}
   #actionBar{gap:6px;margin-bottom:6px}
   #actionBar .act{font-size:12.5px;min-height:46px;padding:6px 5px}
-  #toasts{width:min(92vw,430px);bottom:calc(var(--controls-h,190px) + 44px)}
+  #toasts{top:calc(var(--hud-h,148px) + 142px);right:max(8px,env(safe-area-inset-right,0px));width:min(272px,68vw);max-width:68vw}
+  #rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(176px,46vw)}
+  #hazardBanner{max-width:calc(100vw - 16px)}
   #previewBar{top:calc(var(--hud-h,148px) + 132px);max-height:max(120px,calc(100dvh - var(--hud-h,148px) - var(--controls-h,240px) - 150px))}
 }
 @media (orientation:landscape) and (max-height:520px){
@@ -412,8 +419,10 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #controls.on{--pedal:clamp(56px,15vh,66px)}
   .pedal{width:var(--pedal);height:var(--pedal)}
   #actionBar .act{font-size:12px;min-height:44px;padding:5px 5px}
-  #toasts{width:min(52vw,470px);bottom:calc(var(--controls-h,84px) + 42px)}
-  #app:has(#hazardBanner.on) #toasts{bottom:calc(var(--controls-h,84px) + 118px)}
+  #toasts{top:calc(var(--hud-h,92px) + 8px);left:50%!important;right:auto;transform:translateX(-50%);width:min(340px,42vw);max-width:42vw}
+  #app:has(#hazardBanner.on) #toasts{visibility:hidden}
+  #hazardBanner{max-width:min(430px,44vw)}
+  #rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(190px,30vw)}
   #previewBar{max-height:calc(100dvh - var(--hud-h,92px) - var(--controls-h,84px) - 22px)}
 }
 </style>
@@ -678,7 +687,7 @@ function freshState(){
     rain:false, dust:false, lightsOn:false, arrivalCloseT:0, bumpT:9, bumpAmp:0, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false, engineOff:false,
     preview:false, autopilot:false, timescale:1, autoStep:0, autoT:0, turnProgress:{right:0,left:0},
     resultKind:null,
-    gear:"D", cruise:{on:false,target:0,sustainedT:0,goodDone:false},
+    gear:"D", accel:0, cruise:{on:false,target:0,sustainedT:0,goodDone:false},
     hornNoHazardTimes:[], hornAbuseDeductAt:-99, gearWarnDeductAt:-99,
     cruiseDeductAt:-99, reverseFastT:0, reverseFastDone:false,
     hesitatePedUntil:0, hesitateCamelUntil:0
@@ -763,7 +772,48 @@ var mirrorCamL=null,mirrorCamR=null,rearCam3d=null,allCars=[],parkedCars=[];
 var segGroups=[],lightMats=null;
 var rainLevel=0,wetLevel=0,wiperPhase=0,wiperL=null,wiperR=null,roadMats=[],puddleMat=null,hemiLight=null;
 var sprayPlayer=null,sprayLead=null,sprayTruck=null,glassDrops=null;
-var SIGN_S=[60,498,548,718,760,1048,1085,1178,1412,1498,1522,1632,1672,1768,2018,2472,2696,2785,3372,3400];
+var SIGN_S=[60,498,548,718,760,1048,1085,1178,1412,1498,1522,1632,1672,1768,2018,2340,2472,2518,2696,2785,3372,3400];
+/* Roundabout: wide circulating lane (island r=3.4, NPC lane r=8, outer
+   edge r=13.2) so the trainee's chord around the island is comfortable.
+   The circulating car is ALWAYS placed from its angle — in wait, while
+   circulating and while exiting — so it can never teleport or cut in. */
+var RB_CENTER=2550,RB_RADIUS=8,RB_ISLAND=3.4,RB_OUTER=13.2;
+function roundCarPose(a){
+  return {s:RB_CENTER-RB_RADIUS*Math.cos(a),x:RB_RADIUS*Math.sin(a),
+    yaw:Math.atan2(-Math.cos(a),Math.sin(a))};
+}
+function roundConflict(a){
+  var ra=((a%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
+  return ra>5.1||ra<0.85; /* approaching / crossing the entry mouth */
+}
+/* Advance the circulating car one step. Angular speed eases up from rest,
+   it keeps circulating while the trainee is in the roundabout, and it
+   leaves only through the east arm at the exact ring point (position,
+   heading and speed all continuous) once the trainee is clear. */
+function roundCarNext(rb,dt,playerS){
+  if(rb.phase==="wait"&&playerS>2400)rb.phase="circulate";
+  if(rb.phase==="circulate"){
+    rb.w+=(0.82-rb.w)*Math.min(1,dt*0.55);
+    var prevA=rb.a;rb.a+=rb.w*dt;
+    if(playerS>2640){
+      var exitA=Math.PI/2+Math.ceil((prevA-Math.PI/2)/(Math.PI*2))*(Math.PI*2);
+      if(prevA<exitA&&rb.a>=exitA){
+        rb.a=exitA;rb.phase="exit";rb.exitX=RB_RADIUS;rb.exitV=rb.w*RB_RADIUS;
+      }
+    }
+  }else if(rb.phase==="exit"){
+    rb.exitV=Math.min(11,rb.exitV+2.2*dt);rb.exitX+=rb.exitV*dt;
+    if(rb.exitX>34)rb.phase="gone";
+    return {s:RB_CENTER,x:rb.exitX,yaw:-Math.PI/2};
+  }
+  return roundCarPose(rb.a);
+}
+/* Frame-rate independent smoothing + jerk-limited acceleration */
+function expLerp(cur,target,rate,dt){return cur+(target-cur)*(1-Math.exp(-rate*dt));}
+function smoothAccelNext(prev,target,dt){
+  var maxDelta=(target<prev?55:30)*dt;
+  return prev+Math.max(-maxDelta,Math.min(maxDelta,target-prev));
+}
 var TURN_R=620,TURN_L=1700;
 function routeFrame(s){
   if(s<=TURN_R)return{ox:0,oz:0,yaw:0,fx:0,fz:-1,rx:1,rz:0,u:s};
@@ -1657,7 +1707,7 @@ function buildRoadsideLife(dummy){
   var fi=0,aci=0;
   for(var s=20;s<3520&&fi<190;s+=38){
     [-1,1].forEach(function(side){
-      if(fi>=190||Math.abs(s-850)<32||Math.abs(s-567)<30||Math.abs(s-TURN_R)<46||Math.abs(s-TURN_L)<46)return;
+      if(fi>=190||Math.abs(s-850)<32||Math.abs(s-567)<30||Math.abs(s-TURN_R)<46||Math.abs(s-TURN_L)<46||Math.abs(s-2550)<62)return;
       var h=9+((s*7+side*13)%17),w=16+((s*3)%10);
       var yaw=headingAt(s)+(side>0?-Math.PI/2:Math.PI/2);
       var bp=routePoint(s,side*10.42,h/2);
@@ -1692,7 +1742,7 @@ function buildRoadsideLife(dummy){
   var di=0;
   for(var ds=30;ds<3480&&di<150;ds+=48){
     [-1,1].forEach(function(side){
-      if(di>=150||Math.abs(ds-TURN_R)<26||Math.abs(ds-TURN_L)<26)return;
+      if(di>=150||Math.abs(ds-TURN_R)<26||Math.abs(ds-TURN_L)<26||Math.abs(ds-2550)<34)return;
       var pp=routePoint(ds,side*4.95,.53);
       dummy.rotation.set(0,headingAt(ds),0);dummy.scale.set(1,1,1);
       dummy.position.set(pp[0],pp[1],pp[2]);dummy.updateMatrix();posts.setMatrixAt(di,dummy.matrix);
@@ -1777,7 +1827,7 @@ function buildTrees(dummy){
   var spots=[];
   for(var ts=15;ts<3500;ts+=46){
     [-1,1].forEach(function(side){
-      if(Math.abs(ts-TURN_R)<36||Math.abs(ts-TURN_L)<36||Math.abs(ts-850)<18||Math.abs(ts-567)<16)return;
+      if(Math.abs(ts-TURN_R)<36||Math.abs(ts-TURN_L)<36||Math.abs(ts-850)<18||Math.abs(ts-567)<16||Math.abs(ts-2550)<40)return;
       if(SIGN_S.some(function(q){return Math.abs(ts-q)<15;}))return;
       spots.push({s:ts,side:side,palm:((ts/46|0)+(side>0?1:0))%3===0,seed:ts*7+(side>0?13:29)});
     });
@@ -1954,7 +2004,7 @@ function buildScene(){
   var walkGaps=[
     [[-5,TURN_R-6],[TURN_R+6,TURN_R+18]],
     [[-9,-6],[6,(TURN_L-TURN_R)-6],[(TURN_L-TURN_R)+6,(TURN_L-TURN_R)+18]],
-    [[-9,-6],[6,1891]]
+    [[-9,-6],[6,828],[872,1891]] /* sidewalk/curb gap through the roundabout (s 2528-2572) */
   ];
   segDefs.forEach(function(sd,sgi){
     var g=new THREE.Group();g.position.set(sd.pos[0],sd.pos[1],sd.pos[2]);
@@ -1975,7 +2025,7 @@ function buildScene(){
       });
     });
   });
-  var asphaltMat=new THREE.MeshStandardMaterial({color:0x4a5058,roughness:.92});
+  var asphaltMat=new THREE.MeshStandardMaterial({map:roadTexture(6),roughness:.92}); /* textured: wet-road tint lerps material colour, a plain colour would wash white */
   roadMats.push(asphaltMat);
   /* paved marked turn openings + straight stubs closed by barriers */
   makeTurnAprons(asphaltMat);
@@ -2013,7 +2063,7 @@ function buildScene(){
     [-1,1].forEach(function(side){
       if(bi>=count)return;
       if(Math.abs(s-850)<32||Math.abs(s-567)<30)return;
-      if(Math.abs(s-TURN_R)<46||Math.abs(s-TURN_L)<46)return;
+      if(Math.abs(s-TURN_R)<46||Math.abs(s-TURN_L)<46||Math.abs(s-2550)<62)return;
       var h=9+((s*7+side*13)%17),w=16+((s*3)%10);
       var bp=routePoint(s,side*(17+((s*5)%7)),h/2);
       dummy.position.set(bp[0],bp[1],bp[2]);
@@ -2033,7 +2083,7 @@ function buildScene(){
   for(var ls=25;ls<3500&&li<nLamp;ls+=62){
     [-1,1].forEach(function(side){
       if(li>=nLamp)return;
-      if(Math.abs(ls-TURN_R)<32||Math.abs(ls-TURN_L)<32)return; /* no pole in a turn mouth */
+      if(Math.abs(ls-TURN_R)<32||Math.abs(ls-TURN_L)<32||Math.abs(ls-2550)<34)return; /* no pole in a turn mouth / roundabout */
       if(SIGN_S.some(function(q){return Math.abs(ls-q)<11;}))return;
       dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
       var lp=routePoint(ls,side*5.1,3);
@@ -2091,13 +2141,19 @@ function buildScene(){
   makeSymbolSign("construction","منطقة أعمال","ROAD WORKS",5.7,1498,1.3);
   makeSymbolSign("slippery","طريق زلق","SLIPPERY ROAD",5.7,2018,1.25);
   makeSign("عاصفة غبار","DUST STORM",5.7,2332,"#92400e","#ffffff",1.25);
-  makeSymbolSign("roundabout","دوار أمامك","ROUNDABOUT",5.7,2472,1.3);
+  /* roundabout warning BEFORE the dust (visibility drops at 2350), then
+     repeated inside it: early symbol sign + gantry, road paint, big
+     signs both sides, give-way at the mouth, keep-right on the island */
+  makeSymbolSign("roundabout","دوار أمامك — خفف","ROUNDABOUT — SLOW",-5.7,2340,1.35);
+  makeSymbolSign("roundabout","دوار أمامك — خفف","ROUNDABOUT — SLOW",5.7,2472,1.45);
+  makeSymbolSign("giveway","أفسح الطريق","GIVE WAY",5.7,2518,1.2);
   makeSign("تجاوز بحذر","OVERTAKE WITH CARE",5.6,2785,"#14532d","#ffffff");
   makeSign("الوصول","ARRIVAL",5.6,3400,"#065f46","#ffffff",1.25);
   /* overhaul: overhead Saudi directional gantries + chevrons + road paint */
   makeGantry("القيادة الوقائية — رحلة آمنة","DEFENSIVE DRIVING — SAFE JOURNEY",42);
   makeGantry("انعطاف يمينًا — إشارة ومرايا","TURN RIGHT — SIGNAL + MIRRORS",452);
   makeGantry("انعطاف يسارًا — أفسح الطريق","TURN LEFT — GIVE WAY",1592);
+  makeGantry("دوار أمامك — خفف السرعة","ROUNDABOUT AHEAD — SLOW DOWN",2312);
   makeGantry("دوار أمامك — خفف السرعة","ROUNDABOUT AHEAD — SLOW DOWN",2436);
   makeGantry("الوصول — موقف مخصص","ARRIVAL — DESIGNATED PARKING",3328);
   makeStartFinishMarkers();
@@ -2108,7 +2164,9 @@ function buildScene(){
   makeRoadPaint("مطب","BUMP",1392,"#fbbf24");
   makeSymbolSign("camel","عبور جمال","CAMEL CROSSING",-5.7,1768,1.2);
   makeSymbolSign("construction","منطقة أعمال","ROAD WORKS",-5.7,1498,1.15);
-  makeSymbolSign("roundabout","دوار أمامك","ROUNDABOUT",-5.7,2472,1.15);
+  makeSymbolSign("roundabout","دوار أمامك — خفف","ROUNDABOUT — SLOW",-5.7,2472,1.3);
+  makeRoadPaint("دوار — خفف","ROUNDABOUT",2408,"#fbbf24");
+  makeSymbolSign("keepright","الزم اليمين","KEEP RIGHT",0,2545,0.62);
   makeSymbolSign("school","منطقة مدرسة","SCHOOL ZONE",-5.7,1048,1.15);
   /* arrival arch */
   arrivalGroup=new THREE.Group();
@@ -2128,7 +2186,7 @@ function buildScene(){
   ped=makePedestrian();placeOnRoute(ped,1250,6.4,0);
   npc.bus=makeBus();placeOnRoute(npc.bus,1180,1.8);
   npc.camels=[makeCamel(),makeCamel(),makeCamel()];
-  npc.roundCar=makeCar(0x0f766e);placeOnRoute(npc.roundCar,2544,0);
+  npc.roundCar=makeCar(0x0f766e);var rbPose0=roundCarPose(4.2);placeOnRoute(npc.roundCar,rbPose0.s,rbPose0.x,rbPose0.yaw);
   npc.ambulance=makeAmbulance();placeOnRoute(npc.ambulance,3180,-1.8);
   npc.ambulance.visible=false;
   /* construction zone cones + workers */
@@ -2142,17 +2200,39 @@ function buildScene(){
     var worker=makePedestrian();worker.scale.set(.96,.96,.96);
     placeOnRoute(worker,ws,4.7,Math.PI/2);
   });
-  /* roundabout island + ring + arms */
-  var rbC=routePoint(2550,0,0);
-  var ring=new THREE.Mesh(new THREE.RingGeometry(4.6,10.6,40),asphaltMat);
+  /* roundabout: wide paved apron + ring + small island + arms.
+     Circulating lane is ~9.8m wide (island r=3.4 to outer r=13.2). */
+  var rbC=routePoint(RB_CENTER,0,0);
+  var rbApron=new THREE.Mesh(new THREE.PlaneGeometry(28,28),
+    new THREE.MeshStandardMaterial({map:roadTexture(3),roughness:.92}));
+  rbApron.rotation.x=-Math.PI/2;rbApron.position.set(rbC[0],.04,rbC[2]);
+  rbApron.receiveShadow=true;scene.add(rbApron);roadMats.push(rbApron.material);
+  var ring=new THREE.Mesh(new THREE.RingGeometry(RB_ISLAND,RB_OUTER,56),asphaltMat);
   ring.rotation.x=-Math.PI/2;ring.position.set(rbC[0],.05,rbC[2]);ring.receiveShadow=true;scene.add(ring);
-  var island=new THREE.Mesh(new THREE.CylinderGeometry(4.6,4.8,.32,36),mat(0x9aa0a8,.85));
+  var rbLineMat=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
+  [[RB_ISLAND,RB_ISLAND+.35],[RB_OUTER-.35,RB_OUTER]].forEach(function(rr){
+    var edge=new THREE.Mesh(new THREE.RingGeometry(rr[0],rr[1],56),rbLineMat);
+    edge.rotation.x=-Math.PI/2;edge.position.set(rbC[0],.065,rbC[2]);scene.add(edge);
+  });
+  for(var rdi=0;rdi<36;rdi+=2){ /* dashed circulating-lane guide at r=8 */
+    var rda=rdi/36*Math.PI*2;
+    var dash=box(.18,.02,1.25,0xfbbf24,0,0,0,.6);dash.castShadow=false;
+    dash.material=new THREE.MeshBasicMaterial({color:0xfbbf24,toneMapped:false});
+    dash.position.set(rbC[0]+RB_RADIUS*Math.sin(rda),.07,rbC[2]+RB_RADIUS*Math.cos(rda));
+    dash.rotation.y=Math.atan2(Math.cos(rda),-Math.sin(rda));scene.add(dash);
+  }
+  var island=new THREE.Mesh(new THREE.CylinderGeometry(RB_ISLAND,RB_ISLAND+.25,.32,44),mat(0x9aa0a8,.85));
   island.position.set(rbC[0],.16,rbC[2]);island.castShadow=true;island.receiveShadow=true;scene.add(island);
-  var islandTop=new THREE.Mesh(new THREE.CylinderGeometry(3.4,3.6,.2,32),mat(0x3e7d3a,.9));
+  var islandTop=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.7,.2,36),mat(0x3e7d3a,.9));
   islandTop.position.set(rbC[0],.4,rbC[2]);scene.add(islandTop);
+  for(var rbi=0;rbi<5;rbi++){
+    var shrub2=ellipsoid(.55,.42,.55,rbi%2?0x2c6e33:0x3a8540,
+      rbC[0]+Math.sin(rbi*2.4)*1.55,.62,rbC[2]+Math.cos(rbi*2.4)*1.55,.95);
+    scene.add(shrub2);
+  }
   [-1,1].forEach(function(side){
-    var arm=new THREE.Mesh(new THREE.PlaneGeometry(26,9),asphaltMat);
-    arm.rotation.x=-Math.PI/2;arm.position.set(rbC[0]+side*17,.04,rbC[2]);
+    var arm=new THREE.Mesh(new THREE.PlaneGeometry(30,10.5),asphaltMat);
+    arm.rotation.x=-Math.PI/2;arm.position.set(rbC[0]+side*19,.04,rbC[2]);
     arm.receiveShadow=true;scene.add(arm);
   });
   /* clear marked parking bay: green bay, thick white lines, P paint, cones */
@@ -2494,9 +2574,10 @@ function drawDash(){
 function applyQuality(){
   if(!renderer)return;
   var dpr=window.devicePixelRatio||1;
-  if(quality==="high"){renderer.setPixelRatio(Math.min(dpr,2));renderer.shadowMap.enabled=true;}
-  else if(quality==="med"){renderer.setPixelRatio(Math.min(dpr,1.5));renderer.shadowMap.enabled=true;}
-  else{renderer.setPixelRatio(1);renderer.shadowMap.enabled=false;}
+  var dyn=(typeof dynScale==="number"?dynScale:1);
+  if(quality==="high"){renderer.setPixelRatio(Math.min(dpr,2)*dyn);renderer.shadowMap.enabled=true;}
+  else if(quality==="med"){renderer.setPixelRatio(Math.min(dpr,1.5)*dyn);renderer.shadowMap.enabled=true;}
+  else{renderer.setPixelRatio(1*dyn);renderer.shadowMap.enabled=false;}
   if(npc.sun)npc.sun.castShadow=quality!=="low";
   resize();
 }
@@ -2588,7 +2669,7 @@ function resetEvents(){
     truck:{s:2910,v:8.3},
     bus:{s:1180,x:1.8,v:0,phase:"wait",t:0},
     camel:{phase:"wait",xs:[7.2,5.9,8.4],ss:[1880,1887,1873]},
-    round:{phase:"wait",a:3.6},
+    round:{phase:"wait",a:4.2,w:0,exitX:0,exitV:0},
     emerg:{phase:"wait",s:3180,x:-1.8,t:0,sirenT:0},
     tailgateT:0, speedT:0, rainSpeedT:0, rainBrakeT:0, glanceT:0, dashT:0, phoneRingT:0
   };
@@ -2600,7 +2681,7 @@ function resetEvents(){
   if(npc.bus){npc.bus.visible=true;placeOnRoute(npc.bus,1180,1.8);}
   if(npc.camels)npc.camels.forEach(function(c,i){
     c.visible=true;placeOnRoute(c,[1880,1887,1873][i],[7.2,5.9,8.4][i],Math.PI/2);});
-  if(npc.roundCar){npc.roundCar.visible=true;placeOnRoute(npc.roundCar,2544,0);}
+  if(npc.roundCar){npc.roundCar.visible=true;var rp0=roundCarPose(ev.round.a);placeOnRoute(npc.roundCar,rp0.s,rp0.x,rp0.yaw);}
   if(npc.ambulance){npc.ambulance.visible=false;placeOnRoute(npc.ambulance,3180,-1.8);}
   if(rainPts)rainPts.visible=false;
   rainLevel=0;wetLevel=0;wiperPhase=0;
@@ -3107,7 +3188,9 @@ function objectiveFor(){
     T("إشارة يسار + فحص مرآة يسار قبل الانعطاف، وخفّف السرعة","Left indicator + left mirror check before turning, and slow down")];
   if(s<2050)return[T("عبور جمال — خفّف وتوقّع جمالًا على الطريق","Camel crossing — slow down, expect camels on the road"),
     T("قف وانتظر حتى تعبر الجمال تمامًا","Stop and wait until the camels have fully crossed")];
-  if(s<2520&&s>=2350)return[T("عاصفة غبار — الرؤية ضعيفة","Dust storm — poor visibility"),
+  if(s<2520&&s>=2390)return[T("دوار أمامك في الغبار — خفّف وأفسح","Roundabout ahead in the dust — slow down and yield"),
+    T("خفّف إلى 30، أفسح لمن داخل الدوار، واشّر يمينًا قبل الخروج","Slow to 30, yield to traffic inside, signal right before your exit")];
+  if(s<2390&&s>=2350)return[T("عاصفة غبار — الرؤية ضعيفة","Dust storm — poor visibility"),
     T("شغّل الأنوار، خفّف إلى 40 أو أقل، وضاعف مسافة الأمان","Lights on, slow to 40 or less, double your gap")];
   if(s<2350)return[T("مطر وطريق زلق — قلّل سرعتك 30٪ وضاعف المسافة","Rain and slippery road — cut speed 30%, double your gap"),
     T("أنوار ومسافة 4 ثوانٍ وفرملة ناعمة، لا فرملة حادة","Headlights, 4-second gap, gentle braking, no harsh braking")];
@@ -3212,8 +3295,7 @@ function autopilotStep(dt){
   if(ev.camel.phase==="cross"&&s<1872)
     desired=Math.min(desired,Math.max(0,(1864-s)*1.05));
   if(ev.round.phase==="circulate"&&s>2440&&s<2528){
-    var ra=ev.round.a%(Math.PI*2);
-    if(ra>2.0&&ra<5.9)desired=Math.min(desired,Math.max(0,(2522-s)*1.1));
+    if(roundConflict(ev.round.a))desired=Math.min(desired,Math.max(0,(2524-s)*1.1));
   }
   if(s>2530&&s<2600&&state.indicator!=="right")setIndicator("right");
   if(ev.emerg.phase==="approach"||ev.emerg.phase==="waitPass"){
@@ -3260,7 +3342,7 @@ function autopilotStep(dt){
     targetX=1.8;
     if(state.x<0.4&&state.indicator!=="right")setIndicator("right");
   }
-  if(s>2515&&s<2590)targetX=3.1;
+  if(s>2515&&s<2590)targetX=5.4; /* wide chord around the island */
   input.gas=state.speed<desired-2;
   input.brake=state.speed>desired+3;
   input.left=state.x>targetX+.22;
@@ -3313,6 +3395,7 @@ function step(dt){
     }
   }
   if(state.gear==="R"&&!state.autopilot){
+    state.accel=0;
     /* signed speed: gas reverses (max ~12), brake stops */
     state.speed=canDrive?reverseSpeedNext(state.speed,input.gas,input.brake,dt)
       :reverseSpeedNext(state.speed,false,true,dt);
@@ -3327,18 +3410,23 @@ function step(dt){
   }else{
     var accel=0;
     if(state.cruise.on&&canDrive&&!input.brake){
+      state.accel=0;
       state.speed=cruiseSpeedNext(state.speed,state.cruise.target,dt);
     }else{
       if(input.gas&&canDrive)accel=11*(1-state.speed/130);
       if(input.brake)accel-=wet?17:27;
       accel-=state.speed*.012+(state.speed>0?.55:0);
-      if(Math.abs(state.x)>4.6)accel-=4;
-      state.speed=Math.max(0,Math.min(105,state.speed+accel*dt));
+      if(Math.abs(state.x)>4.6&&!(state.s>2500&&state.s<2600))accel-=4;
+      /* jerk-limited: pedal on/off eases in instead of snapping */
+      state.accel=smoothAccelNext(state.accel,accel,dt);
+      state.speed=Math.max(0,Math.min(105,state.speed+state.accel*dt));
+      if(state.speed===0&&accel<=0)state.accel=0;
     }
-    if(input.brake&&state.speed<.4)state.speed=0;
+    if(input.brake&&state.speed<.4){state.speed=0;state.accel=0;}
   }
   var steerTarget=(input.right?1:0)-(input.left?1:0);
-  state.steer+=(steerTarget-state.steer)*Math.min(1,dt*7);
+  /* exact exponential: same feel at 30/60/120Hz, gentler self-centring */
+  state.steer=expLerp(state.steer,steerTarget,steerTarget===0?5.5:7,dt);
   var lat=steerLateral(state.x,state.steer,state.speed,false,false,0); /* signed speed: steering works in reverse too */
   state.prevX=state.x;
   /* Manual steering gate: the route never turns the car by itself.
@@ -3425,7 +3513,7 @@ function step(dt){
     state.lane=lane;
   }
   /* off road */
-  if(Math.abs(state.x)>4.7&&Math.abs(state.speed)>8){
+  if(Math.abs(state.x)>4.7&&Math.abs(state.speed)>8&&!(state.s>2500&&state.s<2600)){
     if(!state.flags.offroad){state.flags.offroad=true;deduct(10,"خرجت عن الطريق","You left the road");}
   }else if(Math.abs(state.x)<4.2)state.flags.offroad=false;
   /* speeding */
@@ -3442,7 +3530,7 @@ function step(dt){
   var zone=Math.floor(state.s/100);
   if(state.flags.zone!==zone){state.flags.zone=zone;updateObjective();
     if(state.s>3340)renderActions();}
-  updateHUD();
+  ev.hudT=(ev.hudT||0)-dt;if(ev.hudT<=0){ev.hudT=.08;updateHUD();}
   ev.dashT-=dt;if(ev.dashT<=0){ev.dashT=.15;drawDash();}
   if(engineGain){
     engineGain.gain.value=state.prep.engine?.028+Math.abs(state.speed)*.00045:0;
@@ -3806,21 +3894,14 @@ function updateEvents(dt,v,wet){
   });
   /* ---- roundabout ---- */
   var RB=ev.round;
-  if(RB.phase==="wait"&&s>2420)RB.phase="circulate";
-  if(RB.phase==="circulate"||RB.phase==="exit"){
-    if(RB.phase==="circulate"){
-      RB.a+=dt*1.05;
-      if(RB.a>3.6+Math.PI*4)RB.phase="exit";
+  if(RB.phase!=="gone"){
+    var rbPose=roundCarNext(RB,dt,s);
+    var rbx=rbPose.x,rbs=rbPose.s;
+    if(npc.roundCar){
+      npc.roundCar.visible=RB.phase!=="gone";
+      if(RB.phase!=="gone")placeOnRoute(npc.roundCar,rbs,rbx,rbPose.yaw);
     }
-    var rbx=6.2*Math.sin(RB.a),rbs=2550-6.2*Math.cos(RB.a);
-    if(RB.phase==="exit"){rbx+=dt*7*(RB.exitT=(RB.exitT||0)+dt);rbs=2550;
-      if(rbx>30){RB.phase="gone";if(npc.roundCar)npc.roundCar.visible=false;}}
-    if(npc.roundCar&&RB.phase!=="gone"){
-      var dxr=Math.cos(RB.a),dsr=Math.sin(RB.a);
-      var yawR=Math.atan2(-dxr,dsr);
-      placeOnRoute(npc.roundCar,rbs,rbx,RB.phase==="exit"?-Math.PI/2:yawR);
-    }
-    if(Math.abs(s-rbs)<4.4&&Math.abs(state.x-rbx)<1.9){
+    if(RB.phase!=="gone"&&Math.abs(s-rbs)<4.4&&Math.abs(state.x-rbx)<1.75){
       state.s=rbs-5.2;
       collisionOrBump("car","اصطدمت بسيارة داخل الدوار — حادث","You crashed into a car in the roundabout — accident",
         {car:npc.roundCar,side:"left",smoke:routePoint(rbs,rbx,1.0),look:routePoint(rbs,rbx,.8)},"round");
@@ -3828,7 +3909,7 @@ function updateEvents(dt,v,wet){
     }
     if(!state.flags.roundYieldChecked&&state.prevS<2528&&s>=2528){
       state.flags.roundYieldChecked=true;
-      var conflict=RB.phase==="circulate"&&RB.a%(Math.PI*2)>2.0&&RB.a%(Math.PI*2)<5.9;
+      var conflict=RB.phase==="circulate"&&roundConflict(RB.a);
       if(conflict&&state.speed>25)
         deduct(10,"دخلت الدوار دون إفساح الطريق لمن داخله","You entered the roundabout without yielding to traffic inside");
       else goodNote("أفسحت الطريق داخل الدوار ✓","You yielded to traffic in the roundabout ✓");
@@ -3840,9 +3921,9 @@ function updateEvents(dt,v,wet){
       deduct(5,"خرجت من الدوار دون إشارة يمين قبل الخروج","You left the roundabout without signalling right before the exit");
     else goodNote("أشرت يمينًا قبل الخروج من الدوار ✓","You signalled right before the roundabout exit ✓");
   }
-  if(s>2538&&s<2562&&Math.abs(state.x)<2.3&&state.speed>5&&!state.flags.islandHit){
+  if(s>2536&&s<2564&&Math.hypot(s-RB_CENTER,state.x)<RB_ISLAND+0.7&&state.speed>5&&!state.flags.islandHit){
     state.flags.islandHit=true;state.shake=Math.max(state.shake,.6);noiseHit(.4,.5,220);
-    state.x=state.x<0?-2.7:2.7;
+    state.x=state.x<0?-4.6:4.6;
     deduct(10,"صعدت جزيرة الدوار — ابقَ في مسار الدوار","You mounted the roundabout island — stay in the circulating lane");
   }
   /* ---- emergency vehicle ---- */
@@ -4154,7 +4235,8 @@ document.getElementById("pvRound").onclick=function(){
   state.s=2445;state.x=1.8;state.speed=40;
   state.flags.stopSignChecked=true;state.flags.turnRChecked=true;state.flags.turnLChecked=true;
   state.flags.lightChecked=true;state.flags.bumpChecked=true;
-  ev.round={phase:"circulate",a:3.6};
+  ev.round={phase:"circulate",a:5.6,w:0.82,exitX:0,exitV:0};
+  if(npc.roundCar){npc.roundCar.visible=true;var rpp=roundCarPose(ev.round.a);placeOnRoute(npc.roundCar,rpp.s,rpp.x,rpp.yaw);}
   input.gas=true;
   toast("معاينة المدرب: دوار — أفسح لمن داخله واشّر يمينًا قبل الخروج",
     "Trainer preview: roundabout — yield to traffic inside, signal right before exit","warn");
@@ -4271,14 +4353,26 @@ document.addEventListener("touchmove",function(e){
 
 /* ================= render loop ================= */
 var lastT=performance.now();
+var camSmoothX=1.8,glanceSmooth=0,frameEmaMs=16.7,frameCount=0,dynScale=1;
 function frame(now){
   requestAnimationFrame(frame);
   if(!renderer||!scene||!camera)return;
   try{
-    var dt=Math.min(.05,(now-lastT)/1000);lastT=now;
+    var rawMs=now-lastT;
+    var dt=Math.min(.05,rawMs/1000);lastT=now;
+    /* dynamic resolution: if the phone cannot hold frame rate, drop the
+       render scale a step (and recover when it can) instead of juddering */
+    if(rawMs>0&&rawMs<250)frameEmaMs=frameEmaMs*.92+rawMs*.08;
+    if(++frameCount%120===0&&state.phase==="play"){
+      if(frameEmaMs>23&&dynScale>0.66){dynScale=Math.max(0.66,dynScale-0.17);applyQuality();}
+      else if(frameEmaMs<12.5&&dynScale<1){dynScale=Math.min(1,dynScale+0.17);applyQuality();}
+    }
     if(state.phase==="play"){
-      var steps=state.timescale;
-      for(var i=0;i<steps;i++)step(dt);
+      /* fixed-size physics substeps (<=1/60s): identical motion at any
+         display rate; preview timescale just adds more substeps */
+      var total=dt*state.timescale;
+      var nSub=Math.max(1,Math.min(16,Math.ceil(total/(1/60))));
+      for(var i=0;i<nSub;i++)step(total/nSub);
     }
     if(state.phase==="accident")updateAccident(dt);
     var mirrorsOn=(state.phase==="play"||state.phase==="accident")&&state.gear!=="R"; /* rear camera replaces mirrors while reversing */
@@ -4307,7 +4401,9 @@ function frame(now){
     }
     var shakeX=state.shake?(Math.random()-.5)*.09*state.shake:0;
     var shakeY=state.shake?(Math.random()-.5)*.07*state.shake:0;
-    var camP=routePoint(state.s-.25,state.x-.36,1.28);
+    camSmoothX=expLerp(camSmoothX,state.x,7,dt);
+    if(Math.abs(camSmoothX-state.x)>4)camSmoothX=state.x; /* preview jumps */
+    var camP=routePoint(state.s-.25,camSmoothX-.36,1.28);
     var joltY=bumpOffset(state.bumpT,state.bumpAmp,state.bumpDuration||.7);
     var bumpPitch=(bumpOffset(state.bumpT+.09,state.bumpAmp,state.bumpDuration||.7)
       -bumpOffset(state.bumpT-.09,state.bumpAmp,state.bumpDuration||.7))*.55;
@@ -4318,12 +4414,13 @@ function frame(now){
     if(state.bumpT<2)state.bumpT+=dt;
     if(state.jolt>0)state.jolt=Math.max(0,state.jolt-dt*1.7);
     camera.position.set(camP[0]+shakeX,camP[1]+shakeY+joltY,camP[2]+shakeX*.6);
-    var glance=(ev&&ev.glanceT>0)?(ev.glanceSide||-1)*3.6:0;
+    glanceSmooth=expLerp(glanceSmooth,(ev&&ev.glanceT>0)?(ev.glanceSide||-1)*3.6:0,6,dt);
+    var glance=glanceSmooth;
     if(state.phase==="accident"&&state.accident&&state.accident.look){
       var lk=state.accident.look;
       camera.lookAt(lk[0],lk[1],lk[2]);
     }else{
-      var lookP=routePoint(state.s+26,state.x*.8+glance,1.02);
+      var lookP=routePoint(state.s+26,camSmoothX*.8+glance,1.02);
       /* view heading follows the trainee's own steering, not the route:
          before steering in, the car looks straight ahead past the turn */
       [[TURN_R,"right",0,-1],[TURN_L,"left",1,0]].forEach(function(tn){
