@@ -1166,7 +1166,10 @@ export async function claimSim3dStart(attemptId: string) {
   if (decision.action === "reject") {
     throw new ServiceError(decision.message, decision.code, decision.status);
   }
-  if (decision.action === "preview") return { claimed: true, preview: true };
+  if (decision.action === "preview") {
+    const defaults = await loadSimulatorDefaults();
+    return { claimed: true, preview: true, welcomeVoiceEnabled: defaults.welcomeVoiceEnabled };
+  }
   if (decision.action === "already_finished") {
     return { claimed: false, alreadyFinished: true };
   }
@@ -1179,6 +1182,7 @@ export async function claimSim3dStart(attemptId: string) {
       gradingMode: defaults.gradingMode,
       simulatorWeightPercent: defaults.simulatorWeightPercent,
       questionsExpected: sim3dQuestionsShown(defaults),
+      welcomeVoiceEnabled: defaults.welcomeVoiceEnabled,
     };
   }
 
@@ -1212,6 +1216,7 @@ export async function claimSim3dStart(attemptId: string) {
       gradingMode: defaults.gradingMode,
       simulatorWeightPercent: defaults.simulatorWeightPercent,
       questionsExpected: sim3dQuestionsShown(defaults),
+      welcomeVoiceEnabled: defaults.welcomeVoiceEnabled,
     };
   }
 

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getSessionUser } from "@/lib/auth/session";
 import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
+import { loadSimulatorDefaults } from "@/lib/simulations/settings";
 
 // Staff-only preview of the interactive 3D simulators. Lives under the
 // authenticated (app) layout, so trainees never reach it; the trainee
@@ -120,6 +121,7 @@ export default async function Simulator3DPreviewPage({
   const activeRoom: PreviewRoom | null =
     room !== undefined && room in ROOMS ? (room as PreviewRoom) : null;
   const active = activeRoom ? ROOMS[activeRoom] : null;
+  const welcomeVoiceEnabled = activeRoom ? (await loadSimulatorDefaults()).welcomeVoiceEnabled : true;
   const tab =
     "rounded-full px-3.5 py-1.5 text-sm font-extrabold transition";
   const activeTab = "bg-burgundy-deep text-white";
@@ -213,7 +215,7 @@ export default async function Simulator3DPreviewPage({
       {activeRoom === "driving" ? (
         <iframe
           title="Defensive Driving Simulator — محاكي القيادة الوقائية"
-          src={`/driving-simulator.html?mode=preview&lang=${(await cookies()).get("fs_lang")?.value === "en" ? "en" : "ar"}`}
+          src={`/driving-simulator.html?mode=preview&lang=${(await cookies()).get("fs_lang")?.value === "en" ? "en" : "ar"}${welcomeVoiceEnabled ? "" : "&welcome=0"}`}
           className="h-[calc(100dvh-190px)] min-h-[540px] w-full rounded-2xl border-0 bg-[#0a1220] shadow-sm"
           allow="fullscreen"
         />
@@ -222,6 +224,7 @@ export default async function Simulator3DPreviewPage({
           key={active.scenarioCode}
           scenarioCode={active.scenarioCode}
           mode="preview"
+          welcomeVoiceEnabled={welcomeVoiceEnabled}
         />
       )}
     </main>

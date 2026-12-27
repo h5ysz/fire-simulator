@@ -114,6 +114,9 @@ h2{font-size:18px;margin:16px 0 8px;color:var(--amber)}
 .segRow button.sel{border-color:var(--amber);color:var(--amber)}
 #startBtn{display:block;width:100%;margin-top:18px;background:linear-gradient(180deg,#ffc93c,#f59e0b);color:#1a1200;border:none;border-radius:16px;padding:18px;font-size:22px;font-weight:900;min-height:64px;box-shadow:0 8px 24px rgba(245,158,11,.35)}
 #startBtn:active{transform:scale(.985)}
+#welcomeBtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:420px;margin:0 auto 12px;background:rgba(16,80,40,.55);border:1.5px solid rgba(74,222,128,.75);border-radius:12px;padding:10px 16px;color:#fff;font-size:15px;font-weight:900;min-height:44px}
+#welcomeBtn.playing{background:rgba(150,24,14,.8);border-color:#ff9a86}
+#welcomeBtn:active{transform:scale(.985)}
 .previewToggle{display:block;width:100%;margin-top:10px;background:transparent;border:1px dashed var(--amber);color:var(--amber);border-radius:12px;padding:11px;font-weight:800;font-size:14px;min-height:48px}
 .previewToggle.on{background:rgba(255,183,3,.15)}
 .keys{font-size:13px;color:var(--dim);line-height:1.9}
@@ -503,6 +506,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
         <button id="langAr" type="button" class="sel">العربية</button>
         <button id="langEn" type="button">English</button>
       </div></div>
+      <button id="welcomeBtn" type="button" aria-pressed="false"></button>
       <h1 data-ar="محاكي القيادة الوقائية" data-en="Defensive Driving Simulator">محاكي القيادة الوقائية</h1>
       <p class="sub" data-ar="رحلة واحدة طويلة: تركب السيارة، تجهّز نفسك، ثم تقود وتواجه مواقف الطريق متتابعة حتى تصل بسلام. السائق الوقائي يتوقّع الخطر ويعرف ما يفعل ويتخذ الإجراء الصحيح. معادلة القيادة الآمنة = الانتباه + الحذر + الالتزام بالقواعد." data-en="One long journey: get in the car, prepare yourself, then drive through a sequence of road situations until you arrive safely. The defensive driver anticipates risk, knows what to do, and takes the correct action. Safe Driving Equation = Attention + Caution + Rules.">رحلة واحدة طويلة: تركب السيارة، تجهّز نفسك، ثم تقود وتواجه مواقف الطريق متتابعة حتى تصل بسلام. الدرجة على التوقّع قبل الخطر، لا على رد الفعل فقط.</p>
       <div class="metaGrid">
@@ -603,6 +607,8 @@ var SITE_PARAMS=new URLSearchParams(location.search);
 var LANG=SITE_PARAMS.get("lang")==="en"?"en":"ar";
 var SIM_WEIGHT=(function(){var w=parseInt(SITE_PARAMS.get("weight"),10);return isNaN(w)?70:Math.max(0,Math.min(100,w));})();
 var TRAINING_MODE=SITE_PARAMS.get("training")==="1";
+/* Admin → Defaults welcome-voice switch: on by default; welcome=0 hides only this button. */
+var WELCOME_VOICE_ENABLED=SITE_PARAMS.get("welcome")!=="0";
 function T(ar,en){return LANG==="ar"?ar:en;}
 function applyLang(){
   document.documentElement.lang=LANG;
@@ -611,9 +617,42 @@ function applyLang(){
   for(var i=0;i<els.length;i++){var v=els[i].getAttribute(LANG==="ar"?"data-ar":"data-en");if(v!==null)els[i].innerHTML=v;}
   ["langAr","langAr2"].forEach(function(id){document.getElementById(id).classList.toggle("sel",LANG==="ar");});
   ["langEn","langEn2"].forEach(function(id){document.getElementById(id).classList.toggle("sel",LANG==="en");});
-  renderRubric();renderActions();updatePreviewLabels();updateObjective();updateExitBtn();
+  renderRubric();renderActions();updatePreviewLabels();updateObjective();updateExitBtn();updateWelcomeBtn();
 }
-function setLang(l){LANG=l;applyLang();}
+function setLang(l){var changed=LANG!==l;LANG=l;applyLang();if(changed&&welcomePlaying)playWelcome();}
+/* Welcome/briefing voice (entry menu only): Arabic entrant hears
+   Arabic, English entrant hears English. No autoplay — starts only
+   from its toggle; switching language while playing restarts in the
+   new language; starting the test / leaving entry stops it. */
+var welcomeAudio=null,welcomePlaying=false;
+function welcomeSrc(){return LANG==="ar"?"/api/welcome-audio/welcome-driving-ar":"/api/welcome-audio/welcome-driving-en";}
+function updateWelcomeBtn(){
+  var b=document.getElementById("welcomeBtn");if(!b)return;
+  b.style.display=WELCOME_VOICE_ENABLED?"flex":"none";
+  if(!WELCOME_VOICE_ENABLED)return;
+  b.classList.toggle("playing",welcomePlaying);
+  b.setAttribute("aria-pressed",welcomePlaying?"true":"false");
+  b.innerHTML=welcomePlaying
+    ?'<span aria-hidden="true">⏹</span> '+(LANG==="ar"?"إيقاف صوت الترحيب":"Stop welcome voice")
+    :'<span aria-hidden="true">▶</span> '+(LANG==="ar"?"تشغيل صوت الترحيب":"Play welcome voice");
+}
+function stopWelcome(){
+  if(welcomeAudio){welcomeAudio.pause();try{welcomeAudio.currentTime=0;}catch(e){}}
+  welcomePlaying=false;updateWelcomeBtn();
+}
+function playWelcome(){
+  if(!WELCOME_VOICE_ENABLED)return;
+  /* Fresh element per play: swapping src on a reused element can
+     abort the English file load when switching language mid-play. */
+  if(welcomeAudio)welcomeAudio.pause();
+  welcomeAudio=document.createElement("audio");welcomeAudio.src=welcomeSrc();welcomeAudio.preload="auto";welcomeAudio.volume=1;welcomeAudio.setAttribute("playsinline","");welcomeAudio.style.display="none";document.body.appendChild(welcomeAudio);
+  welcomeAudio.onended=function(){welcomePlaying=false;updateWelcomeBtn();};
+  welcomeAudio.onerror=function(){welcomePlaying=false;updateWelcomeBtn();};
+  welcomePlaying=true;updateWelcomeBtn();
+  var p=welcomeAudio.play();
+  if(p&&p.catch)p.catch(function(){welcomePlaying=false;updateWelcomeBtn();});
+}
+document.getElementById("welcomeBtn").onclick=function(){if(welcomePlaying)stopWelcome();else playWelcome();};
 document.getElementById("langAr").onclick=function(){setLang("ar");};
 document.getElementById("langEn").onclick=function(){setLang("en");};
 document.getElementById("langAr2").onclick=function(){setLang("ar");if(state.phase==="result")renderResult();};
@@ -3533,11 +3572,12 @@ function step(dt){
     if(state.s>3340)renderActions();}
   ev.hudT=(ev.hudT||0)-dt;if(ev.hudT<=0){ev.hudT=.08;updateHUD();}
   ev.dashT-=dt;if(ev.dashT<=0){ev.dashT=.15;drawDash();}
+  /* Entry menu silent behind welcome voice: beds only in play phase. */
   if(engineGain){
-    engineGain.gain.value=state.prep.engine?.028+Math.abs(state.speed)*.00045:0;
+    engineGain.gain.value=(state.phase==="play"&&state.prep.engine)?.028+Math.abs(state.speed)*.00045:0;
     engineOsc.frequency.value=52+Math.abs(state.speed)*1.15+(input.gas?14:0);
   }
-  if(rainGain)rainGain.gain.value=wet?.05:0;
+  if(rainGain)rainGain.gain.value=(state.phase==="play"&&wet)?.05:0;
 }
 /* Low-speed contact (<=10 km/h) is a bump: stop, shake, -10 once per
    obstacle, journey continues. Faster is the mission-ending accident. */
@@ -4073,6 +4113,7 @@ function resetWorld(){
   drawDash();updateHUD();updateObjective();updatePreviewLabels();
 }
 function startTest(){
+  stopWelcome();
   ensureScene();
   audioInit();
   document.getElementById("previewBar").classList.remove("staged-hide");
@@ -4093,6 +4134,7 @@ function startTest(){
   resize();
 }
 function backToEntry(){
+  stopWelcome();
   resetWorld();state.phase="entry";
   document.getElementById("resultOverlay").classList.add("hidden");
   document.getElementById("entryOverlay").classList.remove("hidden");

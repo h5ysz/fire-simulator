@@ -33,6 +33,10 @@ export interface SimulatorDefaults {
   simulatorWeightPercent: number;
   /** Optional knowledge questions after the 3D simulator. */
   questionsEnabled: boolean;
+  /** Welcome/briefing voice in simulator entry menus. Default ON;
+   *  admin can switch it off for everyone from Admin → Defaults.
+   *  Trainees can still play/stop it themselves when it is on. */
+  welcomeVoiceEnabled: boolean;
   /** Random questions drawn per attempt (default 20; 0 = all). */
   questionsPerAttempt: number;
   /** Admin-edited post-simulator question bank (unlimited count,
@@ -54,6 +58,7 @@ export const DEFAULT_SIMULATOR_SETTINGS: SimulatorDefaults = {
   gradingMode: "graded",
   simulatorWeightPercent: DEFAULT_SIMULATOR_WEIGHT_PERCENT,
   questionsEnabled: false,
+  welcomeVoiceEnabled: true,
   questionsPerAttempt: DEFAULT_QUESTIONS_PER_ATTEMPT,
   sim3dQuestions: cloneSim3dQuestions(getSim3dQuestions("KITCHEN_OIL_FIRE")),
 };
@@ -124,6 +129,10 @@ export function normalizeSimulatorDefaults(input: unknown): SimulatorDefaults {
       typeof raw.questionsEnabled === "boolean"
         ? raw.questionsEnabled
         : DEFAULT_SIMULATOR_SETTINGS.questionsEnabled,
+    welcomeVoiceEnabled:
+      typeof raw.welcomeVoiceEnabled === "boolean"
+        ? raw.welcomeVoiceEnabled
+        : DEFAULT_SIMULATOR_SETTINGS.welcomeVoiceEnabled,
     // Stored junk falls back to the factory bank on load; the save
     // endpoint validates first and rejects malformed banks outright.
     questionsPerAttempt: normalizeQuestionsPerAttempt(raw.questionsPerAttempt),
