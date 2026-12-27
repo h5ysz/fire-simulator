@@ -83,10 +83,10 @@ describe("scene audio silent behind welcome voice (all 8)", () => {
 
 describe("welcome voice audio files", () => {
   it.each([
-    "src/lib/welcome-audio/welcome-fire-ar.ts",
-    "src/lib/welcome-audio/welcome-fire-en.ts",
-    "src/lib/welcome-audio/welcome-driving-ar.ts",
-    "src/lib/welcome-audio/welcome-driving-en.ts",
+    "src/lib/welcome-audio/welcome-fire-ar.txt",
+    "src/lib/welcome-audio/welcome-fire-en.txt",
+    "src/lib/welcome-audio/welcome-driving-ar.txt",
+    "src/lib/welcome-audio/welcome-driving-en.txt",
   ])("%s exists and is a plausible briefing size", (path) => {
     expect(existsSync(path)).toBe(true);
     const bytes = statSync(path).size;
