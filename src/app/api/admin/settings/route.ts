@@ -85,7 +85,7 @@ export async function PUT(request: Request) {
         entity: "SETTINGS",
         entityId: "simulator.defaults",
         entityRef: "simulator.defaults",
-        description: `Updated simulator defaults: pass ${defaults.passScore}%, ${defaults.maxAttempts} attempts, ${defaults.retakeCooldownHours}h cooldown, grading ${defaults.gradingMode}, simulator weight ${defaults.simulatorWeightPercent}%, questions ${defaults.questionsEnabled ? "on" : "off"} (${defaults.sim3dQuestions.length}, ${defaults.questionsPerAttempt === 0 ? "all" : defaults.questionsPerAttempt}/attempt)`,
+        description: `Updated simulator defaults: pass ${defaults.passScore}%, ${defaults.maxAttempts} attempts, ${defaults.retakeCooldownHours}h cooldown, grading ${defaults.gradingMode}, simulator weight ${defaults.simulatorWeightPercent}%, questions ${defaults.questionsEnabled ? "on" : "off"}, welcome voice ${defaults.welcomeVoiceEnabled ? "on" : "off"} (${defaults.sim3dQuestions.length}, ${defaults.questionsPerAttempt === 0 ? "all" : defaults.questionsPerAttempt}/attempt)`,
       },
     });
 

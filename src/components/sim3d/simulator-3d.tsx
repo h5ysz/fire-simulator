@@ -20,7 +20,9 @@ import {
   Info,
   LogOut,
   MousePointer2,
+  Play,
   RotateCcw,
+  Square,
   Settings,
   Volume2,
   VolumeX,
@@ -7113,6 +7115,9 @@ export interface Simulator3DProps {
    * to /simulations. Never a retry path.
    */
   onExit?: () => void;
+  /** Admin → Defaults welcome-voice switch (default on). Off hides
+   *  only the entry-menu play/stop button; other sounds stay. */
+  welcomeVoiceEnabled?: boolean;
 }
 
 export function Simulator3D({
@@ -7120,6 +7125,7 @@ export function Simulator3D({
   mode = "assessment",
   onFinish,
   onExit,
+  welcomeVoiceEnabled = true,
 }: Simulator3DProps) {
   const isAssessment = mode === "assessment";
   const isPanelRoom = scenarioCode === "ELECTRICAL_PANEL_FIRE";
@@ -7553,7 +7559,11 @@ export function Simulator3D({
     };
   }, [initAudio]);
 
+  // Welcome/briefing voice (entry menu only). Defined below once the
+  // language is known; this ref lets Exit stop it too.
+  const stopWelcomeRef = useRef<(() => void) | null>(null);
   const handleExit = useCallback(() => {
+    stopWelcomeRef.current?.();
     disposeAudio();
     if (document.pointerLockElement) document.exitPointerLock();
     try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); } catch { /* noop */ }
@@ -7561,6 +7571,88 @@ export function Simulator3D({
     else router.push("/simulations");
   }, [disposeAudio, onExit, router]);
   const { t, isAr, lang, setLang } = useI18n();
+
+  // Welcome/briefing voice: Arabic entrant hears Arabic, English
+  // entrant hears English, following the selected entry language.
+  // Starts only from its toggle button (no autoplay); switching
+  // language while it plays stops the old language at once and
+  // starts the new one from the beginning; starting the test,
+  // exiting, natural end and unmount all return it to stopped.
+  const welcomeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const welcomeFireAr = "/api/welcome-audio/welcome-fire-ar";
+  const welcomeFireEn = "/api/welcome-audio/welcome-fire-en";
+  const [welcomePlaying, setWelcomePlaying] = useState(false);
+  const welcomePlayingRef = useRef(false);
+  const stopWelcome = useCallback(() => {
+    const audio = welcomeAudioRef.current;
+    if (audio) {
+      audio.pause();
+      try { audio.currentTime = 0; } catch { /* not loaded yet */ }
+    }
+    welcomePlayingRef.current = false;
+    setWelcomePlaying(false);
+  }, []);
+  stopWelcomeRef.current = stopWelcome;
+  const playWelcome = useCallback((src: string) => {
+    // A fresh element per play: reusing one element and swapping src
+    // (Arabic -> English while playing) can abort the new file's load
+    // before it starts, leaving English silent.
+    const previous = welcomeAudioRef.current;
+    if (previous) previous.pause();
+    const audio = document.createElement("audio");
+    audio.src = src;
+    audio.preload = "auto";
+    audio.volume = 1;
+    audio.setAttribute("playsinline", "");
+    audio.style.display = "none";
+    document.body.appendChild(audio);
+    audio.onended = () => {
+      if (welcomeAudioRef.current !== audio) return;
+      welcomePlayingRef.current = false;
+      setWelcomePlaying(false);
+    };
+    audio.onerror = () => {
+      if (welcomeAudioRef.current !== audio) return;
+      welcomePlayingRef.current = false;
+      setWelcomePlaying(false);
+    };
+    welcomeAudioRef.current = audio;
+    welcomePlayingRef.current = true;
+    setWelcomePlaying(true);
+    const started = audio.play();
+    if (started) {
+      started.catch(() => {
+        if (welcomeAudioRef.current !== audio) return;
+        welcomePlayingRef.current = false;
+        setWelcomePlaying(false);
+      });
+    }
+  }, []);
+  const toggleWelcome = useCallback(() => {
+    if (!welcomeVoiceEnabled) { stopWelcome(); return; }
+    if (welcomePlayingRef.current) stopWelcome();
+    else playWelcome(lang === "ar" ? welcomeFireAr : welcomeFireEn);
+  }, [lang, playWelcome, stopWelcome, welcomeVoiceEnabled, welcomeFireAr, welcomeFireEn]);
+  const welcomeLangRef = useRef(lang);
+  useEffect(() => {
+    if (welcomeLangRef.current === lang) return;
+    welcomeLangRef.current = lang;
+    if (welcomePlayingRef.current) {
+      playWelcome(lang === "ar" ? welcomeFireAr : welcomeFireEn);
+    }
+  }, [lang, playWelcome, welcomeFireAr, welcomeFireEn]);
+  useEffect(
+    () => () => {
+      const audio = welcomeAudioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute("src");
+      }
+      welcomePlayingRef.current = false;
+    },
+    [],
+  );
+
   const isArRef = useRef(isAr);
   isArRef.current = isAr;
   const room: Sim3dRoomConfig =
@@ -9262,6 +9354,7 @@ export function Simulator3D({
   }, [breakWindow, callFireService, driveForklift, evacuateCustomers, handleFlammables, headcount, isolateEnergy, isolateHeat, isolatePower, liftExtinguisher, moveVehicle, openPanel, raiseAlarm, raiseShutter, reportMissing, requestControl, shoutArchive, shoutWorkers, squeezeStart, sweepArchiveRooms, toggleArchiveDoor, useLift, withdraw]);
 
   const startRun = useCallback(() => {
+    stopWelcome();
     enterFullscreen();
     initAudio();
     // Audible confirmation inside the start gesture itself, so the
@@ -9311,7 +9404,7 @@ export function Simulator3D({
               "نبّه الجميع وأخلِ المطبخ. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
             ),
     }));
-  }, [enterFullscreen, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, roomKind, sndClick, t]);
+  }, [enterFullscreen, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, roomKind, sndClick, stopWelcome, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
@@ -11496,7 +11589,11 @@ export function Simulator3D({
       }
 
       // Audio bed levels (prototype formulas in setAudioLevels).
-      if (!game.finished) {
+      // Entry menu stays silent behind the welcome voice: scene beds
+      // (fire rumble/crackle/spray) only sound once the test starts.
+      if (!game.started) {
+        setAudioLevels(false, 0, 99, 0);
+      } else if (!game.finished) {
         const dischargingNow =
           game.started &&
           game.squeezing &&
@@ -12387,6 +12484,22 @@ export function Simulator3D({
                 {t(`Mission duration: ${formatTime(room.scenarioSeconds)}`, `مدة المهمة: ${formatTime(room.scenarioSeconds)}`)}
                 {isAssessment ? t(" · One attempt only", " · محاولة واحدة فقط") : ""}
               </p>
+              {welcomeVoiceEnabled && (
+              <button
+                type="button"
+                onClick={toggleWelcome}
+                aria-pressed={welcomePlaying}
+                className={cn(
+                  "flex min-h-[44px] w-full items-center justify-center gap-2 border-[1.5px] px-4 text-[15px] font-black text-white transition-colors",
+                  welcomePlaying
+                    ? "border-[#ff9a86] bg-[rgba(150,24,14,.75)] active:bg-[rgba(180,30,18,.9)]"
+                    : "border-[#4ade80]/70 bg-[rgba(16,80,40,.5)] active:bg-[rgba(16,80,40,.85)]",
+                )}
+              >
+                {welcomePlaying ? <Square className="h-4 w-4 shrink-0 fill-current" /> : <Play className="h-4 w-4 shrink-0 fill-current" />}
+                {welcomePlaying ? t("Stop welcome voice", "إيقاف صوت الترحيب") : t("Play welcome voice", "تشغيل صوت الترحيب")}
+              </button>
+              )}
               <button
                 type="button"
                 onClick={startRun}
@@ -12394,20 +12507,22 @@ export function Simulator3D({
               >
                 {t("Start test", "بدء الاختبار")}
               </button>
-              <button
-                type="button"
-                onClick={() => setShowRubric(true)}
-                className="min-h-[44px] w-full border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-4 text-base font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)]"
-              >
-                {t("How scoring works", "طريقة احتساب الدرجات")}
-              </button>
-              <button
-                type="button"
-                onClick={handleExit}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 border-[1.5px] border-white/50 bg-transparent px-5 text-base font-black text-white active:bg-[rgba(200,30,30,.85)]"
-              >
-                <LogOut className="h-5 w-5" /> {t("Exit", "خروج")}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRubric(true)}
+                  className="min-h-[44px] w-full border-[1.5px] border-[rgba(255,176,58,.65)] bg-transparent px-2 text-[14px] font-black text-[#ffd9a8] active:bg-[rgba(255,140,30,.18)] sm:text-base"
+                >
+                  {t("How scoring works", "طريقة احتساب الدرجات")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExit}
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 border-[1.5px] border-white/50 bg-transparent px-2 text-[14px] font-black text-white active:bg-[rgba(200,30,30,.85)] sm:text-base"
+                >
+                  <LogOut className="h-5 w-5 shrink-0" /> {t("Exit", "خروج")}
+                </button>
+              </div>
             </div>
           </div>
         </div>

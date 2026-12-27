@@ -1057,6 +1057,28 @@ export function AdminClient({
                       )}
                 </label>
 
+                <label className="flex items-start gap-2 rounded-lg border border-line-soft px-3 py-2.5 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={defaults.welcomeVoiceEnabled}
+                    onChange={(event) =>
+                      setDefaults((current) => ({ ...current, welcomeVoiceEnabled: event.target.checked }))
+                    }
+                    className="mt-0.5 accent-[#ff6b2c]"
+                  />
+                  <span>
+                    <span className="block font-bold text-white">
+                      {t("Welcome voice before the test", "صوت الترحيب قبل الاختبار")}
+                    </span>
+                    <span className="mt-0.5 block leading-5 subtle">
+                      {t(
+                        "On by default. Trainees see a play/stop button in the simulator entry menu (Arabic or English, following their language) and can stop it themselves. Switch it off here to hide it for everyone in all fire rooms and Defensive Driving — other simulator sounds are not affected.",
+                        "مفعّل افتراضيًا. يرى المتدرب زر تشغيل/إيقاف في قائمة دخول المحاكي (عربي أو إنجليزي حسب لغته) ويقدر يوقفه بنفسه. أوقفه من هنا ليختفي عن الجميع في كل غرف الحريق والقيادة الوقائية — ولا تتأثر أصوات المحاكي الأخرى.",
+                      )}
+                    </span>
+                  </span>
+                </label>
+
                 <div className="rounded-lg border border-line-soft px-3 py-2.5">
                   <label className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
                     <span className="font-bold text-white">

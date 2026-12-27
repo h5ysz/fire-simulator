@@ -52,6 +52,7 @@ interface StartClaimResponse {
   questions?: PublicQuestion[];
   gradingMode?: GradingMode;
   simulatorWeightPercent?: number;
+  welcomeVoiceEnabled?: boolean;
 }
 
 interface SubmitResponse {
@@ -88,6 +89,7 @@ export function Sim3dRunner({
   const [gradingMode, setGradingMode] = useState<GradingMode>("graded");
   const [simulatorWeight, setSimulatorWeight] = useState(70);
   const [questionsExpected, setQuestionsExpected] = useState(false);
+  const [welcomeVoiceEnabled, setWelcomeVoiceEnabled] = useState(true);
   const [questionsReady, setQuestionsReady] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
   const payloadRef = useRef<Pick<Simulator3DFinishPayload, "events" | "endedBy"> | null>(null);
@@ -102,6 +104,9 @@ export function Sim3dRunner({
       if (result.gradingMode) setGradingMode(result.gradingMode);
       if (typeof result.simulatorWeightPercent === "number") {
         setSimulatorWeight(result.simulatorWeightPercent);
+      }
+      if (typeof result.welcomeVoiceEnabled === "boolean") {
+        setWelcomeVoiceEnabled(result.welcomeVoiceEnabled);
       }
       if (typeof result.questionsExpected === "boolean") {
         setQuestionsExpected(result.questionsExpected);
@@ -483,7 +488,7 @@ export function Sim3dRunner({
       {isDriving ? (
         <iframe
           title="Defensive Driving Simulator — محاكي القيادة الوقائية"
-          src={`/driving-simulator.html?mode=${preview ? "preview" : "assessment"}&lang=${lang}&weight=${simulatorWeight}${gradingMode === "training" ? "&training=1" : ""}`}
+          src={`/driving-simulator.html?mode=${preview ? "preview" : "assessment"}&lang=${lang}&weight=${simulatorWeight}${gradingMode === "training" ? "&training=1" : ""}${welcomeVoiceEnabled ? "" : "&welcome=0"}`}
           className="fixed inset-0 z-[60] h-[100dvh] w-full border-0 bg-[#0a1220]"
           allow="fullscreen"
         />
@@ -491,6 +496,7 @@ export function Sim3dRunner({
       <Simulator3DLoader
         scenarioCode={scenarioCode}
         mode={preview ? "preview" : "assessment"}
+        welcomeVoiceEnabled={welcomeVoiceEnabled}
         onFinish={onFinish}
         onExit={
           preview
