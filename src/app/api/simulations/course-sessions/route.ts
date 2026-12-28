@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     if (auth.user.role === "TRAINEE") return fail("Staff only", 403, "FORBIDDEN");
     const { searchParams } = new URL(request.url);
     return ok(await listCourseSessions(auth.user, {
-      date: searchParams.get("date"), course: searchParams.get("course"), period: searchParams.get("period"),
+      date: searchParams.get("date"), from: searchParams.get("from"), to: searchParams.get("to"), course: searchParams.get("course"), period: searchParams.get("period"),
     }));
   });
 }
