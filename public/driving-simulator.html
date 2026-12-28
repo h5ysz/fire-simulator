@@ -2012,6 +2012,21 @@ function makeTurnAprons(asphaltMat){
 }
 function buildScene(){
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+  /* WebGL context loss (GPU reset on rotate/fullscreen/memory
+     pressure on weak phones) otherwise leaves the last frame stuck
+     forever while the journey clock runs. preventDefault lets the
+     browser restore it; frame() pauses while ctxLost. */
+  var loseContextExt=renderer.getContext().getExtension("WEBGL_lose_context");
+  renderer.domElement.addEventListener("webglcontextlost",function(e){
+    e.preventDefault();window.__ctxLost=true;clearInputs();
+    setTimeout(function(){try{
+      if(loseContextExt)loseContextExt.restoreContext();
+      else renderer.forceContextRestore();
+    }catch(_){/* browser restores */}},350);
+  });
+  renderer.domElement.addEventListener("webglcontextrestored",function(){
+    window.__ctxLost=false;lastResizeW=0;lastResizeH=0;lastT=performance.now();resize();
+  });
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
   document.getElementById("scene").appendChild(renderer.domElement);
@@ -2615,17 +2630,21 @@ function applyQuality(){
   if(!renderer)return;
   var dpr=window.devicePixelRatio||1;
   var dyn=(typeof dynScale==="number"?dynScale:1);
-  if(quality==="high"){renderer.setPixelRatio(Math.min(dpr,2)*dyn);renderer.shadowMap.enabled=true;}
-  else if(quality==="med"){renderer.setPixelRatio(Math.min(dpr,1.5)*dyn);renderer.shadowMap.enabled=true;}
-  else{renderer.setPixelRatio(1*dyn);renderer.shadowMap.enabled=false;}
+  if(quality==="high"){renderer.setPixelRatio(Math.min(dpr,2)*dyn);if(!window.__firstFrame)renderer.shadowMap.enabled=true;}
+  else if(quality==="med"){renderer.setPixelRatio(Math.min(dpr,1.5)*dyn);if(!window.__firstFrame)renderer.shadowMap.enabled=true;}
+  else{renderer.setPixelRatio(1*dyn);if(!window.__firstFrame)renderer.shadowMap.enabled=false;}
+  lastResizeW=0;lastResizeH=0;
   if(npc.sun)npc.sun.castShadow=quality!=="low";
   resize();
 }
+var lastResizeW=0,lastResizeH=0;
 function resize(){
   if(!renderer)return;
   var vv=window.visualViewport;
   var w=Math.round(vv&&vv.width?vv.width:window.innerWidth);
   var h=Math.round(vv&&vv.height?vv.height:window.innerHeight);
+  if(w===lastResizeW&&h===lastResizeH)return;
+  lastResizeW=w;lastResizeH=h;
   renderer.setSize(w,h);
   var portrait=h>w;
   camera.aspect=w/h;
@@ -4404,6 +4423,7 @@ var camSmoothX=1.8,glanceSmooth=0,frameEmaMs=16.7,frameCount=0,dynScale=1;
 function frame(now){
   requestAnimationFrame(frame);
   if(!renderer||!scene||!camera)return;
+  if(window.__ctxLost){lastT=now;return;}
   try{
     var rawMs=now-lastT;
     var dt=Math.min(.05,rawMs/1000);lastT=now;
@@ -4502,6 +4522,7 @@ function frame(now){
     renderer.setScissorTest(false);
     renderer.setViewport(0,0,window.innerWidth,window.innerHeight);
     renderer.render(scene,camera);
+    window.__firstFrame=true;
     if(mirrorsOn&&mirrorCamL){
       cockpit.visible=false;
       [[mirrorCamL,"mirrorL",-1],[mirrorCamR,"mirrorR",1]].forEach(function(mc){
