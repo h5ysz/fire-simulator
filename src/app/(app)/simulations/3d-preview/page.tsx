@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getSessionUser } from "@/lib/auth/session";
 import { Simulator3DLoader } from "@/components/sim3d/simulator-loader";
+import { DrivingPreviewFrame } from "@/components/sim3d/driving-preview-frame";
 import { loadSimulatorDefaults } from "@/lib/simulations/settings";
 
 // Staff-only preview of the interactive 3D simulators. Lives under the
@@ -213,11 +214,8 @@ export default async function Simulator3DPreviewPage({
           the default assessment mode — one attempt, no retry. Key
           remounts the scene cleanly when switching rooms. */}
       {activeRoom === "driving" ? (
-        <iframe
-          title="Defensive Driving Simulator — محاكي القيادة الوقائية"
+        <DrivingPreviewFrame
           src={`/driving-simulator.html?mode=preview&lang=${(await cookies()).get("fs_lang")?.value === "en" ? "en" : "ar"}${welcomeVoiceEnabled ? "" : "&welcome=0"}`}
-          className="h-[calc(100dvh-190px)] min-h-[540px] w-full rounded-2xl border-0 bg-[#0a1220] shadow-sm"
-          allow="fullscreen"
         />
       ) : (
         <Simulator3DLoader
