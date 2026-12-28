@@ -94,6 +94,10 @@ export function Sim3dRunner({
   const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
   const payloadRef = useRef<Pick<Simulator3DFinishPayload, "events" | "endedBy"> | null>(null);
   const inFlightRef = useRef(false);
+  // Exit pressed while the result is still saving: remember it, so the
+  // save completing moves straight on (questions or report) instead
+  // of leaving the trainee pressing a dead Exit on the result screen.
+  const exitRequestedRef = useRef(false);
   const claimStartedRef = useRef(false);
 
   const claim = useCallback(async () => {
@@ -156,7 +160,14 @@ export function Sim3dRunner({
         }
         setQuestions(result.questions);
         setQuestionsExpected(true);
-        if (fromSimulator) {
+        if (fromSimulator && exitRequestedRef.current) {
+          // Exit was already pressed while saving: honour it now by
+          // going straight to the questions — never past them.
+          exitRequestedRef.current = false;
+          setQuestionsReady(false);
+          setSubmitState("playing");
+          setPhase("questions");
+        } else if (fromSimulator) {
           // Keep the simulator result screen mounted and overlay the
           // clear next step (see below) — never yank the trainee
           // straight into questions, and never let Exit end the test
@@ -188,6 +199,33 @@ export function Sim3dRunner({
     }
   }, [attemptApi, resultPath, router]);
 
+  // Result-screen Exit, shared by the fire rooms and the driving
+  // iframe. Exit must always visibly leave the result: before
+  // finishing (intro screen) there is no result to submit — go
+  // straight to the exit destination. After finishing, exit never
+  // loses the result and never bypasses unanswered questions: it
+  // routes to the questions step, or (re)sends the result whose
+  // success navigates to the report. Pressed while the save is in
+  // flight, it is remembered and honoured the moment saving ends.
+  const handleExitRequest = useCallback(() => {
+    if (questionsReady) {
+      setQuestionsReady(false);
+      setSubmitState("playing");
+      setPhase("questions");
+    } else if (!payloadRef.current) {
+      router.push(exitPath);
+      router.refresh();
+    } else if (submitState === "done") {
+      router.push(resultPath);
+      router.refresh();
+    } else if (inFlightRef.current) {
+      exitRequestedRef.current = true;
+    } else {
+      exitRequestedRef.current = true;
+      void submit(true);
+    }
+  }, [questionsReady, submitState, submit, router, exitPath, resultPath]);
+
   // Defensive Driving: exact port of the approved in-chat simulator
   // (public/driving-simulator.html) in an iframe; it posts its
   // deduction log back and the server re-scores it like every room.
@@ -205,19 +243,7 @@ export function Sim3dRunner({
       } | null;
       if (!data || typeof data !== "object") return;
       if (data.type === "gcc-driving-exit") {
-        if (questionsReady) {
-          setQuestionsReady(false);
-          setSubmitState("playing");
-          setPhase("questions");
-        } else if (!payloadRef.current) {
-          router.push(exitPath);
-          router.refresh();
-        } else if (submitState === "done") {
-          router.push(resultPath);
-          router.refresh();
-        } else if (!inFlightRef.current) {
-          void submit(true);
-        }
+        handleExitRequest();
         return;
       }
       if (data.type !== "gcc-driving-finish" || preview) return;
@@ -253,7 +279,7 @@ export function Sim3dRunner({
     };
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
-  }, [isDriving, preview, questionsReady, submitState, submit, router, exitPath, resultPath]);
+  }, [isDriving, preview, handleExitRequest, submit]);
 
   const onFinish = useCallback(
     (payload: Simulator3DFinishPayload) => {
@@ -501,31 +527,7 @@ export function Sim3dRunner({
         onExit={
           preview
             ? undefined // simulator default: back to /simulations
-            : () => {
-                // Exit must always leave. Before finishing (intro
-                // screen) there is no result to submit — go straight
-                // to the exit destination. After finishing, exit
-                // never loses the result: if stored, go to the
-                // report; if submit pending/failed, (re)send it and
-                // its success navigates to the report.
-                if (questionsReady) {
-                  // Exit must NOT bypass unanswered questions: it
-                  // routes to the questions step instead of leaving.
-                  setQuestionsReady(false);
-                  setSubmitState("playing");
-                  setPhase("questions");
-                } else if (!payloadRef.current) {
-                  router.push(exitPath);
-                  router.refresh();
-                } else if (submitState === "done") {
-                  router.push(resultPath);
-                  router.refresh();
-                } else if (!inFlightRef.current) {
-                  void submit(true);
-                }
-                // else: submit already in flight — its success
-                // navigation to the report is the exit.
-              }
+            : handleExitRequest
         }
       />
       )}

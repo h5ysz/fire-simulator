@@ -4617,17 +4617,23 @@ window.SIM={getState:function(){return state;},start:startTest};
 <script id="gcc-site-bridge">
 (function(){
   var params=new URLSearchParams(location.search);
-  var preview=params.get("mode")==="preview";
+  var mode=params.get("mode");
+  var preview=mode==="preview";
+  // No mode = standalone copy (in-chat preview): there is no parent
+  // page listening for exit/finish messages, so Exit keeps its
+  // built-in back-to-entry behaviour instead of posting into the void
+  // and leaving the result screen stuck. The site always passes
+  // mode=preview|assessment when it embeds this file.
+  var standalone=!mode;
   // Assessment: no trainer preview tools / restart for trainees.
+  // (Standalone copies hide them too; only Exit differs, above.)
   if(!preview){
     var pt=document.getElementById("previewToggle"); if(pt)pt.style.display="none";
     var rb=document.getElementById("restartBtn"); if(rb)rb.style.display="none";
-  } else {
-    var eb=document.getElementById("exitResultBtn"); if(eb)eb.style.display="none";
   }
   var sent=false;
   var origFinish=window.finishMission;
-  if(typeof origFinish==="function"){
+  if(typeof origFinish==="function"&&!standalone){
     window.finishMission=function(kind){
       origFinish(kind);
       if(preview||sent)return; sent=true;
@@ -4640,7 +4646,10 @@ window.SIM={getState:function(){return state;},start:startTest};
     };
   }
   var exitBtn=document.getElementById("exitResultBtn");
-  if(exitBtn&&!preview){
+  if(exitBtn&&!standalone){
+    // Preview and assessment both exit through the parent page,
+    // which navigates (chooser / questions / report). Standalone
+    // keeps backToEntry from the main script.
     exitBtn.onclick=function(){try{parent.postMessage({type:"gcc-driving-exit"},"*");}catch(e){}};
   }
 })();

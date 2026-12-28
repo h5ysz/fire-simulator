@@ -7562,14 +7562,21 @@ export function Simulator3D({
   // Welcome/briefing voice (entry menu only). Defined below once the
   // language is known; this ref lets Exit stop it too.
   const stopWelcomeRef = useRef<(() => void) | null>(null);
+  // Preview Exit must visibly leave the result even where there is no
+  // page to navigate to (the in-chat preview copies): resetting to the
+  // entry menu is the exit there, and on the site the navigation below
+  // then takes the trainer back to /simulations as before. Defined
+  // below with restart; this ref lets Exit reach it.
+  const restartRef = useRef<(() => void) | null>(null);
   const handleExit = useCallback(() => {
     stopWelcomeRef.current?.();
     disposeAudio();
     if (document.pointerLockElement) document.exitPointerLock();
     try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); } catch { /* noop */ }
+    if (mode === "preview") restartRef.current?.();
     if (onExit) onExit();
     else router.push("/simulations");
-  }, [disposeAudio, onExit, router]);
+  }, [disposeAudio, mode, onExit, router]);
   const { t, isAr, lang, setLang } = useI18n();
 
   // Welcome/briefing voice: Arabic entrant hears Arabic, English
@@ -9426,6 +9433,7 @@ export function Simulator3D({
     setHud({ ...INITIAL_HUD, tier: hud.tier });
     setRunId((id) => id + 1);
   }, [disposeAudio, hud.tier, isChoiceRoom, mode]);
+  restartRef.current = restart;
 
   const changeQuality = useCallback((setting: QualitySetting) => {
     setQualitySetting(setting);
