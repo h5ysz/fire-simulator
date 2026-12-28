@@ -7755,6 +7755,14 @@ export function Simulator3D({
   // bottom action grid, compact top bars, wider vertical FOV —
   // instead of squeezed landscape buttons. Landscape unchanged.
   const [isPortrait, setIsPortrait] = useState(false);
+  // WebGL context loss (GPU reset under memory pressure, rotating or
+  // entering fullscreen on a weak phone) leaves the last frame stuck
+  // on screen while the HUD/timer keep running. Track it so the
+  // mission clock pauses and the trainee sees a resume prompt
+  // instead of a frozen picture (owner report 2026-12-29).
+  const [contextLost, setContextLost] = useState(false);
+  const contextLostRef = useRef(false);
+  const restoreContextRef = useRef<(() => void) | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Wide-but-controlled FOV for peripheral awareness (fire, extinguisher,
   // alarm, exit): ~80° desktop landscape, ~75° mobile, slider 65-95°.
@@ -9568,6 +9576,7 @@ export function Simulator3D({
     } catch { /* GPU name unavailable */ }
     const mobileUa = coarse || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
     let tier: QualityTier = !mobileUa && strongGpu ? "high" : "balanced";
+    let firstFrameDone = false;
     const applyQuality = (next: QualityTier) => {
       tier = next;
       const q = QUALITY[next];
@@ -9579,20 +9588,13 @@ export function Simulator3D({
       refs.ceilLight.intensity = (refs.ceilLight.userData.baseIntensity ?? 1.05) * q.light;
       refs.fillLight.intensity = (refs.fillLight.userData.baseIntensity ?? 0.32) * q.light;
       const shadows = q.shadowMap > 0;
-      if (renderer.shadowMap.enabled !== shadows) {
+      // Never flip renderer.shadowMap.enabled after the first frame:
+      // it recompiles every material's shader, which freezes weak
+      // phones for seconds when auto-quality steps down mid-test.
+      // Turning the shadow-casting light off (below) removes the
+      // shadow pass without any recompile.
+      if (renderer.shadowMap.enabled !== shadows && !firstFrameDone) {
         renderer.shadowMap.enabled = shadows;
-        refs.scene.traverse((obj) => {
-          const mesh = obj as THREE.Mesh;
-          if (mesh.material) {
-            (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => { m.needsUpdate = true; });
-          }
-        });
-        camera.traverse((obj) => {
-          const mesh = obj as THREE.Mesh;
-          if (mesh.material) {
-            (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => { m.needsUpdate = true; });
-          }
-        });
       }
       refs.ceilLight.castShadow = shadows;
       if (shadows) {
@@ -9612,17 +9614,68 @@ export function Simulator3D({
     applyQualityRef.current = applyQuality;
     applyQuality(qualitySettingRef.current === "auto" ? tier : qualitySettingRef.current);
 
+    let lastW = 0;
+    let lastH = 0;
+    let lastPortrait: boolean | null = null;
     const resize = () => {
       const w = mount.clientWidth || 1;
       const h = mount.clientHeight || 1;
+      // Rotation/fullscreen animations fire ResizeObserver many
+      // times; setSize reallocates the drawing buffer each call and
+      // layoutViewModel rebuilds hose geometry, so skip no-op sizes
+      // and only relayout when the orientation actually flips.
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      const portrait = w < h;
+      if (portrait !== lastPortrait) {
+        lastPortrait = portrait;
+        layoutViewModel();
+      }
     };
     resize();
     layoutViewModel();
-    const observer = new ResizeObserver(() => { resize(); layoutViewModel(); });
+    let resizeRaf = 0;
+    const observer = new ResizeObserver(() => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; resize(); });
+    });
     observer.observe(mount);
+
+    // WebGL context loss/restore: preventDefault lets the browser
+    // restore the context; without it the canvas stays frozen on
+    // the last frame forever. Pause the mission clock while lost
+    // (animate checks contextLostRef) and auto-request restore.
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLostRef.current = true;
+      setContextLost(true);
+      window.setTimeout(() => restoreContextRef.current?.(), 350);
+    };
+    const onContextRestored = () => {
+      contextLostRef.current = false;
+      setContextLost(false);
+      lastW = 0;
+      lastH = 0;
+      resize();
+      renderer.shadowMap.needsUpdate = true;
+    };
+    // Capture the extension BEFORE any loss: getExtension() after a
+    // loss (what forceContextRestore relies on) can return null, so
+    // the restore call would silently do nothing (verified by
+    // forcing a loss in a headless browser).
+    const loseContextExt = renderer.getContext().getExtension("WEBGL_lose_context");
+    restoreContextRef.current = () => {
+      try {
+        if (loseContextExt) loseContextExt.restoreContext();
+        else renderer.forceContextRestore();
+      } catch { /* browser restores on its own */ }
+    };
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
 
     // ── Desktop FPS control: Pointer Lock mouse-look ──
     // Clicking the canvas captures/hides the cursor; mouse movement
@@ -9806,6 +9859,12 @@ export function Simulator3D({
 
     const animate = () => {
       raf = requestAnimationFrame(animate);
+      if (contextLostRef.current) {
+        // Frozen picture: do not advance the mission clock or game
+        // state against a trainee who cannot see anything.
+        clock.getDelta();
+        return;
+      }
       const dt = Math.min(clock.getDelta(), 0.05);
       const tNow = clock.elapsedTime;
 
@@ -11622,12 +11681,18 @@ export function Simulator3D({
       }
 
       renderer.render(refs.scene, camera);
+      firstFrameDone = true;
     };
     animate();
 
     return () => {
       cancelAnimationFrame(raf);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       observer.disconnect();
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+      contextLostRef.current = false;
+      restoreContextRef.current = null;
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -11741,6 +11806,21 @@ export function Simulator3D({
   return (
     <div ref={rootRef} data-sim-root className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[min(560px,100dvh)] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", playing && "fixed inset-0 z-[70] h-[100dvh] min-h-0 w-full touch-none overscroll-none rounded-none cursor-none [&_*]:cursor-none")}>
       <div ref={mountRef} className="absolute inset-0" />
+
+      {contextLost && (
+        <button
+          type="button"
+          onClick={() => restoreContextRef.current?.()}
+          className="absolute inset-0 z-[80] flex cursor-pointer flex-col items-center justify-center gap-2 bg-black/85 px-6 text-center"
+        >
+          <span className="text-lg font-bold text-white">
+            {t("Display interrupted — tap to resume", "توقّف العرض لحظة — اضغط للمتابعة")}
+          </span>
+          <span className="text-sm text-white/75">
+            {t("The timer is paused; your attempt is safe.", "المؤقّت متوقف ومحاولتك محفوظة.")}
+          </span>
+        </button>
+      )}
 
       {/* Heat vignette when too close (prototype #heat) */}
       {hud.started && !hud.finished && (
