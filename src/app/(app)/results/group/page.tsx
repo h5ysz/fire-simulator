@@ -227,10 +227,9 @@ function GroupReport() {
             </Select>
           </div>
           </div>
-          <div className="mt-4 grid gap-2 rounded-xl border border-line-soft bg-black/15 px-4 py-3 text-[13px] leading-6 text-slate-300 md:grid-cols-3">
+          <div className="mt-4 flex flex-wrap gap-x-10 gap-y-1 rounded-xl border border-line-soft bg-black/15 px-4 py-3 text-[13px] leading-6 text-slate-300">
             <p><strong className="text-slate-100">{t("Morning", "الصباحية")}:</strong> 08:00–14:00</p>
-            <p><strong className="text-slate-100">{t("Evening", "المسائية")}:</strong> 14:00–20:00 · {t("outside both stays listed", "وخارج الفترتين يبقى ظاهرًا")}</p>
-            <p>{t("Admin sees all trainees; each trainer sees only their own.", "المدير يرى جميع المتدربين؛ وكل مدرب يرى متدربيه فقط.")}</p>
+            <p><strong className="text-slate-100">{t("Evening", "المسائية")}:</strong> 14:00–20:00</p>
           </div>
         </div>
         {error && <div className="mb-4 rounded-xl border border-rose/35 bg-rose/10 px-4 py-3 text-sm text-rose">{error}</div>}
