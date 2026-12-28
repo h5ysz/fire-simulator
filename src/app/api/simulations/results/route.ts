@@ -5,7 +5,7 @@ import { passedForFinalScore, gradeForFinalScore, readWithdrawnStatus, resultSta
 import { trainerAttribution, trainerFilterKey, trainerOwnerId } from "@/lib/simulations/trainer-attribution";
 import { isAdmin } from "@/lib/simulations/ownership";
 import { buildCompanyWorkbook, companyQuestionsFromAnswers } from "@/lib/simulations/company-export";
-import { riyadhDayRange } from "@/lib/simulations/group-report";
+import { riyadhDateRange, riyadhDayRange } from "@/lib/simulations/group-report";
 import { rowMatchesPeriod } from "@/lib/simulations/course-session";
 import { ensureCourseSessionSchema } from "@/lib/db-migrate";
 import { normalizeDigits } from "@/lib/utils";
@@ -24,11 +24,14 @@ export async function GET(request: Request) {
     const format = searchParams.get("format");
     const search = normalizeDigits(searchParams.get("q")?.trim() ?? "").toLowerCase();
     const groupDate = searchParams.get("groupDate");
+    const groupFrom = searchParams.get("groupFrom") ?? groupDate;
+    const groupTo = searchParams.get("groupTo") ?? groupDate;
+    const isGroupReport = Boolean(groupFrom || groupTo);
     const sessionId = searchParams.get("sessionId");
     const period = searchParams.get("period");
-    if (groupDate || sessionId) await ensureCourseSessionSchema();
-    const groupRange = groupDate ? riyadhDayRange(groupDate) : null;
-    if (groupDate && !groupRange) return fail("Invalid group report date", 400, "VALIDATION");
+    if (isGroupReport || sessionId) await ensureCourseSessionSchema();
+    const groupRange = groupFrom && groupTo ? riyadhDateRange(groupFrom, groupTo) : null;
+    if (isGroupReport && !groupRange) return fail("Invalid group report date range", 400, "VALIDATION");
     // Admin-only trainer filter; a trainer's scope already limits them to
     // their own rows, so the parameter can never widen their view.
     const trainerId = isAdmin(auth.user) ? searchParams.get("trainerId") : null;
@@ -81,8 +84,8 @@ export async function GET(request: Request) {
         courseSession: { select: { id: true, course: true, period: true, sessionDate: true, trainer: { select: { fullName: true } } } },
         trainee: { select: { email: true, company: { select: { name: true, nameAr: true } } } },
       },
-      orderBy: { submittedAt: groupDate ? "asc" : "desc" },
-      ...(format === "xlsx" || trainerId || groupDate || search || outcome ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
+      orderBy: { submittedAt: isGroupReport ? "asc" : "desc" },
+      ...(format === "xlsx" || trainerId || isGroupReport || search || outcome ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
     });
 
     // Resolve which trainer each result belongs to (link creator first).
@@ -134,7 +137,7 @@ export async function GET(request: Request) {
           [row.traineeName, row.employeeId, row.nationalId, row.refNumber, row.scenario.title, row.scenario.titleAr, row.trainer.name]
             .some((value) => normalizeDigits(value ?? "").toLowerCase().includes(search)))
       : byOutcome;
-    const byPeriod = groupDate && period ? bySearch.filter((row) => rowMatchesPeriod(row, period)) : bySearch;
+    const byPeriod = isGroupReport && period ? bySearch.filter((row) => rowMatchesPeriod(row, period)) : bySearch;
     const rows = trainerId ? byPeriod.filter((row) => trainerFilterKey(row.trainer) === trainerId) : byPeriod;
 
     if (format === "xlsx") {
@@ -162,6 +165,6 @@ export async function GET(request: Request) {
     }
 
     const { skip, pageSize } = pageParams(request.url);
-    return ok(groupDate ? rows : trainerId || search || outcome ? rows.slice(skip, skip + pageSize) : rows);
+    return ok(isGroupReport ? rows : trainerId || search || outcome ? rows.slice(skip, skip + pageSize) : rows);
   });
 }

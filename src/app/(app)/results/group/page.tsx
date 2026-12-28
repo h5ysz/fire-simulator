@@ -36,7 +36,9 @@ interface SessionOption {
 function GroupReport() {
   const { t, isAr } = useI18n();
   const params = useSearchParams();
-  const [date, setDate] = useState(todayInRiyadh());
+  const today = todayInRiyadh();
+  const [fromDate, setFromDate] = useState(`${today.slice(0, 8)}01`);
+  const [toDate, setToDate] = useState(today);
   const [course, setCourse] = useState(params.get("course") === "DRIVING" || params.get("course") === "FIRE" ? params.get("course")! : "ALL");
   const [period, setPeriod] = useState("ALL");
   const [sessionId, setSessionId] = useState("ALL");
@@ -47,18 +49,18 @@ function GroupReport() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!date) {
-      // Cleared date must never fall back to an all-time report.
+    if (!fromDate || !toDate || fromDate > toDate) {
+      // Cleared/reversed range must never fall back to an all-time report.
       setRows([]);
       setSelectedIds(new Set());
       setLoading(false);
-      setError(t("Choose a day first.", "اختر اليوم أولًا."));
+      setError(t("Choose a valid date range: from date must be on or before to date.", "اختر نطاق تاريخ صحيحًا: تاريخ البداية قبل تاريخ النهاية أو مساويًا له."));
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const query = new URLSearchParams({ groupDate: date });
+      const query = new URLSearchParams({ groupFrom: fromDate, groupTo: toDate });
       if (course !== "ALL") query.set("course", course);
       if (sessionId !== "ALL") query.set("sessionId", sessionId);
       if (period !== "ALL") query.set("period", period);
@@ -70,20 +72,20 @@ function GroupReport() {
     } finally {
       setLoading(false);
     }
-  }, [course, date, period, sessionId, t]);
+  }, [course, fromDate, period, sessionId, t, toDate]);
 
   useEffect(() => { void load(); }, [load]);
 
-  // Exact sittings for this day/course (admin: all trainers; trainer: own).
+  // Exact sittings inside the chosen range (admin: all; trainer: own).
   useEffect(() => {
-    if (!date) { setSessions([]); return; }
-    const query = new URLSearchParams({ date });
+    if (!fromDate || !toDate || fromDate > toDate) { setSessions([]); return; }
+    const query = new URLSearchParams({ from: fromDate, to: toDate });
     if (course !== "ALL") query.set("course", course);
     api.get<SessionOption[]>(`/api/simulations/course-sessions?${query.toString()}`)
       .then(setSessions)
       .catch(() => setSessions([]));
-  }, [course, date]);
-  useEffect(() => { setSessionId("ALL"); }, [course, date]);
+  }, [course, fromDate, toDate]);
+  useEffect(() => { setSessionId("ALL"); }, [course, fromDate, toDate]);
 
   // Periods follow the actual course windows: morning 08:00-14:00,
   // evening 14:00-20:00 (Riyadh completion time); outside both is kept
@@ -131,16 +133,17 @@ function GroupReport() {
     : timeLabel(cluster.start ?? cluster.end);
   const clusterLabel = (cluster: GroupCluster<Row>) => cluster.session
     ? `${cluster.session.course === "DRIVING" ? t("🚗 Defensive Driving", "🚗 القيادة الوقائية") : t("🔥 Fire Safety", "🔥 سلامة الحرائق")} · ${cluster.session.period === "MORNING" ? t("Morning session", "جلسة صباحية") : t("Evening session", "جلسة مسائية")} · ${cluster.session.sessionDate}${cluster.session.trainerName ? ` · ${cluster.session.trainerName}` : ""} · ${t("actual", "فعليًا")} ${rangeLabel(cluster)}`
-    : `${kindLabel(cluster.kind)} · ${t("actual", "فعليًا")} ${rangeLabel(cluster)}`;
+    : `${cluster.date ?? ""} · ${kindLabel(cluster.kind)} · ${t("actual", "فعليًا")} ${rangeLabel(cluster)}`;
   const periodLabel = selectedKind
-    ? visibleClusters.map(clusterLabel).join(" · ")
+    ? `${kindLabel(selectedKind)} · ${visibleClusters.length} ${t("sessions/days", "جلسة/يوم")}`
     : clusters.length > 0
-      ? `${t("All periods", "كل الفترات")} (${clusters.map(clusterLabel).join(" · ")})`
+      ? `${t("All periods", "كل الفترات")} · ${clusters.length} ${t("sessions/days", "جلسة/يوم")}`
       : t("All periods", "كل الفترات");
-  const dateLabel = date
-    ? new Intl.DateTimeFormat(isAr ? "ar-SA" : "en-GB", { dateStyle: "full", timeZone: "Asia/Riyadh" })
-        .format(new Date(`${date}T12:00:00+03:00`))
-    : t("No day chosen", "لم يُختر يوم");
+  const fullDate = (value: string) => new Intl.DateTimeFormat(isAr ? "ar-SA" : "en-GB", { dateStyle: "full", timeZone: "Asia/Riyadh" })
+    .format(new Date(`${value}T12:00:00+03:00`));
+  const dateLabel = fromDate && toDate
+    ? fromDate === toDate ? fullDate(fromDate) : `${t("From", "من")} ${fullDate(fromDate)} ${t("to", "إلى")} ${fullDate(toDate)}`
+    : t("No date range chosen", "لم يُختر نطاق تاريخ");
 
   // Print / Save-as-PDF share the browser print flow (A4 landscape via CSS);
   // the document title becomes the suggested PDF filename.
@@ -148,7 +151,7 @@ function GroupReport() {
     const coursePart = course === "DRIVING" ? "القيادة-الوقائية" : course === "FIRE" ? "سلامة-الحرائق" : "كل-الدورات";
     const periodPart = selectedKind === "MORNING" ? "صباحية" : selectedKind === "EVENING" ? "مسائية" : selectedKind === "OUTSIDE" ? "خارج-الفترتين" : "كل-الفترات";
     const previousTitle = document.title;
-    document.title = `تقرير-جماعي-${date}-${coursePart}-${periodPart}`;
+    document.title = `تقرير-جماعي-${fromDate}-إلى-${toDate}-${coursePart}-${periodPart}`;
     const restore = () => { document.title = previousTitle; window.removeEventListener("afterprint", restore); };
     window.addEventListener("afterprint", restore);
     window.print();
@@ -160,7 +163,7 @@ function GroupReport() {
       <div className="no-print">
         <SectionTitle
           title={t("Group report", "تقرير جماعي")}
-          subtitle={t("Choose the day and course, then print one report for all trainees.", "اختر اليوم والدورة، ثم اطبع تقريرًا واحدًا لجميع المتدربين.")}
+          subtitle={t("Choose a date range and course, then print one report for all trainees.", "اختر نطاق التاريخ والدورة، ثم اطبع تقريرًا واحدًا لجميع المتدربين.")}
           action={
             <div className="flex flex-wrap gap-2">
               <Link href="/results" className="inline-flex items-center gap-2 rounded-xl border border-line px-3.5 py-2.5 text-sm font-semibold text-slate-300 hover:text-white">
@@ -178,10 +181,20 @@ function GroupReport() {
             </div>
           }
         />
-        <div className="panel mb-4 grid gap-3 p-4 sm:grid-cols-[180px_220px_220px_260px_auto] sm:items-end">
+        <div className="panel mb-4 p-4">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-400">{t("Quick range", "نطاق سريع")}:</span>
+            <button type="button" onClick={() => { setFromDate(today); setToDate(today); }} className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-ember hover:text-white">{t("Today", "اليوم")}</button>
+            <button type="button" onClick={() => { setFromDate(`${today.slice(0, 8)}01`); setToDate(today); }} className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-ember hover:text-white">{t("This month", "هذا الشهر")}</button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[170px_170px_210px_230px_minmax(240px,1fr)] lg:items-end">
           <div>
-            <Label>{t("Day", "اليوم")}</Label>
-            <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+            <Label>{t("From date", "من تاريخ")}</Label>
+            <Input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} />
+          </div>
+          <div>
+            <Label>{t("To date", "إلى تاريخ")}</Label>
+            <Input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} />
           </div>
           <div>
             <Label>{t("Course", "الدورة")}</Label>
@@ -208,14 +221,17 @@ function GroupReport() {
               <option value="ALL">{t("All sessions", "كل الجلسات")}</option>
               {sessions.map((session) => (
                 <option key={session.id} value={session.id}>
-                  {session.course === "DRIVING" ? t("🚗 Driving", "🚗 قيادة") : t("🔥 Fire", "🔥 حريق")} · {session.period === "MORNING" ? t("Morning", "صباحية") : t("Evening", "مسائية")} · {session.trainerName} ({session.traineeCount}){session.status === "OPEN" ? ` · ${t("open", "مفتوحة")}` : ""}
+                  {session.sessionDate} · {session.course === "DRIVING" ? t("🚗 Driving", "🚗 قيادة") : t("🔥 Fire", "🔥 حريق")} · {session.period === "MORNING" ? t("Morning", "صباحية") : t("Evening", "مسائية")} · {session.trainerName} ({session.traineeCount}){session.status === "OPEN" ? ` · ${t("open", "مفتوحة")}` : ""}
                 </option>
               ))}
             </Select>
           </div>
-          <p className="text-xs text-slate-400">
-            {t("Morning course 08:00–14:00, evening 14:00–20:00 by completion time; results outside both windows stay listed as outside. Admin sees all trainees; each trainer sees only their own.", "الدورة الصباحية 08:00–14:00 والمسائية 14:00–20:00 حسب وقت الإكمال؛ والنتائج خارج الفترتين تبقى ظاهرة. المدير يرى جميع المتدربين؛ وكل مدرب يرى متدربيه فقط.")}
-          </p>
+          </div>
+          <div className="mt-4 grid gap-2 rounded-xl border border-line-soft bg-black/15 px-4 py-3 text-[13px] leading-6 text-slate-300 md:grid-cols-3">
+            <p><strong className="text-slate-100">{t("Morning", "الصباحية")}:</strong> 08:00–14:00</p>
+            <p><strong className="text-slate-100">{t("Evening", "المسائية")}:</strong> 14:00–20:00 · {t("outside both stays listed", "وخارج الفترتين يبقى ظاهرًا")}</p>
+            <p>{t("Admin sees all trainees; each trainer sees only their own.", "المدير يرى جميع المتدربين؛ وكل مدرب يرى متدربيه فقط.")}</p>
+          </div>
         </div>
         {error && <div className="mb-4 rounded-xl border border-rose/35 bg-rose/10 px-4 py-3 text-sm text-rose">{error}</div>}
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -272,7 +288,7 @@ function GroupReport() {
             <p className="p-8 text-center text-sm subtle">{t("Loading…", "جارٍ التحميل…")}</p>
           ) : visibleRows.length === 0 ? (
             <p className="p-8 text-center text-sm subtle">
-              {t("No trainee results on this day for this course and period.", "لا توجد نتائج متدربين في هذا اليوم لهذه الدورة والفترة.")}
+              {t("No trainee results in this date range for this course and period.", "لا توجد نتائج متدربين في نطاق التاريخ هذا لهذه الدورة والفترة.")}
             </p>
           ) : (
             <table className="group-report-table w-full min-w-[980px] border-collapse text-[12px]">

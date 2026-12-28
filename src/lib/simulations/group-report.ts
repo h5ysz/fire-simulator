@@ -13,6 +13,20 @@ export function todayInRiyadh(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** Inclusive Asia/Riyadh calendar-date range: from 00:00 to the day after `to`. */
+export function riyadhDateRange(from: string, to: string): { gte: Date; lt: Date } | null {
+  const first = riyadhDayRange(from);
+  const last = riyadhDayRange(to);
+  if (!first || !last || from > to) return null;
+  return { gte: first.gte, lt: last.lt };
+}
+
+export function riyadhDateOf(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  const date = typeof value === "string" ? new Date(value) : value;
+  return Number.isNaN(date.getTime()) ? null : todayInRiyadh(date);
+}
+
 /**
  * Course periods follow Yaser's actual course windows (Asia/Riyadh):
  * morning course 08:00-14:00 (test around noon) and evening course
@@ -55,6 +69,8 @@ export interface GroupCluster<T> {
   end: Date | null;
   /** Exact trainer sitting when rows are tagged; null = time-window fallback. */
   session: GroupSessionTag | null;
+  /** Asia/Riyadh calendar date of this segment, for multi-day reports. */
+  date: string | null;
 }
 
 function rowTime(row: { submittedAt?: string | Date | null; startedAt?: string | Date | null }): number | null {
@@ -83,11 +99,12 @@ export function clusterGroupRows<T extends {
     const kind: GroupPeriodKind = session && (session.period === "MORNING" || session.period === "EVENING")
       ? session.period
       : groupPeriodKindFor(time === null ? null : new Date(time));
+    const date = session?.sessionDate ?? riyadhDateOf(time === null ? null : new Date(time));
     const current = clusters[clusters.length - 1];
-    const sameSegment = current && current.kind === kind &&
+    const sameSegment = current && current.kind === kind && current.date === date &&
       ((current.session?.id ?? null) === (session?.id ?? null));
     if (!sameSegment) {
-      clusters.push({ index: clusters.length + 1, kind, rows: [], start: time === null ? null : new Date(time), end: time === null ? null : new Date(time), session });
+      clusters.push({ index: clusters.length + 1, kind, rows: [], start: time === null ? null : new Date(time), end: time === null ? null : new Date(time), session, date });
     }
     const cluster = clusters[clusters.length - 1];
     cluster.rows.push(row);

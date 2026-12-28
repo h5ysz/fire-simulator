@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { clusterGroupRows, groupPeriodKindFor, riyadhDayRange, todayInRiyadh } from "@/lib/simulations/group-report";
+import { clusterGroupRows, groupPeriodKindFor, riyadhDateRange, riyadhDayRange, todayInRiyadh } from "@/lib/simulations/group-report";
 
 describe("group report Riyadh day", () => {
   it("covers the full Riyadh calendar day in UTC", () => {
     const range = riyadhDayRange("2026-12-20");
     expect(range?.gte.toISOString()).toBe("2026-12-19T21:00:00.000Z");
     expect(range?.lt.toISOString()).toBe("2026-12-20T21:00:00.000Z");
+  });
+  it("covers an inclusive multi-day Riyadh range and rejects reversed ranges", () => {
+    const range = riyadhDateRange("2026-12-01", "2026-12-25");
+    expect(range?.gte.toISOString()).toBe("2026-11-30T21:00:00.000Z");
+    expect(range?.lt.toISOString()).toBe("2026-12-25T21:00:00.000Z");
+    expect(riyadhDateRange("2026-12-25", "2026-12-01")).toBeNull();
+    expect(riyadhDateRange("2026-12-01", "2026-02-31")).toBeNull();
   });
   it("rejects invalid dates", () => {
     expect(riyadhDayRange("2026-02-31")).toBeNull();
@@ -36,6 +43,13 @@ describe("group report Riyadh day", () => {
     expect(clusters.flatMap((cluster) => cluster.rows)).toHaveLength(5); // nothing lost
     expect(clusters[1].start?.toISOString()).toBe("2026-12-20T08:40:00.000Z");
     expect(clusters[1].end?.toISOString()).toBe("2026-12-20T09:10:00.000Z");
+  });
+  it("separates the same period on different days in a range report", () => {
+    const clusters = clusterGroupRows([
+      { id: "day1", submittedAt: "2026-12-01T09:00:00Z" },
+      { id: "day2", submittedAt: "2026-12-02T09:00:00Z" },
+    ]);
+    expect(clusters.map((cluster) => cluster.date)).toEqual(["2026-12-01", "2026-12-02"]);
   });
   it("uses Riyadh date near midnight UTC", () => {
     expect(todayInRiyadh(new Date("2026-12-20T22:30:00Z"))).toBe("2026-12-21");

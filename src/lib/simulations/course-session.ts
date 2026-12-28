@@ -137,13 +137,14 @@ export async function closeCourseSession(user: OwnerActor, sessionId?: string | 
 /** Sessions visible for report filtering: admin all, trainer only their own. */
 export async function listCourseSessions(
   user: OwnerActor,
-  filters: { date?: string | null; course?: string | null; period?: string | null } = {},
+  filters: { date?: string | null; from?: string | null; to?: string | null; course?: string | null; period?: string | null } = {},
 ): Promise<CourseSessionView[]> {
   await ensureCourseSessionSchema();
   const rows = await db.trainerCourseSession.findMany({
     where: {
       ...(isAdmin(user) ? {} : { trainerId: user.id }),
       ...(filters.date ? { sessionDate: filters.date } : {}),
+      ...(filters.from || filters.to ? { sessionDate: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } } : {}),
       ...(isCourseKind(filters.course) ? { course: filters.course } : {}),
       ...(isSessionPeriod(filters.period) ? { period: filters.period } : {}),
     },
