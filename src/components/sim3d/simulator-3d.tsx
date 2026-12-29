@@ -7118,6 +7118,14 @@ export interface Simulator3DProps {
   /** Admin → Defaults welcome-voice switch (default on). Off hides
    *  only the entry-menu play/stop button; other sounds stay. */
   welcomeVoiceEnabled?: boolean;
+  /**
+   * Assessment runners pass their server start-claim here. Pressing
+   * «بدء الاختبار / Start test» awaits it; the run (scene timer,
+   * mission deadline) begins only when it resolves true. Entry card,
+   * guide reading, welcome voice, entry Exit and refresh before Start
+   * claim nothing and burn no attempt.
+   */
+  onBeforeStart?: () => Promise<boolean>;
 }
 
 export function Simulator3D({
@@ -7126,6 +7134,7 @@ export function Simulator3D({
   onFinish,
   onExit,
   welcomeVoiceEnabled = true,
+  onBeforeStart,
 }: Simulator3DProps) {
   const isAssessment = mode === "assessment";
   const isPanelRoom = scenarioCode === "ELECTRICAL_PANEL_FIRE";
@@ -7589,15 +7598,20 @@ export function Simulator3D({
   const welcomeFireAr = "/api/welcome-audio/welcome-fire-ar";
   const welcomeFireEn = "/api/welcome-audio/welcome-fire-en";
   const [welcomePlaying, setWelcomePlaying] = useState(false);
+  const [welcomeLoading, setWelcomeLoading] = useState(false);
+  const [welcomeError, setWelcomeError] = useState(false);
   const welcomePlayingRef = useRef(false);
   const stopWelcome = useCallback(() => {
     const audio = welcomeAudioRef.current;
     if (audio) {
       audio.pause();
-      try { audio.currentTime = 0; } catch { /* not loaded yet */ }
+      audio.removeAttribute("src");
+      audio.remove();
+      welcomeAudioRef.current = null;
     }
     welcomePlayingRef.current = false;
     setWelcomePlaying(false);
+    setWelcomeLoading(false);
   }, []);
   stopWelcomeRef.current = stopWelcome;
   const playWelcome = useCallback((src: string) => {
@@ -7605,7 +7619,13 @@ export function Simulator3D({
     // (Arabic -> English while playing) can abort the new file's load
     // before it starts, leaving English silent.
     const previous = welcomeAudioRef.current;
-    if (previous) previous.pause();
+    if (previous) {
+      previous.pause();
+      previous.removeAttribute("src");
+      previous.remove();
+    }
+    setWelcomeError(false);
+    setWelcomeLoading(true);
     const audio = document.createElement("audio");
     audio.src = src;
     audio.preload = "auto";
@@ -7613,15 +7633,28 @@ export function Simulator3D({
     audio.setAttribute("playsinline", "");
     audio.style.display = "none";
     document.body.appendChild(audio);
+    audio.oncanplay = () => {
+      if (welcomeAudioRef.current === audio) setWelcomeLoading(false);
+    };
+    audio.onplaying = () => {
+      if (welcomeAudioRef.current === audio) setWelcomeLoading(false);
+    };
     audio.onended = () => {
       if (welcomeAudioRef.current !== audio) return;
       welcomePlayingRef.current = false;
       setWelcomePlaying(false);
+      setWelcomeLoading(false);
+      audio.remove();
+      welcomeAudioRef.current = null;
     };
     audio.onerror = () => {
       if (welcomeAudioRef.current !== audio) return;
       welcomePlayingRef.current = false;
       setWelcomePlaying(false);
+      setWelcomeLoading(false);
+      setWelcomeError(true);
+      audio.remove();
+      welcomeAudioRef.current = null;
     };
     welcomeAudioRef.current = audio;
     welcomePlayingRef.current = true;
@@ -7632,6 +7665,8 @@ export function Simulator3D({
         if (welcomeAudioRef.current !== audio) return;
         welcomePlayingRef.current = false;
         setWelcomePlaying(false);
+        setWelcomeLoading(false);
+        setWelcomeError(true);
       });
     }
   }, []);
@@ -7654,11 +7689,25 @@ export function Simulator3D({
       if (audio) {
         audio.pause();
         audio.removeAttribute("src");
+        audio.remove();
       }
       welcomePlayingRef.current = false;
     },
     [],
   );
+  // Preload the current-language welcome voice on entry so Play starts
+  // promptly; the route also supports Range for progressive playback.
+  useEffect(() => {
+    if (!welcomeVoiceEnabled) return;
+    const preload = document.createElement("audio");
+    preload.preload = "auto";
+    preload.src = lang === "ar" ? welcomeFireAr : welcomeFireEn;
+    preload.load();
+    return () => {
+      preload.removeAttribute("src");
+      preload.remove();
+    };
+  }, [lang, welcomeVoiceEnabled, welcomeFireAr, welcomeFireEn]);
 
   const isArRef = useRef(isAr);
   isArRef.current = isAr;
@@ -7796,6 +7845,19 @@ export function Simulator3D({
   const say = useCallback((message: string) => {
     setHud((h) => ({ ...h, message }));
   }, []);
+  // Deduction banner is transient: clear it after a few seconds so
+  // guidance messages become visible again (they hide behind it).
+  const deductionTimerRef = useRef<number | null>(null);
+  const scheduleDeductionClear = useCallback(() => {
+    if (deductionTimerRef.current) window.clearTimeout(deductionTimerRef.current);
+    deductionTimerRef.current = window.setTimeout(() => {
+      deductionTimerRef.current = null;
+      setHud((h) => (h.lastDeduction ? { ...h, lastDeduction: null } : h));
+    }, 4500);
+  }, []);
+  useEffect(() => () => {
+    if (deductionTimerRef.current) window.clearTimeout(deductionTimerRef.current);
+  }, []);
 
   const emit = useCallback(
     (type: Sim3dEvent["type"], extra: Partial<Sim3dEvent> = {}) => {
@@ -7809,7 +7871,7 @@ export function Simulator3D({
       const fresh = scored.deductions.slice(game.deductionCount);
       game.deductionCount = scored.deductions.length;
       // Prototype: every deduction sounds the error beep.
-      if (fresh.length) sndError();
+      if (fresh.length) { sndError(); scheduleDeductionClear(); }
       setHud((h) => ({
         ...h,
         score: scored.score,
@@ -7819,7 +7881,7 @@ export function Simulator3D({
       }));
       return scored;
     },
-    [isAr, isChoiceRoom, room.scenarioCode, room.scenarioSeconds, sndError],
+    [isAr, isChoiceRoom, room.scenarioCode, room.scenarioSeconds, sndError, scheduleDeductionClear],
   );
 
   const finish = useCallback(
@@ -7979,6 +8041,11 @@ export function Simulator3D({
           ? t(
               "Go to the extinguisher point on the south wall and choose a type: ABC powder, foam AFFF, CO₂, wet chemical, or water.",
               "توجّه لنقطة الطفايات على الجدار الجنوبي واختر النوع: بودرة ABC أو رغوة AFFF أو CO₂ أو كيميائية رطبة أو ماء.",
+            )
+          : isWarehouseRoom
+          ? t(
+              "Go to the extinguisher point by the exit and choose a type: water, ABC powder, CO₂, or wet chemical.",
+              "توجّه لنقطة الطفايات قرب المخرج واختر النوع: ماء، بودرة ABC، CO₂، أو كيميائية رطبة.",
             )
           : isGasStationRoom
           ? t(
@@ -9368,7 +9435,18 @@ export function Simulator3D({
     squeezeStart();
   }, [breakWindow, callFireService, driveForklift, evacuateCustomers, handleFlammables, headcount, isolateEnergy, isolateHeat, isolatePower, liftExtinguisher, moveVehicle, openPanel, raiseAlarm, raiseShutter, reportMissing, requestControl, shoutArchive, shoutWorkers, squeezeStart, sweepArchiveRooms, toggleArchiveDoor, useLift, withdraw]);
 
-  const startRun = useCallback(() => {
+  const [startPending, setStartPending] = useState(false);
+  const startRun = useCallback(async () => {
+    if (gameRef.current.started || startPending) return;
+    if (onBeforeStart) {
+      // Claim the one attempt at the Start press. Until the server
+      // grants it, nothing starts: no timer, no deadline, no burn.
+      setStartPending(true);
+      let granted = false;
+      try { granted = await onBeforeStart(); } catch { granted = false; }
+      setStartPending(false);
+      if (!granted) return;
+    }
     stopWelcome();
     enterFullscreen();
     initAudio();
@@ -9419,7 +9497,7 @@ export function Simulator3D({
               "نبّه الجميع وأخلِ المطبخ. حدّد موقع الطفاية الكيميائية الرطبة المعلّقة قرب المخرج.",
             ),
     }));
-  }, [enterFullscreen, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, roomKind, sndClick, stopWelcome, t]);
+  }, [enterFullscreen, initAudio, isArchiveRoom, isGasStationRoom, isIndustrialRoom, isPanelRoom, isTransformerRoom, isWarehouseRoom, onBeforeStart, roomKind, sndClick, startPending, stopWelcome, t]);
 
   // Staff preview only. In assessment mode this is a no-op even if
   // called programmatically — the trainee gets one attempt, and a
@@ -9486,10 +9564,70 @@ export function Simulator3D({
   }, []);
 
   // ── Three.js scene + game loop ──
+  // Fresh-language/action refs for the scene effect below: it mounts
+  // once per run ([runId]), so without these, switching language on
+  // the entry card would leave in-play key/object-click messages in
+  // the old language (stale closures over t and the action callbacks).
+  const tRef = useRef(t);
+  tRef.current = t;
+  const actionsRef = useRef({
+    liftExtinguisher, pullPin, grabHose, isolateHeat, raiseAlarm,
+    isolatePower, requestControl, openPanel, driveForklift, raiseShutter,
+    evacuateCustomers, shoutWorkers, isolateEnergy, headcount,
+    callFireService, reportMissing, rerouteArchiveSide, shoutArchive,
+    directMainExit, directNearestArchive, toggleArchiveDoor,
+    sweepArchiveRooms, toggleCrouch, withdraw, squeezeStart, squeezeEnd,
+    directInteract, requestPointerLock, finish,
+  });
+  actionsRef.current = {
+    liftExtinguisher, pullPin, grabHose, isolateHeat, raiseAlarm,
+    isolatePower, requestControl, openPanel, driveForklift, raiseShutter,
+    evacuateCustomers, shoutWorkers, isolateEnergy, headcount,
+    callFireService, reportMissing, rerouteArchiveSide, shoutArchive,
+    directMainExit, directNearestArchive, toggleArchiveDoor,
+    sweepArchiveRooms, toggleCrouch, withdraw, squeezeStart, squeezeEnd,
+    directInteract, requestPointerLock, finish,
+  };
+
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
     const game = gameRef.current;
+    // Shadow t + actions with ref-forwarding wrappers (see above).
+    const t = (en: string, ar: string) => tRef.current(en, ar);
+    type Actions = typeof actionsRef.current;
+    const fwd = <K extends keyof Actions,>(key: K): Actions[K] =>
+      ((...args: unknown[]) =>
+        (actionsRef.current[key] as (...a: unknown[]) => unknown)(...args)) as Actions[K];
+    const liftExtinguisher = fwd("liftExtinguisher");
+    const pullPin = fwd("pullPin");
+    const grabHose = fwd("grabHose");
+    const isolateHeat = fwd("isolateHeat");
+    const raiseAlarm = fwd("raiseAlarm");
+    const isolatePower = fwd("isolatePower");
+    const requestControl = fwd("requestControl");
+    const openPanel = fwd("openPanel");
+    const driveForklift = fwd("driveForklift");
+    const raiseShutter = fwd("raiseShutter");
+    const evacuateCustomers = fwd("evacuateCustomers");
+    const shoutWorkers = fwd("shoutWorkers");
+    const isolateEnergy = fwd("isolateEnergy");
+    const headcount = fwd("headcount");
+    const callFireService = fwd("callFireService");
+    const reportMissing = fwd("reportMissing");
+    const rerouteArchiveSide = fwd("rerouteArchiveSide");
+    const shoutArchive = fwd("shoutArchive");
+    const directMainExit = fwd("directMainExit");
+    const directNearestArchive = fwd("directNearestArchive");
+    const toggleArchiveDoor = fwd("toggleArchiveDoor");
+    const sweepArchiveRooms = fwd("sweepArchiveRooms");
+    const toggleCrouch = fwd("toggleCrouch");
+    const withdraw = fwd("withdraw");
+    const squeezeStart = fwd("squeezeStart");
+    const squeezeEnd = fwd("squeezeEnd");
+    const directInteract = fwd("directInteract");
+    const requestPointerLock = fwd("requestPointerLock");
+    const finish = fwd("finish");
     const refs = isArchiveRoom
       ? buildArchive()
       : isIndustrialRoom
@@ -9769,7 +9907,7 @@ export function Simulator3D({
     // with an Arabic keyboard layout active, where e.key is not "w/a/s/d".
     const KEY_BY_CODE: Record<string, string> = {
       KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyE: "e", KeyC: "c", KeyF: "f",
-      KeyG: "g", KeyH: "h", KeyR: "r", KeyB: "b", KeyV: "v", KeyX: "x",
+      KeyG: "g", KeyH: "h", KeyR: "r", KeyB: "b", KeyV: "v", KeyX: "x", KeyN: "n",
       ShiftLeft: "shift", ShiftRight: "shift",
       ArrowUp: "arrowup", ArrowDown: "arrowdown",
       ArrowLeft: "arrowleft", ArrowRight: "arrowright",
@@ -9838,6 +9976,7 @@ export function Simulator3D({
       else if (key === "8" && isChoiceRoom) liftExtinguisher("CO2");
       else if (key === "9" && isChoiceRoom) liftExtinguisher("DRY_POWDER_ABC");
       else if (key === "0" && isChoiceRoom) liftExtinguisher("WATER");
+      else if (key === "n" && (isWarehouseRoom || isIndustrialRoom || isArchiveRoom)) liftExtinguisher("WET_CHEMICAL");
     };
     const onKeyUp = (e: KeyboardEvent) => {
       const key = keyOf(e);
@@ -11812,7 +11951,19 @@ export function Simulator3D({
   );
 
   return (
-    <div ref={rootRef} data-sim-root className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[min(560px,100dvh)] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", playing && "fixed inset-0 z-[70] h-[100dvh] min-h-0 w-full touch-none overscroll-none rounded-none cursor-none [&_*]:cursor-none")}>
+    <div
+      ref={rootRef}
+      data-sim-root
+      onClickCapture={(event) => {
+        // Action buttons blur after click so Space/WASD keep working
+        // instead of re-triggering the focused button.
+        const button = (event.target as HTMLElement).closest("button");
+        if (button) window.setTimeout(() => button.blur(), 0);
+      }}
+      className={cn("dark-scene-ui relative h-[calc(100dvh-8.5rem)] min-h-[min(560px,100dvh)] w-full max-w-full select-none overflow-hidden rounded-2xl bg-[#0b0908] font-['Segoe_UI',Tahoma,'Noto_Kufi_Arabic',Arial,sans-serif] text-white shadow-xl", playing && "fixed inset-0 z-[70] h-[100dvh] min-h-0 w-full touch-none overscroll-none rounded-none",
+        // Cursor hidden only while pointer-locked (FPS aim); when the
+        // lock is released the trainee must see the cursor to click.
+        playing && pointerLocked && "cursor-none [&_*]:cursor-none")}>
       <div ref={mountRef} className="absolute inset-0" />
 
       {contextLost && (
@@ -11909,13 +12060,13 @@ export function Simulator3D({
         <p className="pointer-events-none absolute bottom-[104px] left-1/2 z-[6] max-w-[96%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-black/50 px-4 py-[5px] text-[12.5px] font-bold text-white/[.88] [text-shadow:0_1px_5px_#000]">
           {isArchiveRoom
             ? t(
-                "WASD walk • 5 alarm • C shout • V reroute to side exit • 6 direct to main exit • G direct nearest person (or click them) • R call fire service • H sweep rooms • 4/B archive door • 0 water / 9 ABC / 8 CO₂ (E nearest) • 1 pin • 2 hose • hold Space to spray • Shift/X crouch under smoke",
-                "WASD للمشي • 5 للإنذار • C للصراخ • V للتحويل للمخرج الجانبي • 6 للتوجيه للمخرج الرئيسي • G لتوجيه أقرب شخص (أو انقره) • R للاتصال بالإطفاء • H لمسح الغرف • 4/B لباب الأرشيف • 0 ماء / 9 ABC / 8 CO₂ (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • Shift/X للانخفاض تحت الدخان",
+                "WASD walk • 5 alarm • C shout • V reroute to side exit • 6 direct to main exit • G direct nearest person (or click them) • R call fire service • H sweep rooms • 4/B archive door • 0 water / 9 ABC / 8 CO₂ / N wet chemical (E nearest) • 1 pin • 2 hose • hold Space to spray • Shift/X crouch under smoke",
+                "WASD للمشي • 5 للإنذار • C للصراخ • V للتحويل للمخرج الجانبي • 6 للتوجيه للمخرج الرئيسي • G لتوجيه أقرب شخص (أو انقره) • R للاتصال بالإطفاء • H لمسح الغرف • 4/B لباب الأرشيف • 0 ماء / 9 ABC / 8 CO₂ / N كيميائية رطبة (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش • Shift/X للانخفاض تحت الدخان",
               )
             : isIndustrialRoom
             ? t(
-                "WASD walk • 4 emergency stop • C shout/direct workers • 5 alarm • G isolate energy • H headcount • R call fire service • B report missing • F foam / 9 ABC / 8 CO₂ / 0 water (E nearest) • 1 pin • 2 hose • hold Space to spray at muster exit",
-                "WASD للمشي • 4 للإيقاف الطارئ • C للصراخ/توجيه العمال • 5 للإنذار • G لعزل الطاقة • H لعدّ الحضور • R للاتصال بالإطفاء • B للإبلاغ عن المفقود • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
+                "WASD walk • 4 emergency stop • C shout/direct workers • 5 alarm • G isolate energy • H headcount • R call fire service • B report missing • F foam / 9 ABC / 8 CO₂ / 0 water / N wet chemical (E nearest) • 1 pin • 2 hose • hold Space to spray at muster exit",
+                "WASD للمشي • 4 للإيقاف الطارئ • C للصراخ/توجيه العمال • 5 للإنذار • G لعزل الطاقة • H لعدّ الحضور • R للاتصال بالإطفاء • B للإبلاغ عن المفقود • F للرغوة / 9 ABC / 8 CO₂ / 0 ماء / N كيميائية رطبة (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
               )
             : isGasStationRoom
             ? t(
@@ -11924,8 +12075,8 @@ export function Simulator3D({
               )
             : isWarehouseRoom
             ? t(
-                "WASD walk • 5 alarm • 4 confirm exit clear • 8/9/0 choose extinguisher (E nearest) • 1 pin • 2 hose • hold Space to spray at fire door",
-                "WASD للمشي • 5 للإنذار • 4 لتأكيد خلو المخرج • E لاختيار/تبديل الطفاية • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
+                "WASD walk • 5 alarm • 4 confirm exit clear • 8 CO₂ / 9 ABC / 0 water / N wet chemical (E nearest) • 1 pin • 2 hose • hold Space to spray at fire door",
+                "WASD للمشي • 5 للإنذار • 4 لتأكيد خلو المخرج • 8 CO₂ / 9 ABC / 0 ماء / N كيميائية رطبة (E للأقرب) • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش",
               )
             : isTransformerRoom
               ? t(
@@ -12047,12 +12198,12 @@ export function Simulator3D({
         aria-expanded={settingsOpen}
         aria-label={t("Settings", "الإعدادات")}
         title={t("Settings", "الإعدادات")}
-        className="absolute end-[10px] top-[10px] z-20 flex min-h-[40px] min-w-[40px] items-center justify-center border border-white/40 bg-[rgba(8,8,10,.85)] text-white"
+        className="absolute end-[10px] top-[10px] z-[85] flex min-h-[40px] min-w-[40px] items-center justify-center border border-white/40 bg-[rgba(8,8,10,.85)] text-white"
       >
         <Settings className="h-5 w-5" />
       </button>
       {settingsOpen && (
-      <div className={cn("absolute end-[10px] top-[56px] z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5 border border-white/40 bg-[rgba(8,8,10,.85)] p-[3px] text-white", isPortrait && "end-2 top-[54px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] flex-wrap justify-end gap-0.5 [&_button]:min-h-[32px] [&_button]:whitespace-nowrap [&_button]:px-1.5 [&_button]:text-[10.5px] [&_input]:w-[44px] [&_label]:gap-0.5 [&_label]:px-0.5 [&_label]:text-[10px]")}>
+      <div className={cn("absolute end-[10px] top-[56px] z-[85] flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5 border border-white/40 bg-[rgba(8,8,10,.85)] p-[3px] text-white", isPortrait && "end-2 top-[54px] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] flex-wrap justify-end gap-0.5 [&_button]:min-h-[32px] [&_button]:whitespace-nowrap [&_button]:px-1.5 [&_button]:text-[10.5px] [&_input]:w-[44px] [&_label]:gap-0.5 [&_label]:px-0.5 [&_label]:text-[10px]")}>
         <span className="hidden px-1 text-xs font-bold sm:block">{t("Graphics", "الجودة")}</span>
         {(["auto", "high", "balanced", "light"] as QualitySetting[]).map((setting) => (
           <button
@@ -12083,6 +12234,8 @@ export function Simulator3D({
               fovRef.current = value;
               setFov(value);
             }}
+            onPointerUp={(e) => e.currentTarget.blur()}
+            onKeyUp={(e) => e.currentTarget.blur()}
             className="w-[74px] accent-[#c81e1e]"
             aria-label={t("Field of view", "زاوية الرؤية")}
           />
@@ -12111,7 +12264,7 @@ export function Simulator3D({
         </span>
         <button
           type="button"
-          onClick={() => setShowRubric(true)}
+          onClick={() => { setSettingsOpen(false); setShowRubric(true); }}
           className="rounded-lg px-2 py-1 text-xs font-bold text-white/80 hover:bg-white/15"
           aria-label={t("How scoring works", "طريقة احتساب الدرجات")}
         >
@@ -12237,7 +12390,7 @@ export function Simulator3D({
             )}
             {(isWarehouseRoom || isIndustrialRoom || isArchiveRoom) && (
               <button type="button" onClick={() => { liftExtinguisher("WET_CHEMICAL"); setChoiceBarHidden(true); }} className="pointer-events-auto min-h-12 flex-1 border border-white/50 bg-[#7a4a12] px-1 text-[13px] font-black text-white" style={{ borderTop: "5px solid #f5c542" }}>
-                {t("Wet chemical", "كيميائية رطبة")}
+                N · {t("Wet chemical", "كيميائية رطبة")}
               </button>
             )}
           </div>
@@ -12585,15 +12738,23 @@ export function Simulator3D({
                 )}
               >
                 {welcomePlaying ? <Square className="h-4 w-4 shrink-0 fill-current" /> : <Play className="h-4 w-4 shrink-0 fill-current" />}
-                {welcomePlaying ? t("Stop welcome voice", "إيقاف صوت الترحيب") : t("Play welcome voice", "تشغيل صوت الترحيب")}
+                {welcomeLoading
+                  ? t("Loading welcome voice…", "جارٍ تحميل صوت الترحيب…")
+                  : welcomePlaying ? t("Stop welcome voice", "إيقاف صوت الترحيب") : t("Play welcome voice", "تشغيل صوت الترحيب")}
               </button>
+              )}
+              {welcomeVoiceEnabled && welcomeError && (
+                <p className="text-center text-[13px] font-extrabold text-[#ffb4a2]" role="alert">
+                  تعذّر تشغيل صوت الترحيب — تحقق من الاتصال وحاول مرة أخرى · Welcome voice could not play — check your connection and try again.
+                </p>
               )}
               <button
                 type="button"
-                onClick={startRun}
-                className="min-h-[52px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] px-5 text-[18px] font-black tracking-[.2px] text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985]"
+                onClick={() => void startRun()}
+                disabled={startPending}
+                className="min-h-[52px] w-full bg-[linear-gradient(180deg,#e63b2e,#b3120f)] px-5 text-[18px] font-black tracking-[.2px] text-white shadow-[0_12px_28px_rgba(200,30,20,.4)] active:scale-[.985] disabled:opacity-70"
               >
-                {t("Start test", "بدء الاختبار")}
+                {startPending ? t("Starting…", "جارٍ البدء…") : t("Start test", "بدء الاختبار")}
               </button>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -12720,7 +12881,7 @@ export function Simulator3D({
 
       {/* Rubric overlay */}
       {showRubric && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-2.5 sm:p-[14px]">
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[linear-gradient(180deg,rgba(5,3,2,.55),rgba(5,3,2,.82))] p-2.5 sm:p-[14px]">
           <div data-sim-scrollable className={cn("max-h-full w-[min(540px,96vw)] overflow-y-auto border border-white/[.28] bg-[rgba(12,11,13,.94)] px-4 pb-3 pt-3.5 sm:px-[22px] text-center text-white shadow-[0_24px_70px_rgba(0,0,0,.7)]", isPortrait && "w-[calc(100vw-1rem)] px-3.5 pb-3 pt-3")}>
             <div className="flex items-center justify-between">
               <h2 className="mb-2 text-[clamp(24px,5.5vw,32px)] font-black">{t("How scoring works", "طريقة احتساب الدرجات")}</h2>

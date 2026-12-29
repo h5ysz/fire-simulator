@@ -42,9 +42,12 @@ describe("horn / reverse / cruise buttons, keys and guide", () => {
     expect(driving).toContain('T("تقدم D","Forward D")');
     expect(driving).toContain('T("مثبت السرعة","Cruise")');
     expect(driving).toContain('" — إلغاء","Cruise "');
-    // staged buttons: prep stage unchanged, new buttons only in movedOff branch
+    // Horn + indicators are available before move-off too (mobile);
+    // reverse/cruise stay in the movedOff branch.
     const movedOffBranch = driving.indexOf('addBtn("checkBoth"');
-    expect(driving.indexOf('addBtn("horn"')).toBeGreaterThan(movedOffBranch);
+    expect(driving.indexOf('addBtn("horn"')).toBeLessThan(movedOffBranch);
+    expect(driving.indexOf('addBtn("gear"')).toBeGreaterThan(movedOffBranch);
+    expect(driving.indexOf('addBtn("cruise"')).toBeGreaterThan(movedOffBranch);
     expect(driving).toContain('bar.classList.toggle("prep",!state.movedOff)');
   });
 
@@ -140,16 +143,16 @@ describe("reverse logic", () => {
 
   it("rear camera renders the real scene behind with label and guidelines", () => {
     expect(driving).toContain('id="rearCam"');
-    expect(driving).toContain("كاميرا الرجوع — R");
-    expect(driving).toContain("Rear camera — R");
+    expect(driving).toContain("كاميرا الرجوع — V"); // reverse gear key is V
+    expect(driving).toContain("Rear camera — V");
     expect(driving).toContain("rearCam3d=new THREE.PerspectiveCamera");
     expect(driving).toContain("routePoint(state.s-26,state.x,.35)");
     expect(driving).toContain("renderer.render(scene,rearCam3d)");
     expect(driving).toContain('state.gear==="R"');
     // rear camera: small strip at the very top (rear-view-mirror position),
     // never mid-screen on the phone
-    expect(driving).toContain("#rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(176px,46vw)}");
-    expect(driving).toContain("#rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(190px,30vw)}");
+    expect(driving).toContain("#rearCam{top:calc(var(--hud-h,148px) + 8px);width:min(176px,46vw)}");
+    expect(driving).toContain("#rearCam{top:calc(var(--hud-h,92px) + 8px);width:min(190px,30vw)}");
     // dash + HUD show gear and absolute speed
     expect(driving).toContain('document.getElementById("gearVal").textContent=state.gear');
     expect(driving).toContain("Math.round(Math.abs(state.speed))");

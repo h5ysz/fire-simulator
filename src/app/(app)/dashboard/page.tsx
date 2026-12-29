@@ -36,19 +36,21 @@ export default async function DashboardPage() {
   const trainee = await db.trainee.findFirst({ where: { email: user.email }, select: { id: true, companyId: true } });
 
   const ownerWhere = user.role === "TRAINEE" ? {} : await attemptOwnerWhere(user);
-  const [publishedCount, draftCount, pendingReview, attempts] = await Promise.all([
+  const attemptWhere = {
+    isPreview: false,
+    ...(user.role === "TRAINEE"
+      ? trainee
+        ? { traineeId: trainee.id }
+        : { createdBy: user.id }
+      : ownerWhere),
+  };
+  const [publishedCount, draftCount, pendingReview, attempts, allFinished, openAttemptRow] = await Promise.all([
     db.fireScenario.count({ where: { status: "PUBLISHED", isActive: true, deletedAt: null } }),
     db.fireScenario.count({ where: { status: "DRAFT", deletedAt: null } }),
     db.fireScenario.count({ where: { status: "PENDING_REVIEW", deletedAt: null } }),
+    // Latest activity list only (8 rows) — stats below use allFinished.
     db.simulationAttempt.findMany({
-      where: {
-        isPreview: false,
-        ...(user.role === "TRAINEE"
-          ? trainee
-            ? { traineeId: trainee.id }
-            : { createdBy: user.id }
-          : ownerWhere),
-      },
+      where: attemptWhere,
       include: {
         scenario: { select: { title: true, titleAr: true, refNumber: true, passScore: true } },
         result: { select: { grade: true } },
@@ -56,9 +58,19 @@ export default async function DashboardPage() {
       orderBy: { createdAt: "desc" },
       take: 8,
     }),
+    // Stats over ALL finished attempts in scope, not the latest 8.
+    db.simulationAttempt.findMany({
+      where: { ...attemptWhere, status: { in: ["SUBMITTED", "GRADED"] } },
+      select: { scorePercent: true, passed: true, answers: true, result: { select: { grade: true } } },
+    }),
+    db.simulationAttempt.findFirst({
+      where: { ...attemptWhere, status: "IN_PROGRESS" },
+      include: { scenario: { select: { title: true, titleAr: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
-  const finishedAll = attempts.filter((attempt) => attempt.status === "SUBMITTED" || attempt.status === "GRADED").map((attempt) => ({ ...attempt, withdrawn: readWithdrawnStatus(attempt.answers), passed: passedForFinalScore(attempt.scorePercent, attempt.passed, attempt.result?.grade) }));
+  const finishedAll = allFinished.map((attempt) => ({ ...attempt, withdrawn: readWithdrawnStatus(attempt.answers), passed: passedForFinalScore(attempt.scorePercent, attempt.passed, attempt.result?.grade) }));
   // Pass rate counts graded, non-withdrawn outcomes only: training
   // runs (no grade) leave the denominator and a withdrawn attempt is
   // never a pass, whatever its stored score says.
@@ -68,7 +80,7 @@ export default async function DashboardPage() {
     (best, attempt) => (attempt.scorePercent == null ? best : Math.max(best ?? 0, attempt.scorePercent)),
     null,
   );
-  const openAttempt = attempts.find((attempt) => attempt.status === "IN_PROGRESS");
+  const openAttempt = openAttemptRow;
   const openAssignments = trainee
     ? await db.simulationAssignment.count({
         where: { traineeId: trainee.id, status: { in: ["ASSIGNED", "IN_PROGRESS"] } },

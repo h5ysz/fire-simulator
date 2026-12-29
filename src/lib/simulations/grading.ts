@@ -25,7 +25,8 @@ export interface GradeOutcome {
 export interface GradeOptions {
   passScore: number;
   criticalFailEnabled: boolean;
-  /** A timed-out assessment cannot pass, even with a high partial score. */
+  /** Legacy decision-flow timeout flag (3D rooms: combined score
+   *  only, withdrawn/incomplete capped at 69 — no hidden gates). */
   timedOut?: boolean;
 }
 

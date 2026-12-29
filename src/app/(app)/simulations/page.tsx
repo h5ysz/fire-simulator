@@ -4,12 +4,15 @@ import { db } from "@/lib/db";
 import { CatalogClient } from "./catalog-client";
 import { getSim3dRoom } from "@/components/sim3d/room-config";
 import { ensureDrivingRoom } from "@/lib/simulations/driving-room-repair";
+import { loadSimulatorDefaults } from "@/lib/simulations/settings";
 
 export default async function SimulationsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
   await ensureDrivingRoom();
+  const defaults = await loadSimulatorDefaults().catch(() => null);
+  const trainingMode = defaults?.gradingMode === "training";
   const scenarios = await db.fireScenario.findMany({
     where: { status: "PUBLISHED", isActive: true, deletedAt: null },
     select: {
@@ -52,6 +55,7 @@ export default async function SimulationsPage() {
       scorePercent: true,
       passed: true,
       submittedAt: true,
+      result: { select: { grade: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -64,6 +68,11 @@ export default async function SimulationsPage() {
     const finished = history.filter(
       (attempt) => attempt.status === "SUBMITTED" || attempt.status === "GRADED",
     );
+    // Training runs never consume the graded attempt; in training
+    // mode retries are open, so attemptsLeft is null (unlimited)
+    // instead of a misleading 0 that disables the card.
+    const gradedFinished = finished.filter((attempt) => attempt.result?.grade !== "TRAINING");
+    const unlimited = implemented && trainingMode;
     return {
       id: scenario.id,
       refNumber: scenario.refNumber,
@@ -82,8 +91,11 @@ export default async function SimulationsPage() {
       coverImageUrl: scenario.coverImageUrl,
       scene: scenario.scene,
       stageCount: scenario._count.stages,
-      attemptsUsed: finished.length,
-      attemptsLeft: Math.max(0, (implemented ? 1 : scenario.maxAttempts) - finished.length),
+      attemptsUsed: gradedFinished.length,
+      attemptsLeft: unlimited
+        ? null
+        : Math.max(0, (implemented ? 1 : scenario.maxAttempts) - gradedFinished.length),
+      trainingMode: unlimited,
       bestScore: finished.reduce<number | null>(
         (best, attempt) =>
           attempt.scorePercent == null ? best : Math.max(best ?? 0, attempt.scorePercent),

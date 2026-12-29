@@ -3,13 +3,15 @@ import { authorizeAttempt, claimSim3dStart } from "@/lib/simulations/service";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-// Claims the one start of the 3D assessment (see claimSim3dStart).
-export async function POST(_request: Request, ctx: Ctx) {
+// { peek: true } = entry-card mount (no claim); otherwise the Start
+// press claims the one start (see claimSim3dStart).
+export async function POST(request: Request, ctx: Ctx) {
   return handle(async () => {
     const auth = await requireUser();
     if ("response" in auth) return auth.response;
     const { id } = await ctx.params;
     await authorizeAttempt(id, auth.user);
-    return ok(await claimSim3dStart(id));
+    const body = (await request.json().catch(() => null)) as { peek?: unknown } | null;
+    return ok(await claimSim3dStart(id, { peek: body?.peek === true }));
   });
 }

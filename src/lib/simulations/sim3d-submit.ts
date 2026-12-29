@@ -274,7 +274,9 @@ export function buildSim3dResult(
     scenarioCode: string;
     scenarioSeconds: number;
     requiresHeatIsolation: boolean;
-    /** Wall-clock deadline passed before submission: cannot pass. */
+    /** Wall-clock deadline passed before submission: treated as
+     *  mission incomplete, so the final combined score is capped
+     *  at 69 whatever the simulator weight (like withdrawn). */
     forceTimedOut?: boolean;
     /** ISO time the one-attempt start was claimed, kept for audit. */
     startClaimedAt?: string | null;
@@ -298,8 +300,12 @@ export function buildSim3dResult(
     ? {
         ...scored,
         timedOut: true,
-        // Submitted long after the wall-clock deadline: recorded but
-        // cannot pass (cap below the pass mark with an explicit reason).
+        // Submitted long after the wall-clock deadline: the mission
+        // counts as not completed, so resolveSim3dFinalOutcome caps
+        // the FINAL combined score at 69 even at a low simulator
+        // weight with perfect questions (withdrawn rule). The
+        // simulator score itself is also capped with a reason row.
+        missionComplete: false,
         score: Math.min(scored.score, 50),
         passed: false,
         deductions: [
@@ -748,12 +754,14 @@ export function buildSim3dResult(
 }
 
 // ── One-attempt start claim ────────────────────────────────────────────
-// Refreshing mid-attempt must not remount a fresh playable scene: the
-// first assessment mount claims the start server-side by writing a
-// marker into the attempt's existing answers JSON (no schema change).
-// Any later mount — refresh, reopen, second tab — finds the marker and
-// gets no scene. The claim write itself is an atomic conditional update
-// in the service; the decision logic here is pure and unit-tested.
+// The entry card (guide + welcome voice) is free: mounting it claims
+// nothing. Pressing «بدء الاختبار / Start test» claims the start
+// server-side by writing a marker into the attempt's existing answers
+// JSON (no schema change). Refreshing after Start — reopen or second
+// tab — finds the marker and gets no fresh scene. A peek (entry mount)
+// reports state without claiming. The claim write itself is an atomic
+// conditional update in the service; the decision logic here is pure
+// and unit-tested.
 
 export interface Sim3dStartClaimMarker {
   scenarioCode: string;
@@ -791,7 +799,6 @@ export type Sim3dStartDecision =
   | { action: "claim" }
   | { action: "already_started" }
   | { action: "already_finished" }
-  | { action: "expired" }
   | { action: "preview" }
   | { action: "reject"; code: string; status: number; message: string };
 
@@ -830,8 +837,39 @@ export function decideSim3dStartClaim(input: {
   if (!SIM3D_UNCLAIMED_ANSWERS.includes(input.answers)) {
     return { action: "already_started" };
   }
-  if (input.deadline && input.now.getTime() > input.deadline.getTime()) {
-    return { action: "expired" };
-  }
+  // No deadline check before the claim: the attempt row (and its
+  // provisional deadline) is created before the entry card, and
+  // reading the guide / listening to the welcome voice must never
+  // burn the one attempt. The real mission deadline is set at claim
+  // time in the service, so an unclaimed attempt can always start.
+  void input.deadline; void input.now;
   return { action: "claim" };
+}
+
+/**
+ * Cross-channel one-attempt (pure decision; the service queries scope
+ * rows to the same scenario + identity across BOTH channels — token
+ * links have no publicSessionId, barcode attempts do). A finished
+ * graded attempt through either channel blocks a fresh graded attempt
+ * through the other. Training runs never count, and training mode
+ * itself leaves retries open.
+ */
+export function finishedAttemptsBlockNewAttempt(
+  rows: Array<{
+    status?: string;
+    publicSessionId?: string | null;
+    result?: { grade: string } | null;
+  }>,
+  options: { training: boolean; limit?: number },
+): boolean {
+  if (options.training) return false;
+  const finished = rows.filter(
+    (row) =>
+      (row.status === undefined ||
+        row.status === "SUBMITTED" ||
+        row.status === "GRADED" ||
+        row.status === "ABANDONED") &&
+      row.result?.grade !== "TRAINING",
+  );
+  return finished.length >= (options.limit ?? 1);
 }

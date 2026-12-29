@@ -65,8 +65,11 @@ const INCLUDE = { trainer: { select: { fullName: true } }, _count: { select: { a
 
 export async function getOpenCourseSession(trainerId: string): Promise<CourseSessionView | null> {
   await ensureCourseSessionSchema();
+  // Only TODAY's sitting (Asia/Riyadh) routes new registrations: a
+  // session left OPEN yesterday must not capture or block today.
   const row = await db.trainerCourseSession.findFirst({
-    where: { trainerId, status: "OPEN" }, orderBy: { openedAt: "desc" }, include: INCLUDE,
+    where: { trainerId, status: "OPEN", sessionDate: todayInRiyadh() },
+    orderBy: { openedAt: "desc" }, include: INCLUDE,
   });
   return row ? view(row as Row) : null;
 }
@@ -90,7 +93,15 @@ export async function openCourseSession(
   // inside the transaction and close any duplicate that slipped through.
   try {
     const created = await db.$transaction(async (tx) => {
-      const existing = await tx.trainerCourseSession.findFirst({ where: { trainerId: user.id, status: "OPEN" } });
+      // A stale OPEN session from a previous day neither routes nor
+      // blocks today: close it so the one-open guard/index frees up.
+      await tx.trainerCourseSession.updateMany({
+        where: { trainerId: user.id, status: "OPEN", sessionDate: { not: sessionDate } },
+        data: { status: "CLOSED", closedAt: new Date() },
+      });
+      const existing = await tx.trainerCourseSession.findFirst({
+        where: { trainerId: user.id, status: "OPEN", sessionDate },
+      });
       if (existing) throw new CourseSessionError("Close the open course session first / أغلق الدورة المفتوحة أولًا", "SESSION_ALREADY_OPEN", 409);
       return tx.trainerCourseSession.create({
         data: { trainerId: user.id, course: input.course as CourseKind, period, sessionDate, status: "OPEN" },

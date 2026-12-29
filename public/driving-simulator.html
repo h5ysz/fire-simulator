@@ -43,9 +43,6 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .act.done .st{color:var(--green)}
 .act:active{transform:scale(.97)}
 .act.primary{border-color:var(--amber);background:rgba(90,60,0,.92)}
-#finishBtn{display:none;border-color:var(--green);background:#065f56;font-size:18px;padding:14px 22px}
-#finishBtn.on{display:flex}
-#finishBtn:disabled{opacity:.55}
 #driveRow{direction:ltr;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;pointer-events:none}
 .cluster{display:flex;gap:10px;pointer-events:auto}
 .pedal{width:92px;height:92px;border-radius:50%;border:3px solid var(--line);background:var(--panel2);font-size:15px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -165,7 +162,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
 #dustOverlay.on{display:block;animation:dustDrift 1.1s ease-in-out infinite alternate}
 @keyframes dustDrift{from{opacity:.72;transform:translateX(-4px)}to{opacity:1;transform:translateX(4px)}}
 #crackOverlay svg{width:100%;height:100%}
-#rearCam{position:absolute;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(216px,40vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
+#rearCam{position:absolute;top:calc(var(--hud-h,112px) + 8px);left:50%;transform:translateX(-50%);width:min(200px,38vw);aspect-ratio:16/9;z-index:6;display:none;border:4px solid #141a22;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.35);pointer-events:none;overflow:hidden;background:transparent}
 #rearCam.on{display:block}
 #rearCam svg{position:absolute;inset:0;width:100%;height:100%}
 .rearLabel{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgba(8,14,24,.9);border:1.5px solid var(--amber);color:#fff;font-weight:900;font-size:14px;padding:3px 16px;border-radius:99px;white-space:nowrap}
@@ -253,7 +250,6 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #actionBar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:8px;max-height:calc(100dvh - var(--hud-h,148px) - var(--pedal) - 134px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
   #actionBar .act{flex:none;font-size:13px;padding:8px 6px;min-height:52px;gap:5px;border-radius:12px}
   #actionBar .act .ic{font-size:17px}
-  #finishBtn{grid-column:1/-1;font-size:16px;min-height:56px}
   #driveRow{gap:8px}
   .cluster{gap:8px}
   .pedal{width:var(--pedal);height:var(--pedal);font-size:13.5px;border-width:3px}
@@ -300,7 +296,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   .toast{font-size:13px;padding:7px 10px}
   #hazardBanner{font-size:15px;padding:10px 13px}
 }
-/* --- Landscape phones: steering | actions | pedals side by side --- */
+/* --- Landscape phones: pedals (left) | actions | steering (right) --- */
 @media (orientation:landscape) and (max-height:520px){
   #hud{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));gap:5px}
   .hudrow{gap:7px}
@@ -324,13 +320,17 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   body.mirrors-big #app:has(#actionBar.prep) .mirror{width:min(212px,24vw)}
   #controls.on{--pedal:clamp(58px,15.5vh,72px);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;column-gap:10px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
   #driveRow{display:contents}
-  #steerCluster{grid-column:1;grid-row:1}
+  #pedalCluster{grid-column:1;grid-row:1}
+  #steerCluster{grid-column:3;grid-row:1}
+  /* RTL grid columns run right-to-left: swap so pedals stay
+     physically LEFT and steering physically RIGHT in Arabic too. */
+  html[dir="rtl"] #pedalCluster{grid-column:3}
+  html[dir="rtl"] #steerCluster{grid-column:1}
   #actionBar{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:0;align-self:end;max-height:calc(100dvh - var(--hud-h,92px) - 142px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
   #actionBar.prep{grid-template-columns:repeat(4,minmax(0,1fr))}
-  #driveRow .cluster:last-child{grid-column:3;grid-row:1}
+
   #actionBar .act{flex:none;font-size:12.5px;padding:7px 6px;min-height:46px;gap:5px;border-radius:11px}
   #actionBar .act .ic{font-size:16px}
-  #finishBtn{grid-column:1/-1;font-size:15px;min-height:50px}
   .cluster{gap:8px}
   .pedal{width:var(--pedal);height:var(--pedal);font-size:12.5px;border-width:3px}
   .pedal .ic{font-size:21px}
@@ -382,7 +382,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
 #hazardBanner{top:calc(var(--hud-h,112px) + 6px);bottom:auto;padding:7px 14px;font-size:clamp(13px,2.4vw,16px);line-height:1.4;border-radius:12px;max-width:min(520px,92vw);background:rgba(70,8,18,.88);z-index:10}
 #hazardBanner .hz{font-size:12px}
 /* Rear camera: small rear-view-mirror strip at the very top centre */
-#rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(216px,40vw);border-width:3px;border-radius:12px;z-index:7}
+#rearCam{top:calc(var(--hud-h,112px) + 8px);width:min(200px,38vw);border-width:3px;border-radius:12px;z-index:7}
 .rearLabel{font-size:11px;padding:2px 10px;top:4px}
 #routeMarker{top:auto;bottom:calc(var(--controls-h,150px) + 8px);font-size:13px;padding:5px 14px;border-width:1.5px;background:rgba(6,60,40,.82);backdrop-filter:blur(5px);transition:opacity .6s ease,transform .6s ease}
 #routeMarker.fade{opacity:.38;transform:translateX(-50%) scale(.9)}
@@ -412,7 +412,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #actionBar{gap:6px;margin-bottom:6px}
   #actionBar .act{font-size:12.5px;min-height:46px;padding:6px 5px}
   #toasts{top:calc(var(--hud-h,148px) + 142px);right:max(8px,env(safe-area-inset-right,0px));width:min(272px,68vw);max-width:68vw}
-  #rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(176px,46vw)}
+  #rearCam{top:calc(var(--hud-h,148px) + 8px);width:min(176px,46vw)}
   #hazardBanner{max-width:calc(100vw - 16px)}
   #previewBar{top:calc(var(--hud-h,148px) + 132px);max-height:max(120px,calc(100dvh - var(--hud-h,148px) - var(--controls-h,240px) - 150px))}
 }
@@ -422,10 +422,10 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   #controls.on{--pedal:clamp(56px,15vh,66px)}
   .pedal{width:var(--pedal);height:var(--pedal)}
   #actionBar .act{font-size:12px;min-height:44px;padding:5px 5px}
-  #toasts{top:calc(var(--hud-h,92px) + 8px);left:50%!important;right:auto;transform:translateX(-50%);width:min(340px,42vw);max-width:42vw}
+  #toasts{top:calc(var(--hud-h,92px) + 8px);right:max(10px,env(safe-area-inset-right,0px));left:auto!important;transform:none;width:min(300px,40vw);max-width:40vw}
   #app:has(#hazardBanner.on) #toasts{visibility:hidden}
   #hazardBanner{max-width:min(430px,44vw)}
-  #rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(190px,30vw)}
+  #rearCam{top:calc(var(--hud-h,92px) + 8px);width:min(190px,30vw)}
   #previewBar{max-height:calc(100dvh - var(--hud-h,92px) - var(--controls-h,84px) - 22px)}
 }
 </style>
@@ -450,7 +450,7 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   <div class="mirror" id="mirrorR" role="button" aria-label="Right mirror"><span class="mirrorWarn" id="mirrorWarnR">⚠</span><span class="mirrorLabel" data-ar="يمين" data-en="Right">يمين</span></div>
   <div id="dustOverlay"></div>
   <canvas id="rainGlass"></canvas>
-  <div id="rearCam"><svg viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke-width="5"><path d="M210 360 L285 150" stroke="#2ec4b6"/><path d="M430 360 L355 150" stroke="#2ec4b6"/><path d="M150 360 L262 150" stroke="#ffb703" stroke-dasharray="14 10"/><path d="M490 360 L378 150" stroke="#ffb703" stroke-dasharray="14 10"/><path d="M185 300 L455 300" stroke="#ef476f"/><path d="M225 235 L415 235" stroke="#ffb703"/><path d="M262 185 L378 185" stroke="#2ec4b6"/></g></svg><span class="rearLabel" data-ar="📷 كاميرا الرجوع — R" data-en="📷 Rear camera — R">📷 كاميرا الرجوع — R</span></div>
+  <div id="rearCam"><svg viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke-width="5"><path d="M210 360 L285 150" stroke="#2ec4b6"/><path d="M430 360 L355 150" stroke="#2ec4b6"/><path d="M150 360 L262 150" stroke="#ffb703" stroke-dasharray="14 10"/><path d="M490 360 L378 150" stroke="#ffb703" stroke-dasharray="14 10"/><path d="M185 300 L455 300" stroke="#ef476f"/><path d="M225 235 L415 235" stroke="#ffb703"/><path d="M262 185 L378 185" stroke="#2ec4b6"/></g></svg><span class="rearLabel" data-ar="📷 كاميرا الرجوع — V" data-en="📷 Rear camera — V">📷 كاميرا الرجوع — V</span></div>
   <div id="crackOverlay"><svg viewBox="0 0 1000 600" preserveAspectRatio="none">
     <g stroke="rgba(255,255,255,.55)" stroke-width="2" fill="none">
       <path d="M620 225 L1000 60 M620 225 L1000 300 M620 225 L880 600 M620 225 L560 600 M620 225 L180 520 M620 225 L60 180 M620 225 L300 0 M620 225 L760 0"/>
@@ -489,14 +489,15 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
   </div>
   <div id="controls">
     <div id="actionBar"></div>
+    <!-- Kept standard: accelerator/brake LEFT, steering RIGHT. -->
     <div id="driveRow">
+      <div class="cluster" id="pedalCluster">
+        <button class="pedal" id="brakeBtn" type="button"><span class="ic">🛑</span><span data-ar="فرامل" data-en="Brake">فرامل</span></button>
+        <button class="pedal" id="gasBtn" type="button"><span class="ic">▲</span><span data-ar="بنزين" data-en="Gas">بنزين</span></button>
+      </div>
       <div class="cluster" id="steerCluster">
         <button class="pedal" id="leftBtn" type="button"><span class="ic">◀</span><span data-ar="يسار" data-en="Left">يسار</span></button>
         <button class="pedal" id="rightBtn" type="button"><span class="ic">▶</span><span data-ar="يمين" data-en="Right">يمين</span></button>
-      </div>
-      <div class="cluster">
-        <button class="pedal" id="brakeBtn" type="button"><span class="ic">🛑</span><span data-ar="فرامل" data-en="Brake">فرامل</span></button>
-        <button class="pedal" id="gasBtn" type="button"><span class="ic">▲</span><span data-ar="بنزين" data-en="Gas">بنزين</span></button>
       </div>
     </div>
   </div>
@@ -507,12 +508,13 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
         <button id="langEn" type="button">English</button>
       </div></div>
       <button id="welcomeBtn" type="button" aria-pressed="false"></button>
+      <p id="welcomeError" role="alert" style="display:none;margin:0 auto 12px;max-width:420px;text-align:center;font-weight:900;color:#ffb4a2">تعذّر تشغيل صوت الترحيب — تحقق من الاتصال وحاول مرة أخرى · Welcome voice could not play — check your connection and try again.</p>
       <h1 data-ar="محاكي القيادة الوقائية" data-en="Defensive Driving Simulator">محاكي القيادة الوقائية</h1>
       <p class="sub" data-ar="رحلة واحدة طويلة: تركب السيارة، تجهّز نفسك، ثم تقود وتواجه مواقف الطريق متتابعة حتى تصل بسلام. السائق الوقائي يتوقّع الخطر ويعرف ما يفعل ويتخذ الإجراء الصحيح. معادلة القيادة الآمنة = الانتباه + الحذر + الالتزام بالقواعد." data-en="One long journey: get in the car, prepare yourself, then drive through a sequence of road situations until you arrive safely. The defensive driver anticipates risk, knows what to do, and takes the correct action. Safe Driving Equation = Attention + Caution + Rules.">رحلة واحدة طويلة: تركب السيارة، تجهّز نفسك، ثم تقود وتواجه مواقف الطريق متتابعة حتى تصل بسلام. الدرجة على التوقّع قبل الخطر، لا على رد الفعل فقط.</p>
       <div class="metaGrid">
         <div class="meta"><b>7:00</b><span data-ar="مدة المهمة القصوى (دقائق)" data-en="Maximum mission time (minutes)">مدة المهمة القصوى (دقائق)</span></div>
         <div class="meta"><b data-ar="رحلة واحدة" data-en="One journey">رحلة واحدة</b><span data-ar="من الركوب إلى الوصول" data-en="Get in to arrive">من الركوب إلى الوصول</span></div>
-        <div class="meta"><b>70+</b><span data-ar="درجة النجاح من 100" data-en="Pass mark out of 100">درجة النجاح من 100</span></div>
+        <div class="meta"><b data-ar="الدرجة المجموعة" data-en="Combined score">الدرجة المجموعة</b><span data-ar="المحاكي + الأسئلة المعرفية" data-en="Simulator + knowledge questions">المحاكي + الأسئلة المعرفية</span></div>
       </div>
       <div class="optRow">
         <div class="optGroup">
@@ -537,11 +539,11 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
         <p class="briefLead" data-ar="اقرأ النبذة والخطوات بالترتيب، ثم اضغط «بدء الاختبار» أسفل هذا المستطيل." data-en="Read the brief and the steps in order, then press Start test below this box.">اقرأ النبذة والخطوات بالترتيب، ثم اضغط «بدء الاختبار» أسفل هذا المستطيل.</p>
         <div class="briefCols">
           <section><h3 data-ar="عن هذه الرحلة" data-en="About this journey">عن هذه الرحلة</h3><p data-ar="رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر وغبار ومخاطر متتابعة حتى تصل." data-en="One defensive-driving journey starting inside the car: prepare yourself and the vehicle, then drive a road with turns, signs, a traffic light, pedestrians, rain, dust and a sequence of hazards until you arrive.">رحلة قيادة وقائية واحدة تبدأ من داخل السيارة: تجهّز نفسك وسيارتك، ثم تقود في طريق فيه انعطافات وعلامات وإشارة مرور ومشاة ومطر وغبار ومخاطر متتابعة حتى تصل.</p></section>
-          <section><h3 data-ar="هدف المهمة" data-en="Mission goal">هدف المهمة</h3><p data-ar="الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك درجته تحت النجاح." data-en="Arrive safely and complete the journey in time by anticipating hazards early and taking the correct action. Leaving before arrival is Withdrawn, and never moving off scores below the pass mark.">الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك درجته تحت النجاح.</p></section>
+          <section><h3 data-ar="هدف المهمة" data-en="Mission goal">هدف المهمة</h3><p data-ar="الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك فمهمته لم تكتمل." data-en="Arrive safely and complete the journey in time by anticipating hazards early and taking the correct action. Leaving before arrival is Withdrawn, and never moving off leaves the mission not completed.">الوصول بسلام وإكمال الرحلة داخل الوقت بتوقّع الخطر مبكرًا واتخاذ الإجراء الصحيح. الخروج قبل الوصول نتيجته «منسحب»، ومن لا يتحرك فمهمته لم تكتمل.</p></section>
         </div>
         <h3 data-ar="طريقة الاستخدام" data-en="How to use it">طريقة الاستخدام</h3>
-        <p data-ar="الأزرار تظهر بحسب المرحلة: أزرار تجهيز السيارة أولًا، وبعد التحرك تظهر أزرار التوجيه والمرايا والإشارات. اضغط مطوّلًا على البنزين للتقدم وعلى الفرامل للتوقف، واضغط المرآة لفحصها. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها، وإن لم توجّهها تتوقف بأمان عند فم المنعطف وتفقد 10 درجات حتى توجّهها وتعود للمسار. بالجوال تعمل الأزرار بالطول والعرض وتتعدل تلقائيًا، بعد التحرك تظهر أيضًا أزرار «بوري» و«رجوع للخلف» و«مثبت السرعة»: البوري تنبيه قصير عند خطر أمامك ولا يغني عن الفرملة، والرجوع للخلف R فقط وأنت متوقف تمامًا بعد فحص المرايا والنقطة العمياء وتظهر كاميرا الرجوع وبسرعة بطيئة، ومثبت السرعة فقط بين 40–60 في طريق مفتوح جاف ومستقيم وآمن وتلغيه الفرامل أو دخول منطقة خطر. وبالكمبيوتر استخدم المفاتيح التالية:" data-en="Buttons appear by stage: vehicle-preparation buttons first; after moving off, steering, mirror and indicator buttons appear. Hold Gas to move and Brake to stop, and tap a mirror to check it. At a turn, steer yourself with the Left/Right buttons or A/D until the turn is complete; the car does not turn by itself, and if you do not steer it stops safely at the turn mouth and loses 10 points until you steer back onto the route. On mobile the buttons work in portrait and landscape and adapt automatically; After moving off, Horn, Reverse and Cruise buttons also appear: the horn is a short warning for a hazard ahead and never replaces braking; Reverse (R) only when fully stopped after mirror/blind-spot checks, with the rear camera shown and slow speed; Cruise only at 40–60 on a dry, open, straight, safe road, cancelled by braking or entering a hazard zone. On computer use these keys:">الأزرار تظهر بحسب المرحلة: أزرار تجهيز السيارة أولًا، وبعد التحرك تظهر أزرار التوجيه والمرايا والإشارات. اضغط مطوّلًا على البنزين للتقدم وعلى الفرامل للتوقف، واضغط المرآة لفحصها. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها، وإن لم توجّهها تتوقف بأمان عند فم المنعطف وتفقد 10 درجات حتى توجّهها وتعود للمسار. بالجوال تعمل الأزرار بالطول والعرض وتتعدل تلقائيًا، وبالكمبيوتر استخدم المفاتيح التالية:</p>
-      <p class="keys" data-ar="التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> محرك، <b>H</b> فرامل يد، <b>Q</b> مرآة يسار، <b>R</b> مرآة يمين، <b>Z</b> إشارة يسار، <b>X</b> إشارة يمين، <b>F</b> بوري، <b>V</b> رجوع للخلف/تقدم، <b>T</b> مثبت السرعة. بالجوال: أزرار على الشاشة تتعدل تلقائيًا بالطول والعرض." data-en="Computer controls: <b>W</b> gas, <b>S</b> or <b>Space</b> brake, <b>A</b>/<b>D</b> steer (works with an Arabic keyboard layout), <b>B</b> seatbelt, <b>E</b> engine, <b>H</b> handbrake, <b>Q</b> left mirror, <b>R</b> right mirror, <b>Z</b> left indicator, <b>X</b> right indicator, <b>F</b> horn, <b>V</b> reverse/forward gear, <b>T</b> cruise control. On mobile: on-screen buttons that adapt automatically to portrait and landscape.">التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> محرك، <b>H</b> فرامل يد، <b>F</b> بوري، <b>V</b> رجوع/تقدم، <b>T</b> مثبت السرعة. بالجوال: أزرار على الشاشة تتعدل تلقائيًا بالطول والعرض.</p>
+        <p data-ar="الأزرار تظهر بحسب المرحلة: أزرار تجهيز السيارة أولًا، وبعد التحرك تظهر أزرار التوجيه والمرايا والإشارات. اضغط مطوّلًا على البنزين (يسار الشاشة) للتقدم وعلى الفرامل للتوقف، وأزرار التوجيه يمين الشاشة، واضغط المرآة لفحصها. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها، وإن لم توجّهها تتوقف بأمان عند فم المنعطف وتفقد 10 درجات حتى توجّهها وتعود للمسار. بالجوال تعمل الأزرار بالطول والعرض وتتعدل تلقائيًا، بعد التحرك تظهر أيضًا أزرار «بوري» و«رجوع للخلف» و«مثبت السرعة»: البوري تنبيه قصير عند خطر أمامك ولا يغني عن الفرملة، والرجوع للخلف V فقط وأنت متوقف تمامًا بعد فحص المرايا والنقطة العمياء وتظهر كاميرا الرجوع وبسرعة بطيئة، ومثبت السرعة فقط بين 40–60 في طريق مفتوح جاف ومستقيم وآمن وتلغيه الفرامل أو دخول منطقة خطر. وبالكمبيوتر استخدم المفاتيح التالية:" data-en="Buttons appear by stage: vehicle-preparation buttons first; after moving off, steering, mirror and indicator buttons appear. Hold Gas (left side of the screen) to move and Brake to stop; the steering buttons are on the right side. Tap a mirror to check it. At a turn, steer yourself with the Left/Right buttons or A/D until the turn is complete; the car does not turn by itself, and if you do not steer it stops safely at the turn mouth and loses 10 points until you steer back onto the route. On mobile the buttons work in portrait and landscape and adapt automatically; After moving off, Horn, Reverse and Cruise buttons also appear: the horn is a short warning for a hazard ahead and never replaces braking; Reverse (V) only when fully stopped after mirror/blind-spot checks, with the rear camera shown and slow speed; Cruise only at 40–60 on a dry, open, straight, safe road, cancelled by braking or entering a hazard zone. On computer use these keys:">الأزرار تظهر بحسب المرحلة: أزرار تجهيز السيارة أولًا، وبعد التحرك تظهر أزرار التوجيه والمرايا والإشارات. اضغط مطوّلًا على البنزين (يسار الشاشة) للتقدم وعلى الفرامل للتوقف، وأزرار التوجيه يمين الشاشة، واضغط المرآة لفحصها. عند المنعطف وجّه السيارة بنفسك بزر اليمين/اليسار أو A/D حتى تكمل اللفة؛ السيارة لا تلف وحدها، وإن لم توجّهها تتوقف بأمان عند فم المنعطف وتفقد 10 درجات حتى توجّهها وتعود للمسار. بالجوال تعمل الأزرار بالطول والعرض وتتعدل تلقائيًا، وبالكمبيوتر استخدم المفاتيح التالية:</p>
+      <p class="keys" data-ar="التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> تشغيل المحرك قبل التحرك / مرآة يمين بعد التحرك / إطفاء المحرك عند الوصول، <b>H</b> تحرير فرامل اليد قبل التحرك / شدّها عند الوصول، <b>M</b> ضبط المرايا قبل التحرك / فحصها بعده، <b>C</b> فحص المرايا معًا، <b>Q</b> مرآة يسار، <b>R</b> مرآة يمين، <b>Z</b> إشارة يسار، <b>X</b> إشارة يمين، <b>F</b> بوري، <b>V</b> رجوع للخلف/تقدم، <b>T</b> مثبت السرعة، <b>L</b> الأنوار، <b>J</b> أضواء الخطر، <b>Y</b> المسّاحات. بالجوال: البنزين يسار الشاشة والتوجيه يمينها، وأزرار على الشاشة تتعدل تلقائيًا بالطول والعرض." data-en="Computer controls: <b>W</b> gas, <b>S</b> or <b>Space</b> brake, <b>A</b>/<b>D</b> steer (works with an Arabic keyboard layout), <b>B</b> seatbelt, <b>E</b> start engine before moving off / right mirror after / engine off at arrival, <b>H</b> release handbrake before moving off / apply it at arrival, <b>M</b> adjust mirrors before moving off / check them after, <b>C</b> check both mirrors, <b>Q</b> left mirror, <b>R</b> right mirror, <b>Z</b> left indicator, <b>X</b> right indicator, <b>F</b> horn, <b>V</b> reverse/forward gear, <b>T</b> cruise control, <b>L</b> lights, <b>J</b> hazard lights, <b>Y</b> wipers. On mobile: gas on the left of the screen, steering on the right; on-screen buttons adapt automatically to portrait and landscape.">التحكم بالكمبيوتر: <b>W</b> بنزين، <b>S</b> أو <b>مسافة</b> فرامل، <b>A</b>/<b>D</b> توجيه (تعمل مع لوحة المفاتيح العربية)، <b>B</b> حزام، <b>E</b> محرك/مرآة يمين/إطفاء عند الوصول، <b>H</b> فرامل يد، <b>M</b> مرايا، <b>C</b> فحص المرايا معًا، <b>Q</b> مرآة يسار، <b>R</b> مرآة يمين، <b>Z</b>/<b>X</b> إشارات، <b>F</b> بوري، <b>V</b> رجوع/تقدم، <b>T</b> مثبت السرعة، <b>L</b> الأنوار، <b>J</b> أضواء الخطر، <b>Y</b> المسّاحات. بالجوال: البنزين يسار الشاشة والتوجيه يمينها.</p>
         <h3 data-ar="الإجراءات المطلوبة — نفّذها بالترتيب 1، 2، 3…" data-en="Required procedures — do them in order 1, 2, 3…">الإجراءات المطلوبة — نفّذها بالترتيب 1، 2، 3…</h3>
         <ol class="steps">
           <li data-ar="افحص السيارة أولًا: الإطارات والأنوار والوقود وخطة الطريق والطقس من زر «فحص السيارة»، وافحص العدادات والتحذيرات." data-en="Check the vehicle first: tires, lights, fuel, route plan and weather from the Vehicle check button, and check the dashboard and warnings.">افحص السيارة أولًا: الإطارات والأنوار والوقود وخطة الطريق والطقس من زر «فحص السيارة»، وافحص العدادات والتحذيرات.</li>
@@ -557,6 +559,8 @@ body.mirrors-big .mirror{width:min(396px,39vw)}
         <div class="briefTips" data-ar="نصائح: خفّف قبل الخطر لا عنده، وانظر بعيدًا للأمام، واترك مسافة تسمح بالتوقف. ⚠ محاولة واحدة في وضع الاختبار، وواجه المهمة حتى الوصول." data-en="Tips: slow down before the hazard, not at it; look far ahead; keep a gap that lets you stop. ⚠ One attempt in test mode — face the mission through to arrival.">نصائح: خفّف قبل الخطر لا عنده، وانظر بعيدًا للأمام، واترك مسافة تسمح بالتوقف. ⚠ محاولة واحدة في وضع الاختبار، وواجه المهمة حتى الوصول.</div>
       </section>
       <button id="startBtn" type="button" data-ar="بدء الاختبار" data-en="Start test">بدء الاختبار</button>
+      <p id="startError" role="alert" style="display:none;margin:10px auto 0;max-width:460px;text-align:center;font-weight:900;color:#ffb4a2">تعذّر الاتصال لبدء الاختبار — لم يبدأ بعد ومحاولتك محفوظة. تحقق من اتصالك واضغط «بدء الاختبار» مرة أخرى · Could not connect to start — the test has not started and your attempt is safe. Check your connection and press Start test again.</p>
+      <button id="entryExitBtn" type="button" style="display:none;width:100%;margin-top:10px;background:transparent;border:1.5px solid rgba(255,255,255,.5);border-radius:14px;padding:12px;font-size:16px;font-weight:900;color:#fff;min-height:48px" data-ar="خروج" data-en="Exit">خروج</button>
       <button id="previewToggle" class="previewToggle" type="button"></button>
       <details><summary data-ar="كيف تُحسب الدرجة؟ (تبدأ من 100)" data-en="How is it graded? (You start at 100)">كيف تُحسب الدرجة؟ (تبدأ من 100)</summary>
       <table class="rubric"><tbody id="rubricBody"></tbody></table></details>
@@ -619,12 +623,12 @@ function applyLang(){
   ["langEn","langEn2"].forEach(function(id){document.getElementById(id).classList.toggle("sel",LANG==="en");});
   renderRubric();renderActions();updatePreviewLabels();updateObjective();updateExitBtn();updateWelcomeBtn();
 }
-function setLang(l){var changed=LANG!==l;LANG=l;applyLang();if(changed&&welcomePlaying)playWelcome();}
+function setLang(l){var changed=LANG!==l;LANG=l;applyLang();if(changed&&welcomePlaying)playWelcome();else if(changed)preloadWelcome();}
 /* Welcome/briefing voice (entry menu only): Arabic entrant hears
    Arabic, English entrant hears English. No autoplay — starts only
    from its toggle; switching language while playing restarts in the
    new language; starting the test / leaving entry stops it. */
-var welcomeAudio=null,welcomePlaying=false;
+var welcomeAudio=null,welcomePlaying=false,welcomeLoading=false,welcomePreload=null;
 function welcomeSrc(){return LANG==="ar"?"/api/welcome-audio/welcome-driving-ar":"/api/welcome-audio/welcome-driving-en";}
 function updateWelcomeBtn(){
   var b=document.getElementById("welcomeBtn");if(!b)return;
@@ -632,27 +636,45 @@ function updateWelcomeBtn(){
   if(!WELCOME_VOICE_ENABLED)return;
   b.classList.toggle("playing",welcomePlaying);
   b.setAttribute("aria-pressed",welcomePlaying?"true":"false");
-  b.innerHTML=welcomePlaying
+  b.innerHTML=welcomeLoading
+    ?'<span aria-hidden="true">⏳</span> '+(LANG==="ar"?"جارٍ تحميل صوت الترحيب…":"Loading welcome voice…")
+    :welcomePlaying
     ?'<span aria-hidden="true">⏹</span> '+(LANG==="ar"?"إيقاف صوت الترحيب":"Stop welcome voice")
     :'<span aria-hidden="true">▶</span> '+(LANG==="ar"?"تشغيل صوت الترحيب":"Play welcome voice");
 }
+function showWelcomeError(show){
+  var e=document.getElementById("welcomeError");if(e)e.style.display=show?"block":"none";
+}
 function stopWelcome(){
-  if(welcomeAudio){welcomeAudio.pause();try{welcomeAudio.currentTime=0;}catch(e){}}
-  welcomePlaying=false;updateWelcomeBtn();
+  if(welcomeAudio){welcomeAudio.pause();welcomeAudio.removeAttribute("src");welcomeAudio.remove();welcomeAudio=null;}
+  welcomePlaying=false;welcomeLoading=false;updateWelcomeBtn();
+}
+function preloadWelcome(){
+  if(!WELCOME_VOICE_ENABLED)return;
+  if(welcomePreload){welcomePreload.removeAttribute("src");welcomePreload.remove();}
+  welcomePreload=document.createElement("audio");
+  welcomePreload.preload="auto";welcomePreload.src=welcomeSrc();
+  welcomePreload.style.display="none";document.body.appendChild(welcomePreload);
+  welcomePreload.load();
 }
 function playWelcome(){
   if(!WELCOME_VOICE_ENABLED)return;
   /* Fresh element per play: swapping src on a reused element can
      abort the English file load when switching language mid-play. */
-  if(welcomeAudio)welcomeAudio.pause();
+  if(welcomeAudio){welcomeAudio.pause();welcomeAudio.removeAttribute("src");welcomeAudio.remove();}
+  showWelcomeError(false);welcomeLoading=true;
   welcomeAudio=document.createElement("audio");welcomeAudio.src=welcomeSrc();welcomeAudio.preload="auto";welcomeAudio.volume=1;welcomeAudio.setAttribute("playsinline","");welcomeAudio.style.display="none";document.body.appendChild(welcomeAudio);
-  welcomeAudio.onended=function(){welcomePlaying=false;updateWelcomeBtn();};
-  welcomeAudio.onerror=function(){welcomePlaying=false;updateWelcomeBtn();};
+  var mine=welcomeAudio;
+  mine.oncanplay=function(){if(welcomeAudio===mine){welcomeLoading=false;updateWelcomeBtn();}};
+  mine.onplaying=function(){if(welcomeAudio===mine){welcomeLoading=false;updateWelcomeBtn();}};
+  mine.onended=function(){if(welcomeAudio!==mine)return;welcomePlaying=false;welcomeLoading=false;mine.remove();welcomeAudio=null;updateWelcomeBtn();};
+  mine.onerror=function(){if(welcomeAudio!==mine)return;welcomePlaying=false;welcomeLoading=false;mine.remove();welcomeAudio=null;showWelcomeError(true);updateWelcomeBtn();};
   welcomePlaying=true;updateWelcomeBtn();
   var p=welcomeAudio.play();
-  if(p&&p.catch)p.catch(function(){welcomePlaying=false;updateWelcomeBtn();});
+  if(p&&p.catch)p.catch(function(){if(welcomeAudio!==mine)return;welcomePlaying=false;welcomeLoading=false;showWelcomeError(true);updateWelcomeBtn();});
 }
 document.getElementById("welcomeBtn").onclick=function(){if(welcomePlaying)stopWelcome();else playWelcome();};
+preloadWelcome();
 document.getElementById("langAr").onclick=function(){setLang("ar");};
 document.getElementById("langEn").onclick=function(){setLang("en");};
 document.getElementById("langAr2").onclick=function(){setLang("ar");if(state.phase==="result")renderResult();};
@@ -723,7 +745,7 @@ function freshState(){
     deductions:[], notes:[], score:100,
     flags:{}, timers:{}, lastCheck:-99, lastLaneChangeCheck:-99,
     phone:{ringing:false,t:0,done:false},
-    rain:false, dust:false, lightsOn:false, arrivalCloseT:0, bumpT:9, bumpAmp:0, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false, engineOff:false,
+    rain:false, dust:false, lightsOn:false, wipersOn:true, arrivalCloseT:0, bumpT:9, bumpAmp:0, skid:0, shake:0, crashCooldown:0, hazards:false, accident:null, prevX:1.8, prevS:0, indicator:null, indCancelAt:0, jolt:0, parkedSecure:false, engineOff:false,
     preview:false, autopilot:false, timescale:1, autoStep:0, autoT:0, turnProgress:{right:0,left:0},
     resultKind:null,
     gear:"D", accel:0, cruise:{on:false,target:0,sustainedT:0,goodDone:false},
@@ -2290,16 +2312,18 @@ function buildScene(){
     arm.rotation.x=-Math.PI/2;arm.position.set(rbC[0]+side*19,.04,rbC[2]);
     arm.receiveShadow=true;scene.add(arm);
   });
-  /* clear marked parking bay: green bay, thick white lines, P paint, cones */
-  var baySurf=new THREE.Mesh(new THREE.PlaneGeometry(3.6,58),
+  /* Marked parking bay: white lines match the scoring range exactly
+     (arrivalBay: s 3405-3455, x 1.75-3.65) so inside the lines on
+     screen is inside the lines in scoring. */
+  var baySurf=new THREE.Mesh(new THREE.PlaneGeometry(1.9,50),
     new THREE.MeshStandardMaterial({color:0x14532d,roughness:.9,transparent:true,opacity:.55}));
   baySurf.rotation.x=-Math.PI/2;baySurf.receiveShadow=true;addToRoute(baySurf,3430,2.7,.055);
-  [0.9,4.5].forEach(function(lx){
-    var sideLine=box(.34,.03,58,0xffffff,0,.02,0,.5);sideLine.castShadow=false;
+  [1.75,3.65].forEach(function(lx){
+    var sideLine=box(.34,.03,50,0xffffff,0,.02,0,.5);sideLine.castShadow=false;
     addToRoute(sideLine,3430,lx,.065);
   });
-  [3401,3459].forEach(function(ls){
-    var endLine=box(3.94,.03,.34,0xffffff,0,.02,0,.5);endLine.castShadow=false;
+  [3405,3455].forEach(function(ls){
+    var endLine=box(2.24,.03,.34,0xffffff,0,.02,0,.5);endLine.castShadow=false;
     addToRoute(endLine,ls,2.7,.065);
   });
   for(var hatch=0;hatch<7;hatch++){
@@ -2307,7 +2331,7 @@ function buildScene(){
     stripe.rotation.y=.7;addToRoute(stripe,3406+hatch*8,-1.9,.06);
   }
   makeRoadPaint("موقف","PARKING P",3416,"#ffffff");
-  [[3401,0.9],[3401,4.5],[3459,0.9],[3459,4.5]].forEach(function(q){
+  [[3405,1.75],[3405,3.65],[3455,1.75],[3455,3.65]].forEach(function(q){
     var cone=new THREE.Mesh(new THREE.ConeGeometry(.3,.85,14),mat(0xff6b1a,.55));
     cone.castShadow=true;addToRoute(cone,q[0],q[1],.43);
     var band=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,.18,14),mat(0xffffff,.5));
@@ -2423,7 +2447,8 @@ function drawRainGlass(){
     rg.addColorStop(1,"rgba(160,195,225,.08)");
     g.fillStyle=rg;g.beginPath();g.arc(d.x*w,d.y*hgt,d.r*1.6,0,7);g.fill();
   });
-  /* wipers clear two arcs through the droplets */
+  /* wipers clear two arcs through the droplets (only when switched on) */
+  if(state&&state.wipersOn===false){cv.style.opacity=(rainLevel*.92).toFixed(2);return;}
   g.globalCompositeOperation="destination-out";
   var sweep=.5-.5*Math.cos(wiperPhase);
   [[.36,1],[.64,1]].forEach(function(pv){
@@ -2453,11 +2478,12 @@ function updateWeather(dt){
     m.roughness=.92-.6*wetLevel;
   });
   if(puddleMat)puddleMat.opacity=wetLevel*.62;
-  /* wipers sweep while it rains, park flat when it stops */
-  if(rainLevel>.03)wiperPhase+=dt*(2.4+rainLevel*3.2);
+  /* wipers sweep while it rains (trainee toggle, on by default),
+     park flat when it stops or when switched off */
+  if(rainLevel>.03&&state.wipersOn)wiperPhase+=dt*(2.4+rainLevel*3.2);
   var sweep=.5-.5*Math.cos(wiperPhase);
   var park=1.22,top=-.38;
-  var ang=park+(top-park)*sweep*Math.min(1,rainLevel*2.2);
+  var ang=park+(top-park)*sweep*Math.min(1,rainLevel*2.2)*(state.wipersOn?1:0);
   if(wiperL)wiperL.rotation.z=ang;
   if(wiperR)wiperR.rotation.z=ang*.96+.04;
   /* rain streaks around the car */
@@ -2933,8 +2959,36 @@ function hornContext(){
   if(ev.lead&&(ev.lead.phase==="brake"||ev.lead.phase==="stopped")&&s<500&&(ev.lead.s-s)>0&&(ev.lead.s-s)<70)return "lead";
   return null;
 }
+function toggleHazards(){
+  if(state.phase!=="play")return;
+  audioInit();state.hazards=!state.hazards;sndClick();
+  toast(state.hazards?"أضواء الخطر تعمل":"أُطفئت أضواء الخطر",
+    state.hazards?"Hazard lights on":"Hazard lights off","");
+  renderActions();drawDash();
+}
+function toggleLights(){
+  if(state.phase!=="play")return;
+  audioInit();state.lightsOn=!state.lightsOn;sndClick();
+  if(state.lightsOn&&(state.dust||state.rain)&&!state.flags.lightsGoodNote){
+    state.flags.lightsGoodNote=true;
+    goodNote(state.dust?"الأنوار تعمل في الغبار — صرت أوضح للآخرين ✓":"الأنوار تعمل في المطر — صرت أوضح للآخرين ✓",
+      state.dust?"Lights on in dust — you are more visible ✓":"Lights on in rain — you are more visible ✓");
+  }else{
+    toast(state.lightsOn?"الأنوار تعمل":"أُطفئت الأنوار",
+      state.lightsOn?"Lights on":"Lights off","");
+  }
+  renderActions();drawDash();
+}
+function toggleWipers(){
+  if(state.phase!=="play")return;
+  audioInit();state.wipersOn=!state.wipersOn;sndClick();
+  toast(state.wipersOn?"المسّاحات تعمل":"توقفت المسّاحات — قطرات المطر ستحجب الرؤية",
+    state.wipersOn?"Wipers on":"Wipers off — raindrops will block your view",
+    state.wipersOn?"":"warn");
+  renderActions();drawDash();
+}
 function doHorn(){
-  if(state.phase!=="play"||!state.movedOff)return;
+  if(state.phase!=="play")return;
   audioInit();sndHorn();
   var ctx=hornContext();
   if(ctx){
@@ -3061,6 +3115,14 @@ function renderActions(){
         addBtn(a.id,a.ic,T(a.ar,a.en),state.prep[a.id],false,function(){doPrep(a.id);});
       });
     }
+    /* Indicator + horn + hazards available before move-off (mobile). */
+    addBtn("indL","◀",T("إشارة يسار","Indicator left"),state.indicator==="left",state.indicator==="left",
+      function(){setIndicator("left");});
+    addBtn("indR","▶",T("إشارة يمين","Indicator right"),state.indicator==="right",state.indicator==="right",
+      function(){setIndicator("right");});
+    addBtn("horn","📯",T("بوري","Horn"),false,false,function(){doHorn();});
+    addBtn("hazards","⚠",state.hazards?T("أضواء الخطر تعمل","Hazards on"):T("أضواء الخطر","Hazard lights"),
+      state.hazards,state.hazards,function(){toggleHazards();});
   }else{
     if(!state.prep.belt)addBtn("belt","🔗",T("ربط حزام الأمان","Fasten seatbelt"),false,true,function(){doPrep("belt");});
     addBtn("checkBoth","👁️",T("مرايا","Mirrors"),false,false,function(){doCheck(false,"both");});
@@ -3069,6 +3131,8 @@ function renderActions(){
     addBtn("indR","▶",T("إشارة يمين","Indicator right"),state.indicator==="right",state.indicator==="right",
       function(){setIndicator("right");});
     addBtn("horn","📯",T("بوري","Horn"),false,false,function(){doHorn();});
+    addBtn("hazards","⚠",state.hazards?T("أضواء الخطر تعمل","Hazards on"):T("أضواء الخطر","Hazard lights"),
+      state.hazards,state.hazards,function(){toggleHazards();});
     if(state.gear==="R")
       addBtn("gear","⬆️",T("تقدم D","Forward D"),true,true,function(){toggleGear();});
     else
@@ -3079,29 +3143,32 @@ function renderActions(){
     else
       addBtn("cruise","🎯",T("مثبت السرعة","Cruise"),false,false,function(){toggleCruise();});
   }
-  if(state.movedOff&&(state.dust||state.s>2280&&state.s<2560)){
-    addBtn("lights","💡",state.lightsOn?T("الأنوار تعمل","Lights on"):T("تشغيل الأنوار","Turn lights on"),
-      state.lightsOn,state.lightsOn,function(){state.lightsOn=true;sndClick();goodNote("الأنوار تعمل في الغبار — صرت أوضح للآخرين ✓","Lights on in dust — you are more visible ✓");renderActions();drawDash();});
+  if(state.movedOff&&(state.rain||state.dust||state.s>2000&&state.s<2560)){
+    addBtn("lights","💡",state.lightsOn?T("الأنوار تعمل — إطفاء","Lights on — turn off"):T("تشغيل الأنوار","Turn lights on"),
+      state.lightsOn,state.lightsOn,function(){toggleLights();});
+  }
+  if(state.movedOff&&(state.rain||state.s>2000&&state.s<2400)){
+    addBtn("wipers","🌧",state.wipersOn?T("المسّاحات تعمل — إيقاف","Wipers on — turn off"):T("تشغيل المسّاحات","Turn wipers on"),
+      state.wipersOn,state.wipersOn,function(){toggleWipers();});
   }
   if(state.movedOff&&state.s>3340){
-    addBtn("secure","🅿️",T("١) شد فرامل اليد","1) Apply handbrake"),
+    addBtn("secure","🅿️",state.parkedSecure&&!state.engineOff
+        ?T("١) فرامل اليد مشدودة — اضغط للتحرير","1) Handbrake on — tap to release")
+        :T("١) شد فرامل اليد","1) Apply handbrake"),
       state.parkedSecure,!state.parkedSecure,function(){doSecureArrival();});
     addBtn("engineOff","🔑",T("٢) أطفئ المحرك","2) Turn engine off"),
       state.engineOff,state.parkedSecure&&!state.engineOff,function(){doEngineOffArrival();});
   }
-  var fin=document.createElement("button");fin.type="button";fin.id="finishBtn";fin.className="act";
-  fin.innerHTML="<span class='ic'>🏁</span><span>"+T("وصلت بسلام — إنهاء","Arrived safely — Finish")+"</span>";
-  fin.onclick=function(){
-    if(!inParkingBay()||Math.abs(state.speed)>=0.5||!state.parkedSecure){
-      toast("اوقف تمامًا داخل مكان الوقوف المخصص وأمّن السيارة بفرامل اليد أولًا",
-        "Stop fully inside the designated bay and secure the car with the handbrake first","warn");sndWarn();return;
-    }
-    finishMission("arrived");
-  };
-  bar.appendChild(fin);
-  updateFinishBtn();
+  /* No finish button: arrival ends itself — handbrake, then engine off, «تم الوصول». */
 }
 function doSecureArrival(){
+  if(state.parkedSecure&&!state.engineOff){
+    /* Release properly: sequence resets, car may move again. */
+    state.parkedSecure=false;sndClick();
+    toast("حُرّرت فرامل اليد — يمكنك التحرك، ثم شدّها داخل الخطوط وأطفئ المحرك",
+      "Handbrake released — you may move; then apply it inside the lines and turn the engine off","");
+    renderActions();updateObjective();drawDash();return;
+  }
   if(state.parkedSecure)return;
   if(Math.abs(state.speed)>=0.5){toast("توقف تمامًا أولًا داخل خطوط الموقف","Stop fully first inside the bay lines","warn");sndWarn();return;}
   if(!inParkingBay()){
@@ -3126,15 +3193,6 @@ function doEngineOffArrival(){
 }
 function inParkingBay(){
   return arrivalBay(state.s,state.x);
-}
-function updateFinishBtn(){
-  var fin=document.getElementById("finishBtn");if(!fin)return;
-  var show=false; /* arrival ends itself: handbrake -> engine off -> تم الوصول */
-  fin.classList.toggle("on",show);
-  fin.disabled=!inParkingBay()||Math.abs(state.speed)>=0.5||!state.parkedSecure;
-  fin.title=!inParkingBay()?T("اوقف داخل مكان الوقوف المخصص","Park inside the designated bay")
-     :Math.abs(state.speed)>=0.5?T("توقف تمامًا أولًا","Stop fully first")
-    :(!state.parkedSecure?T("شد فرامل اليد أولًا","Apply the handbrake first"):T("أطفئ المحرك","Turn the engine off"));
 }
 function doPrep(id){
   if(state.phase!=="play")return;
@@ -3327,7 +3385,6 @@ function updateHUD(){
     }else rm.className="";
   }
   document.getElementById("progressFill").style.width=Math.min(100,state.s/JOURNEY*100)+"%";
-  updateFinishBtn();
 }
 
 /* ================= autopilot (trainer preview only) ================= */
@@ -3432,10 +3489,19 @@ function step(dt){
   if(state.shake>0)state.shake=Math.max(0,state.shake-dt*1.6);
   if(state.timeLeft<=0){state.timeLeft=0;finishMission("timeout");return;}
   if(state.autopilot)autopilotStep(dt);
-  var canDrive=state.prep.engine&&state.prep.handbrake;
+  /* Arrival handbrake immobilises the car: gas does nothing until
+     the handbrake is released properly (sequence reset) or the
+     engine-off arrival completes. */
+  var canDrive=state.prep.engine&&state.prep.handbrake&&!state.parkedSecure;
+  if(state.parkedSecure){state.speed=0;state.accel=0;if(state.cruise.on)state.cruise.on=false;}
   if(input.gas&&!canDrive&&!state.flags.gasHint){
     state.flags.gasHint=true;
-    toast("شغّل المحرك وحرّر فرامل اليد أولًا","Start the engine and release the handbrake first","warn");sndWarn();
+    if(state.parkedSecure)
+      toast("فرامل اليد مشدودة — السيارة لا تتحرك. حرّرها من زر فرامل اليد إن أردت التحرك، أو أطفئ المحرك للوصول",
+        "Handbrake is on — the car will not move. Release it with the handbrake button to move, or turn the engine off to arrive","warn");
+    else
+      toast("شغّل المحرك وحرّر فرامل اليد أولًا","Start the engine and release the handbrake first","warn");
+    sndWarn();
     setTimeout(function(){state.flags.gasHint=false;},3500);
   }
   var wet=state.s>2050&&state.s<2320;
@@ -3587,8 +3653,7 @@ function step(dt){
   updateEvents(dt,v,wet);
   /* objective refresh per zone */
   var zone=Math.floor(state.s/100);
-  if(state.flags.zone!==zone){state.flags.zone=zone;updateObjective();
-    if(state.s>3340)renderActions();}
+  if(state.flags.zone!==zone){state.flags.zone=zone;updateObjective();renderActions();}
   ev.hudT=(ev.hudT||0)-dt;if(ev.hudT<=0){ev.hudT=.08;updateHUD();}
   ev.dashT-=dt;if(ev.dashT<=0){ev.dashT=.15;drawDash();}
   /* Entry menu silent behind welcome voice: beds only in play phase. */
@@ -3628,18 +3693,29 @@ function updateEvents(dt,v,wet){
   if(state.movedOff){
     /* ---- turns: indicator + mirror + give way ---- */
     [[TURN_R,"right","turnRChecked"],[TURN_L,"left","turnLChecked"]].forEach(function(tn){
+      /* Snapshot indicator/mirror state on approach, evaluate only
+         once the turn is actually steered through (or passed): a
+         no-steer missed turn is a single -10, never -10-10-5. */
       if(!state.flags[tn[2]]&&state.prevS<tn[0]-35&&s>=tn[0]-35){
         state.flags[tn[2]]=true;
-        var sideAr=tn[1]==="right"?"يمينًا":"يسارًا";
-        var sideEn=tn[1]==="right"?"right":"left";
-        if(state.indicator!==tn[1])
-          deduct(10,state.indicator?"انعطفت "+sideAr+" بإشارة انعطاف خاطئة":"انعطفت "+sideAr+" دون إشارة انعطاف",
-            state.indicator?"Turned "+sideEn+" with the wrong indicator":"Turned "+sideEn+" without an indicator");
-        if(state.elapsed-state.lastCheck>7)
-          deduct(5,"انعطفت "+sideAr+" دون فحص مرآة / نقطة عمياء",
-            "Turned "+sideEn+" without a mirror / blind-spot check");
-        if(state.indicator===tn[1]&&state.elapsed-state.lastCheck<=7)
-          goodNote("إشارة ومرآة قبل الانعطاف "+sideAr+" ✓","Indicator and mirror before turning "+sideEn+" ✓");
+        state.flags[tn[2]+"Snap"]={indicator:state.indicator,checkAge:state.elapsed-state.lastCheck};
+      }
+      var snap=state.flags[tn[2]+"Snap"];
+      if(snap&&!state.flags[tn[2]+"Done"]&&
+         (state.turnProgress[tn[1]]>=1||s>=tn[0]+38)){
+        state.flags[tn[2]+"Done"]=true;
+        if(!state.flags[tn[1]+"Missed"]){
+          var sideAr=tn[1]==="right"?"يمينًا":"يسارًا";
+          var sideEn=tn[1]==="right"?"right":"left";
+          if(snap.indicator!==tn[1])
+            deduct(10,snap.indicator?"انعطفت "+sideAr+" بإشارة انعطاف خاطئة":"انعطفت "+sideAr+" دون إشارة انعطاف",
+              snap.indicator?"Turned "+sideEn+" with the wrong indicator":"Turned "+sideEn+" without an indicator");
+          if(snap.checkAge>7)
+            deduct(5,"انعطفت "+sideAr+" دون فحص مرآة / نقطة عمياء",
+              "Turned "+sideEn+" without a mirror / blind-spot check");
+          if(snap.indicator===tn[1]&&snap.checkAge<=7)
+            goodNote("إشارة ومرآة قبل الانعطاف "+sideAr+" ✓","Indicator and mirror before turning "+sideEn+" ✓");
+        }
       }
     });
     if(!state.flags.giveWayChecked&&state.prevS<TURN_L-12&&s>=TURN_L-12){
@@ -3700,7 +3776,10 @@ function updateEvents(dt,v,wet){
   }
   /* ---- lead car: following + sudden brake ---- */
   var L=ev.lead;
-  if(L.phase==="drive"){
+  /* The lead-car event waits for the trainee: spending long in prep
+     must not drive/brake it away before move-off. */
+  if(!state.movedOff){/* frozen until move-off */}
+  else if(L.phase==="drive"){
     L.s+=L.v*dt;
     var gap=L.s-2.2-2.2-s;
     if(state.movedOff&&s>110&&s<480&&gap>0&&gap<46&&state.speed>24&&Math.abs(state.x-1.8)<1.7){
@@ -4120,6 +4199,7 @@ function renderResult(){
 
 /* ================= start / reset ================= */
 function resetWorld(){
+  vehicleCheckOpen=false;
   var keepPreview=state.preview,keepAuto=state.autopilot,keepScale=state.timescale;
   state=freshState();state.preview=keepPreview;state.autopilot=keepAuto;state.timescale=keepScale;
   input.gas=input.brake=input.left=input.right=false;
@@ -4170,6 +4250,11 @@ document.getElementById("exitResultBtn").onclick=backToEntry;
 document.getElementById("exitBtn").onclick=function(){
   if(state.phase!=="play")return;
   state.paused=true;
+  /* Mute engine/rain beds behind the confirm overlay (step() is
+     paused, so gains would otherwise hold their last values). */
+  clearInputs();
+  if(engineGain)engineGain.gain.value=0;
+  if(rainGain)rainGain.gain.value=0;
   document.getElementById("confirmOverlay").classList.remove("hidden");
 };
 document.getElementById("confirmNo").onclick=function(){
@@ -4406,7 +4491,9 @@ window.addEventListener("keydown",function(e){
   else if(e.code==="KeyF")doHorn();
   else if(e.code==="KeyV")toggleGear();
   else if(e.code==="KeyT")toggleCruise();
-  else if(e.code==="KeyL"&&state.movedOff){state.lightsOn=true;renderActions();drawDash();}
+  else if(e.code==="KeyL"&&state.movedOff)toggleLights();
+  else if(e.code==="KeyJ")toggleHazards();
+  else if(e.code==="KeyY"&&state.movedOff)toggleWipers();
 });
 window.addEventListener("keyup",function(e){
   if(KEYMAP[e.code]){input[KEYMAP[e.code]]=false;
@@ -4644,6 +4731,37 @@ window.SIM={getState:function(){return state;},start:startTest};
           evidence:{movedOff:!!state.movedOff,distance:Math.round(state.s||0),parkedSecure:!!state.parkedSecure}},"*");
       }catch(e){}
     };
+  }
+  /* Claim-on-Start: in assessment the entry card claims nothing.
+     Pressing Start asks the parent runner to claim the one attempt
+     server-side; the run begins only on its grant. Entry Exit /
+     refresh before Start burns no attempt. Preview/standalone
+     start immediately as before. */
+  var entryExit=document.getElementById("entryExitBtn");
+  if(entryExit&&!standalone){
+    entryExit.style.display="block";
+    entryExit.onclick=function(){try{parent.postMessage({type:"gcc-driving-exit"},"*");}catch(e){}};
+  }
+  if(!preview&&!standalone){
+    var startBtn=document.getElementById("startBtn");
+    var startGranted=false,startPending=false;
+    startBtn.onclick=function(){
+      if(startGranted){startTest();return;}
+      if(startPending)return;
+      startPending=true;startBtn.disabled=true;
+      startBtn.textContent=document.documentElement.lang==="ar"?"جارٍ البدء…":"Starting…";
+      var err=document.getElementById("startError");if(err)err.style.display="none";
+      try{parent.postMessage({type:"gcc-driving-start-request"},"*");}catch(e){}
+    };
+    window.addEventListener("message",function(e){
+      if(e.origin!==location.origin||!e.data)return;
+      if(e.data.type==="gcc-driving-start-granted"){
+        startGranted=true;startPending=false;startBtn.disabled=false;startTest();
+      }else if(e.data.type==="gcc-driving-start-denied"){
+        startPending=false;startBtn.disabled=false;applyLang();
+        var err=document.getElementById("startError");if(err)err.style.display="block";
+      }
+    });
   }
   var exitBtn=document.getElementById("exitResultBtn");
   if(exitBtn&&!standalone){

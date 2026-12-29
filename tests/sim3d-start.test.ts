@@ -53,8 +53,14 @@ describe("decideSim3dStartClaim", () => {
     expect(decide({ isPreview: true, answers: marker })).toEqual({ action: "preview" });
   });
 
-  it("does not start an expired attempt", () => {
-    expect(decide({ deadline: PAST })).toEqual({ action: "expired" });
+  it("entry is free: an unstarted attempt never expires before Start", () => {
+    // The attempt row + provisional deadline exist before the entry
+    // card; reading the guide / welcome voice must not burn it. The
+    // real mission deadline is set at the Start claim.
+    expect(decide({ deadline: PAST })).toEqual({ action: "claim" });
+    expect(decide({ deadline: new Date(NOW.getTime() - 86_400_000) })).toEqual({
+      action: "claim",
+    });
   });
 
   it("rejects non-3D scenarios and inactive attempts", () => {

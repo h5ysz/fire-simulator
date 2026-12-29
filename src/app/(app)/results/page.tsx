@@ -123,25 +123,50 @@ export default function ResultsPage() {
   const [outcome, setOutcome] = useState("ALL");
   const [trainerFilter, setTrainerFilter] = useState("ALL");
   const [courseFilter, setCourseFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [serverSummary, setServerSummary] = useState<{
+    total: number; passed: number; passRate: number | null; average: number | null; critical: number;
+  } | null>(null);
+  const [serverTrainers, setServerTrainers] = useState<Array<{ id: string; name: string }>>([]);
+  const PAGE_SIZE = 50;
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [form, setForm] = useState({ scenarioId: "", traineeId: "", dueAt: "", notes: "" });
 
+  // Server-side filter + pagination: the screen, the summary stats
+  // and the company Excel export all describe the same full filtered
+  // set — no silent 200-row truncation.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const me = await api.get<{ role: string }>("/api/auth/me").catch(() => null);
       setIsAdmin(me?.role === "ADMIN");
+      const params = new URLSearchParams({
+        format: "json", includeTotal: "1", page: String(page), pageSize: String(PAGE_SIZE),
+      });
+      if (scenarioFilter !== "ALL") params.set("scenarioId", scenarioFilter);
+      if (outcome !== "ALL") params.set("outcome", outcome);
+      if (query.trim()) params.set("q", query.trim());
+      if (trainerFilter !== "ALL") params.set("trainerId", trainerFilter);
+      if (courseFilter !== "ALL") params.set("course", courseFilter);
       const [results, scenarioList, traineeList, assignmentList] = await Promise.all([
-        api.get<AttemptRow[]>("/api/simulations/results?format=json&pageSize=200"),
+        api.get<{
+          rows: AttemptRow[]; total: number;
+          trainers: Array<{ id: string; name: string }>;
+          summary: { total: number; passed: number; passRate: number | null; average: number | null; critical: number };
+        }>(`/api/simulations/results?${params.toString()}`),
         api.get<ScenarioOption[]>("/api/simulations/scenarios?pageSize=100&status=ALL"),
         api.get<TraineeOption[]>("/api/simulations/trainees"),
         api.get<AssignmentRow[]>("/api/simulations/assignments?pageSize=100"),
       ]);
-      setRows(results);
+      setRows(results.rows);
+      setTotal(results.total);
+      setServerSummary(results.summary);
+      if (results.trainers?.length) setServerTrainers(results.trainers);
       setScenarios(scenarioList.filter((scenario) => scenario.status === "PUBLISHED"));
       setTrainees(traineeList);
       setAssignments(assignmentList);
@@ -150,58 +175,30 @@ export default function ResultsPage() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, page, scenarioFilter, outcome, query, trainerFilter, courseFilter]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const timer = window.setTimeout(() => void load(), query ? 350 : 0);
+    return () => window.clearTimeout(timer);
+  }, [load, query]);
 
-  const trainerOptions = useMemo(() => {
-    const byKey = new Map<string, string>();
-    for (const row of rows) {
-      byKey.set(row.trainer.id ?? "ADMINISTRATION", row.trainer.id ? row.trainer.name : t("Administration", "الإدارة"));
-    }
-    return [...byKey.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [rows, t]);
+  // Any filter change returns to the first page.
+  useEffect(() => { setPage(1); }, [scenarioFilter, outcome, query, trainerFilter, courseFilter]);
 
-  const filtered = useMemo(() => {
-    const needle = normalizeDigits(query.trim()).toLowerCase();
-    return rows.filter((row) => {
-      if (scenarioFilter !== "ALL" && row.scenario.id !== scenarioFilter) return false;
-      if (trainerFilter !== "ALL" && (row.trainer.id ?? "ADMINISTRATION") !== trainerFilter) return false;
-      if (courseFilter === "DRIVING" && row.scenario.code !== "DEFENSIVE_DRIVING") return false;
-      if (courseFilter === "FIRE" && row.scenario.code === "DEFENSIVE_DRIVING") return false;
-      if (outcome === "PASS" && !row.passed) return false;
-      if (outcome === "FAIL" && (row.passed || row.withdrawn || row.result?.grade === "TRAINING")) return false;
-      if (outcome === "WITHDRAWN" && !row.withdrawn) return false;
-      if (outcome === "CRITICAL" && !row.criticalFail) return false;
-      if (!needle) return true;
-      return (
-        (row.traineeName ?? "").toLowerCase().includes(needle) ||
-        normalizeDigits(row.employeeId ?? "").toLowerCase().includes(needle) ||
-        normalizeDigits(row.nationalId ?? "").includes(needle) ||
-        row.refNumber.toLowerCase().includes(needle) ||
-        row.scenario.title.toLowerCase().includes(needle) ||
-        row.scenario.titleAr.includes(query.trim()) ||
-        row.trainer.name.toLowerCase().includes(needle)
-      );
-    });
-  }, [rows, query, scenarioFilter, outcome, trainerFilter, courseFilter]);
+  const trainerOptions = useMemo(
+    () => serverTrainers
+      .map((trainer) => ({
+        id: trainer.id,
+        name: trainer.id === "ADMINISTRATION" ? t("Administration", "الإدارة") : trainer.name,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [serverTrainers, t],
+  );
 
-  const summary = useMemo(() => {
-    const scored = filtered.filter((row) => row.scorePercent != null && row.result?.grade !== "TRAINING");
-    const passed = scored.filter((row) => row.passed && !row.withdrawn).length;
-    const average = scored.length
-      ? Math.round(scored.reduce((total, row) => total + (row.scorePercent ?? 0), 0) / scored.length)
-      : null;
-    return {
-      total: filtered.length,
-      passed,
-      passRate: scored.length ? Math.round((passed / scored.length) * 100) : null,
-      average,
-      critical: filtered.filter((row) => row.criticalFail).length,
-    };
-  }, [filtered]);
+  // Rows arrive already filtered + paginated from the server.
+  const filtered = rows;
+  const summary = serverSummary ?? { total, passed: 0, passRate: null, average: null, critical: 0 };
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   function exportUrl() {
     const params = new URLSearchParams({ format: "xlsx" });
@@ -324,7 +321,7 @@ export default function ResultsPage() {
       />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("Attempts shown", "المحاولات المعروضة")} value={summary.total} />
+        <Stat label={t("Attempts (all matching)", "المحاولات (كل المطابقة)")} value={summary.total} />
         <Stat
           label={t("Pass rate", "نسبة النجاح")}
           value={summary.passRate == null ? "—" : `${summary.passRate}%`}
@@ -539,6 +536,23 @@ export default function ResultsPage() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {tab === "results" && total > 0 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="text-slate-400">
+            {t(`Showing ${rows.length} of ${total} results — page ${page} of ${pageCount}`,
+               `عرض ${rows.length} من ${total} نتيجة — صفحة ${page} من ${pageCount}`)}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="secondary" disabled={page <= 1 || loading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+              {t("Previous", "السابق")}
+            </Button>
+            <Button variant="secondary" disabled={page >= pageCount || loading} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>
+              {t("Next", "التالي")}
+            </Button>
+          </div>
         </div>
       )}
 
