@@ -1075,6 +1075,10 @@ interface ArchivePerson {
   dest: "main" | "side";
   outSlot: THREE.Vector3;
   pauseUntil: number;
+  /** Anti-stuck watchdog anchor: last position that counted as progress. */
+  stuckX: number;
+  stuckZ: number;
+  stuckSince: number;
 }
 
 interface SceneRefs {
@@ -5816,6 +5820,7 @@ function buildArchive(): SceneRefs {
       state: "idle", directed: false, out: false, hazardEmitted: false,
       phase: 0, speed, walkPhase: rnd() * Math.PI * 2, baseX: x, baseZ: z,
       route: [], routeIdx: 0, dest: "main", outSlot, pauseUntil: 0,
+      stuckX: x, stuckZ: z, stuckSince: 0,
     };
   };
 
@@ -8195,7 +8200,11 @@ export function Simulator3D({
       : person.outSlot;
     const pts: THREE.Vector3[] = [];
     const aisleZ = dest === "main" ? 3.9 : 2.9;
-    if (from.x < -3.8 && from.z < 0.5) {
+    if (person.role === "clerk" && from.z < -1.4 && from.x > 3.5) {
+      // Clerk deep by the east shelves/documents: cut diagonally to
+      // the central aisle instead of walking the shelf/desk line.
+      pts.push(new THREE.Vector3(3.2, 0, aisleZ));
+    } else if (from.x < -3.8 && from.z < 0.5) {
       pts.push(new THREE.Vector3(-5.35, 0, from.z));
       pts.push(new THREE.Vector3(-5.35, 0, aisleZ));
     } else if (Math.abs(from.z - aisleZ) > 0.4) {
@@ -8214,7 +8223,12 @@ export function Simulator3D({
     person.route = pts;
     person.routeIdx = 0;
     person.dest = dest;
+    person.stuckX = from.x;
+    person.stuckZ = from.z;
+    person.stuckSince = gameRef.current.elapsed;
   }, []);
+  const archiveRouteRef = useRef(archiveRoute);
+  archiveRouteRef.current = archiveRoute;
 
 
   const raiseAlarm = useCallback(() => {
@@ -9070,13 +9084,19 @@ export function Simulator3D({
       if (person.out || person.role === "wheelchair") continue;
       if (person.role === "child" && !game.childReunited) continue;
       if (person.role === "mother" && !game.childReunited) continue;
-      if (person.role === "clerk" && !game.clerkStopped) continue;
-      if (person.role === "lift" && !person.directed) continue;
-      if (person.state === "blocked" || person.state === "evacuating" || person.role === "ordinary" || person.role === "filming") {
+      // Clerk/lift visitor in earshot hear the reroute order too —
+      // excluding them left the clerk stuck inside at 8/9.
+      const earshot = Math.hypot(game.pos.x - person.group.position.x, game.pos.z - person.group.position.z) <= 9.5;
+      if ((person.role === "clerk" && !game.clerkStopped && !earshot) || (person.role === "lift" && !person.directed && !earshot)) continue;
+      if (person.state === "blocked" || person.state === "evacuating" || person.role === "ordinary" || person.role === "filming" || person.role === "clerk" || person.role === "lift") {
         if (person.state === "evacuating" && person.dest === "side") continue;
         person.directed = true;
         person.state = "evacuating";
         archiveRoute(person, "side");
+        if (person.role === "clerk" && !game.clerkStopped) {
+          game.clerkStopped = true;
+          emit("clerk_stopped");
+        }
         count += 1;
       }
     }
@@ -9125,20 +9145,26 @@ export function Simulator3D({
     let count = 0;
     for (const person of refs.people) {
       if (person.out || person.directed) continue;
-      if (person.role !== "ordinary" && person.role !== "filming") continue;
+      // Clerk/lift visitor in earshot obey a direct shout too;
+      // wheelchair and mother/child still need hands-on help.
+      if (person.role !== "ordinary" && person.role !== "filming" && person.role !== "clerk" && person.role !== "lift") continue;
       const dist = Math.hypot(game.pos.x - person.group.position.x, game.pos.z - person.group.position.z);
       if (dist <= 8.5) {
         person.directed = true;
         person.state = "evacuating";
         archiveRoute(person, "main");
+        if (person.role === "clerk" && !game.clerkStopped) {
+          game.clerkStopped = true;
+          emit("clerk_stopped");
+        }
         count += 1;
       }
     }
     if (count > 0) {
       emit("people_directed", { detail: "SHOUT" });
       say(t(
-        `"Fire! Everyone out through the main exit — leave belongings, do not use the lift!" ${count} moving. The wheelchair visitor, mother/child, clerk and lift visitor still need you in person.`,
-        `"حريق! الجميع للخارج من المخرج الرئيسي — اتركوا الأغراض، لا تستخدموا المصعد!" يتحرك ${count}. زائرة الكرسي المتحرك والأم والطفل والموظف وزائر المصعد ما زالوا يحتاجونك بنفسك.`,
+        `"Fire! Everyone out through the main exit — leave belongings, do not use the lift!" ${count} moving. The wheelchair visitor and mother/child still need you in person.`,
+        `"حريق! الجميع للخارج من المخرج الرئيسي — اتركوا الأغراض، لا تستخدموا المصعد!" يتحرك ${count}. زائرة الكرسي المتحرك والأم والطفل ما زالوا يحتاجونك بنفسك.`,
       ));
     } else {
       say(t(
@@ -9163,10 +9189,16 @@ export function Simulator3D({
     let count = 0;
     for (const person of refs.people) {
       if (person.out || person.directed) continue;
-      if (person.role !== "ordinary" && person.role !== "filming") continue;
+      if (person.role !== "ordinary" && person.role !== "filming" && person.role !== "clerk" && person.role !== "lift") continue;
+      const dist = Math.hypot(game.pos.x - person.group.position.x, game.pos.z - person.group.position.z);
+      if ((person.role === "clerk" || person.role === "lift") && dist > 9.5) continue;
       person.directed = true;
       person.state = "evacuating";
       archiveRoute(person, "main");
+      if (person.role === "clerk" && !game.clerkStopped) {
+        game.clerkStopped = true;
+        emit("clerk_stopped");
+      }
       count += 1;
     }
     if (count > 0) emit("people_directed", { detail: "SHOUT" });
@@ -9392,7 +9424,8 @@ export function Simulator3D({
     game.directHeld = true;
     game.lastDirectAt = now;
     const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
-    if (sprayReady) { squeezeStart(); return; }
+    const personHover = game.hoverAction?.startsWith("person:") || game.hoverAction?.startsWith("worker:");
+    if (sprayReady && !personHover) { squeezeStart(); return; }
     if (game.hoverAction?.startsWith("worker:")) {
       shoutWorkers(game.hoverAction.slice("worker:".length));
       return;
@@ -10303,7 +10336,11 @@ export function Simulator3D({
             if (perp < Math.max(0.32, dist * 0.22) && perp < bestScore) { bestScore = perp; best = c; }
           }
           const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
-          if (best && !sprayReady) {
+          // A person/worker under the crosshair stays clickable even
+          // with a ready extinguisher: tapping the clerk to direct
+          // him must not be swallowed as a spray (people first).
+          const personHover = best && (best.action.startsWith("person:") || best.action.startsWith("worker:"));
+          if (best && (!sprayReady || personHover)) {
             game.hoverAction = best.action; game.hoverLabelAr = best.ar; game.hoverLabelEn = best.en;
           } else {
             game.hoverAction = null; game.hoverLabelAr = null; game.hoverLabelEn = null;
@@ -11018,6 +11055,18 @@ export function Simulator3D({
                 person.out = true;
                 person.state = "out";
                 idlePerson(person);
+              } else {
+                // Anti-stuck watchdog: an evacuating person who has
+                // not progressed for 5 s gets a fresh route to the
+                // currently valid exit instead of hanging inside.
+                const moved = Math.hypot(person.group.position.x - person.stuckX, person.group.position.z - person.stuckZ);
+                if (moved > 0.3) {
+                  person.stuckX = person.group.position.x;
+                  person.stuckZ = person.group.position.z;
+                  person.stuckSince = game.elapsed;
+                } else if (game.elapsed - person.stuckSince > 5) {
+                  archiveRouteRef.current(person, game.mainExitCut ? "side" : person.dest);
+                }
               }
               continue;
             }
