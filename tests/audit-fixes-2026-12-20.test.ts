@@ -145,10 +145,10 @@ describe("fire rubric consistency", () => {
 });
 
 describe("entry guide only lists actions the room actually has", () => {
-  it("kitchen has no alarm step (no alarm button in the kitchen)", () => {
+  it("kitchen alarm step matches its alarm button (added 2026-12-30)", () => {
     const kitchen = SIM3D_ROOMS.find((r) => r.scenarioCode === "KITCHEN_OIL_FIRE");
     const text = kitchen!.entryGuide.procedures.map((s) => s.en).join(" ");
-    expect(text).not.toMatch(/raise the alarm/i);
+    expect(text).toMatch(/raise the alarm/i);
   });
   it("warehouse has no call-the-fire-team step (no call button)", () => {
     const warehouse = SIM3D_ROOMS.find((r) => r.scenarioCode === "WAREHOUSE_FIRE");

@@ -1427,9 +1427,20 @@ function buildKitchen(): SceneRefs {
   exitSign.rotation.y = Math.PI / 2;
   exitSign.position.set(-3.96, 2.38, 2.3);
   scene.add(exitSign);
-  box(0.05, 0.17, 0.17, M.red, -3.95, 1.42, 3.05);
+  const alarmMat = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.45 });
+  box(0.06, 0.24, 0.24, alarmMat, -3.95, 1.42, 3.05);
   box(0.02, 0.09, 0.09, M.white, -3.92, 1.45, 3.05, scene, false);
   box(0.02, 0.03, 0.11, M.black, -3.92, 1.34, 3.05, scene, false);
+  const alarmSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.52, 0.34),
+    new THREE.MeshStandardMaterial({
+      map: plateTexture(["نقطة إنذار الحريق", "FIRE ALARM", "اضغط هنا • PRESS"], "#8f1210", "#ffffff", 512, 320),
+      roughness: 0.6,
+    }),
+  );
+  alarmSign.rotation.y = Math.PI / 2;
+  alarmSign.position.set(-3.96, 1.86, 3.05);
+  scene.add(alarmSign);
   const sounder = cyl(0.09, 0.1, 0.05, M.red, -3.94, 2.62, 3.05, scene, 24);
   sounder.rotation.z = Math.PI / 2;
 
@@ -1640,7 +1651,7 @@ function buildKitchen(): SceneRefs {
     sparkSeed: [],
     indicatorMats: [],
     alarmPos: new THREE.Vector3(-3.95, 1.42, 3.05),
-    alarmMat: null,
+    alarmMat,
     controlPos: null,
     controlMat: null,
     exitPos: new THREE.Vector3(-4.0, 1.05, 2.3),
@@ -9424,7 +9435,7 @@ export function Simulator3D({
     game.directHeld = true;
     game.lastDirectAt = now;
     const sprayReady = game.hasExtinguisher && game.pinRemoved && game.hoseGrabbed && game.fill > 0;
-    const personHover = game.hoverAction?.startsWith("person:") || game.hoverAction?.startsWith("worker:");
+    const personHover = game.hoverAction?.startsWith("person:") || game.hoverAction?.startsWith("worker:") || game.hoverAction === "alarm";
     if (sprayReady && !personHover) { squeezeStart(); return; }
     if (game.hoverAction?.startsWith("worker:")) {
       shoutWorkers(game.hoverAction.slice("worker:".length));
@@ -10001,7 +10012,7 @@ export function Simulator3D({
       else if (key === "r" && isIndustrialRoom) callFireService();
       else if (key === "b" && isIndustrialRoom) reportMissing();
       else if ((key === "f" && isGasStationRoom) || (key === "f" && isIndustrialRoom)) liftExtinguisher("FOAM_AFFF");
-      else if (key === "5" && isChoiceRoom) raiseAlarm();
+      else if (key === "5") raiseAlarm();
       else if (key === "6" && isArchiveRoom) directMainExit();
       else if (key === "6" && isWarehouseRoom) driveForklift();
       else if (key === "6" && isChoiceRoom) openPanel();
@@ -10321,6 +10332,7 @@ export function Simulator3D({
                     : { action: "exit", pos: refs.exitPos, ar: "المخرج — الخروج قبل إطفاء الحريق يفشل المهمة", en: "Exit — leaving before the fire is out fails the task", range: 2.2 },
               ]
             : [
+                { action: "alarm", pos: refs.alarmPos, ar: "إطلاق الإنذار", en: "Raise alarm", range: 2.2 },
                 { action: "ext:lift", pos: refs.bracketPos, ar: "حمل الطفاية", en: "Carry the extinguisher", range: 2.6 },
                 { action: "valve", pos: refs.valvePos, ar: "إغلاق محبس الغاز", en: "Close the gas valve", range: 2.6 },
               ];
@@ -10339,7 +10351,7 @@ export function Simulator3D({
           // A person/worker under the crosshair stays clickable even
           // with a ready extinguisher: tapping the clerk to direct
           // him must not be swallowed as a spray (people first).
-          const personHover = best && (best.action.startsWith("person:") || best.action.startsWith("worker:"));
+          const personHover = best && (best.action.startsWith("person:") || best.action.startsWith("worker:") || best.action === "alarm");
           if (best && (!sprayReady || personHover)) {
             game.hoverAction = best.action; game.hoverLabelAr = best.ar; game.hoverLabelEn = best.en;
           } else {
@@ -12138,8 +12150,8 @@ export function Simulator3D({
                   "WASD للمشي • 5 للإنذار • E لاختيار/تبديل الطفاية • 4 للقاطع الرئيسي • 1 للمسمار • 2 للخرطوم • Space مطولًا للرش عند المخرج",
                 )
               : t(
-                  "WASD walk • E lift • 1 pin • 2 hose • 4 gas valve • hold Space / left mouse to spray • Esc releases mouse",
-                  "WASD للمشي • E للرفع • 1 للمسمار • 2 للخرطوم • 4 لمحبس الغاز • اضغط مطولًا Space أو زر الفأرة الأيسر للرش • Esc لتحرير الفأرة",
+                  "WASD walk • 5 alarm • E lift • 1 pin • 2 hose • 4 gas valve • hold Space / left mouse to spray • Esc releases mouse",
+                  "WASD للمشي • 5 للإنذار • E للرفع • 1 للمسمار • 2 للخرطوم • 4 لمحبس الغاز • اضغط مطولًا Space أو زر الفأرة الأيسر للرش • Esc لتحرير الفأرة",
                 )}
         </p>
       )}
@@ -12475,11 +12487,11 @@ export function Simulator3D({
               ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(5,148px)] gap-2.5 max-[820px]:grid-cols-[repeat(5,116px)] max-[640px]:grid-cols-[repeat(3,116px)]"
               : isChoiceRoom
               ? "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(4,152px)] gap-2.5 max-[820px]:grid-cols-[repeat(4,118px)] max-[520px]:grid-cols-[repeat(2,140px)]"
-              : "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(5,138px)] gap-3 max-[820px]:grid-cols-[repeat(3,150px)]",
+              : "left-1/2 grid -translate-x-1/2 grid-cols-[repeat(6,138px)] gap-3 max-[900px]:grid-cols-[repeat(3,150px)]",
           )}
           dir="ltr"
         >
-          {isChoiceRoom && (
+          {(
             <button type="button" className={cn(actionButton, hud.alarmRaised && doneButton)} onClick={raiseAlarm}>
               <span>{t("Raise alarm", "إطلاق الإنذار")}<kbd className={kbdChip}>5</kbd></span>
               <small className="text-[11px] font-bold opacity-75">

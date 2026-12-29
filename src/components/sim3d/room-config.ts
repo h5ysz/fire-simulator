@@ -87,7 +87,7 @@ export const SIM3D_ROOMS: Sim3dRoomConfig[] = [
       about: { ar: "مطبخ فيه مقلاة زيت مشتعلة فوق الموقد، وطفاية معلقة قرب المخرج.", en: "A kitchen with a burning oil pan on the stove and an extinguisher mounted by the exit." },
       goal: { ar: "إطفاء حريق المقلاة وإكمال المهمة بأمان داخل الوقت.", en: "Put out the pan fire and complete the mission safely in time." },
       procedures: [
-        { ar: "نبّه الموجودين بصوت واضح وأخلِ المطبخ", en: "Alert occupants loudly and clear the kitchen" },
+        { ar: "أطلق الإنذار من نقطة الإنذار قرب المخرج ونبّه الموجودين وأخلِ المطبخ", en: "Raise the alarm at the call point by the exit, alert occupants and clear the kitchen" },
         { ar: "أغلق الغاز/الحرارة إن كان الوصول آمنًا", en: "Turn off gas/heat if safely reachable" },
         { ar: "ارفع الطفاية الكيميائية الرطبة عن الحامل", en: "Lift the wet-chemical extinguisher off its bracket" },
         { ar: "اسحب مسمار الأمان، ثم امسك الخرطوم ووجّه لقاعدة النار", en: "Pull the pin, then grab the hose and aim at the fire base" },
