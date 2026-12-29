@@ -9,8 +9,9 @@
 // grading mode are frozen into the pending attempt at simulator
 // submit, so editing settings mid-attempt cannot break grading.
 // Graded mode: final = simulatorWeightPercent% simulator + the rest
-// questions (default 70/30); pass >= 70 and the fire must be out; a
-// simulator critical fail fails overall. Training mode (global
+// questions (default 70/30); pass is the final combined score only
+// (>= 70) — critical errors deduct -20, no hidden gates; withdrawn /
+// mission-incomplete caps the combined score at 69. Training (global
 // switch): feedback only — no final grade, no pass/fail, questions
 // are a knowledge review, and the trainee may retry.
 // Pure/DB-free so weighting + grading are unit-tested directly.
@@ -1124,8 +1125,10 @@ export function gradeSim3dQuestions(
 /**
  * Final weighted score/pass when questions are shown. The simulator
  * weight is admin-set (0-100, default 70); questions take the rest.
- * At weight 0 the final score comes from the questions alone, but a
- * critical fail (or fire not out) still fails overall.
+ * Pass/fail is the final combined score only (>= 70): critical
+ * errors deduct (-20) and show in the breakdown, never a hidden
+ * gate. The one cap is withdrawn / mission-incomplete (incl. late
+ * submission): final combined score capped at 69 at any weight.
  */
 export function combineSim3dScores(input: {
   simulatorScore: number;

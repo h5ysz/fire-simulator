@@ -85,7 +85,10 @@ export async function GET(request: Request) {
         trainee: { select: { email: true, company: { select: { name: true, nameAr: true } } } },
       },
       orderBy: { submittedAt: isGroupReport ? "asc" : "desc" },
-      ...(format === "xlsx" || trainerId || isGroupReport || search || outcome ? {} : { skip: pageParams(request.url).skip, take: pageParams(request.url).pageSize }),
+      // No silent 200-row truncation: outcome/search/trainer are
+      // post-filters (withdrawn/training semantics), so the full
+      // scoped set is filtered here and paginated AFTER filtering.
+      // Screen, summary and company export therefore always agree.
     });
 
     // Resolve which trainer each result belongs to (link creator first).
@@ -164,7 +167,32 @@ export async function GET(request: Request) {
       }) as never;
     }
 
-    const { skip, pageSize } = pageParams(request.url);
-    return ok(isGroupReport ? rows : trainerId || search || outcome ? rows.slice(skip, skip + pageSize) : rows);
+    const { page, skip, pageSize } = pageParams(request.url);
+    if (isGroupReport) return ok(rows);
+    const pageRows = rows.slice(skip, skip + pageSize);
+    if (searchParams.get("includeTotal") === "1") {
+      const scored = rows.filter((row) => row.scorePercent != null && row.result?.grade !== "TRAINING");
+      const passedCount = scored.filter((row) => row.passed && !row.withdrawn).length;
+      return ok({
+        rows: pageRows,
+        total: rows.length,
+        page,
+        pageSize,
+        trainers: [...new Map(mapped.map((row) => [
+          row.trainer.id ?? "ADMINISTRATION",
+          { id: row.trainer.id ?? "ADMINISTRATION", name: row.trainer.name },
+        ])).values()],
+        summary: {
+          total: rows.length,
+          passed: passedCount,
+          passRate: scored.length ? Math.round((passedCount / scored.length) * 100) : null,
+          average: scored.length
+            ? Math.round(scored.reduce((total, row) => total + (row.scorePercent ?? 0), 0) / scored.length)
+            : null,
+          critical: rows.filter((row) => row.criticalFail).length,
+        },
+      });
+    }
+    return ok(pageRows);
   });
 }

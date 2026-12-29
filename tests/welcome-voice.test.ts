@@ -35,7 +35,8 @@ describe("welcome voice — fire rooms (shared component, all 7 rooms)", () => {
   });
 
   it("stops on start, exit, natural end and unmount; never autoplays", () => {
-    expect(fire).toContain("const startRun = useCallback(() => {\n    stopWelcome();");
+    expect(fire).toContain("const startRun = useCallback(async () => {");
+    expect(fire).toContain("await onBeforeStart()"); // claim-on-Start, then stopWelcome below
     expect(fire).toContain("stopWelcomeRef.current?.();");
     expect(fire).toContain("audio.onended");
     expect(fire).toContain('document.createElement("audio")');
@@ -67,7 +68,7 @@ describe("welcome voice — Defensive Driving", () => {
   it("restarts in the new language when switched while playing, stops on start", () => {
     expect(driving).toContain("if(changed&&welcomePlaying)playWelcome();");
     expect(driving).toContain("function startTest(){\n  stopWelcome();");
-    expect(driving).toContain("welcomeAudio.onended");
+    expect(driving).toContain("mine.onended");
   });
 });
 

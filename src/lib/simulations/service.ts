@@ -17,6 +17,7 @@ import {
   buildSim3dResult,
   buildSim3dStartMarker,
   decideSim3dStartClaim,
+  finishedAttemptsBlockNewAttempt,
   readSim3dStartClaim,
   SIM3D_UNCLAIMED_ANSWERS,
   validateSim3dSubmission,
@@ -226,8 +227,10 @@ function toSnapshot(scenario: FullScenario, preview: boolean): Snapshot {
  * Attempt wall-clock deadline. Implemented 3D rooms run a fixed-length
  * scenario (kitchen: 180s), so their window is the scenario time plus
  * reading/submit grace — not the legacy question-flow durationMinutes.
- * This bounds refresh-restart practice inside a one-attempt test: the
- * clock starts when the attempt is created and never resets.
+ * Provisional only: the entry card is free, so the real mission
+ * clock (startedAt + deadline) is set when the trainee presses
+ * «بدء الاختبار / Start test» and the start is claimed. After that
+ * claim the deadline never resets (refresh = already started).
  */
 export const SIM3D_DEADLINE_GRACE_SECONDS = 120;
 
@@ -522,6 +525,27 @@ export async function startLinkedAttempt(link: {
     }
   }
 
+  // Cross-channel one-attempt (vice versa): a finished barcode
+  // (/simulate) attempt for the same room + identity blocks a fresh
+  // token attempt. Training runs never count. The attempt already
+  // attached to THIS link was returned above, so anything found here
+  // came through the other channel (or an older link).
+  if (!grading.training && link.nationalId) {
+    const finishedElsewhere = await db.simulationAttempt.findMany({
+      where: {
+        scenarioId: scenario.id,
+        isPublic: true,
+        isPreview: false,
+        nationalId: link.nationalId,
+        status: { in: ["SUBMITTED", "GRADED", "ABANDONED"] },
+      },
+      include: { result: { select: { grade: true } } },
+    });
+    if (finishedAttemptsBlockNewAttempt(finishedElsewhere, { training: grading.training })) {
+      throw new ServiceError("Attempt limit reached (1)", "ATTEMPT_LIMIT", 409);
+    }
+  }
+
   const snapshot = toSnapshot(scenario, false);
   const firstStage = snapshot.stages[0];
   const deadline = attemptDeadline(scenario);
@@ -717,11 +741,14 @@ export async function startPublicRoomAttempt(params: {
   // leaves retry open, and training runs never count against the
   // graded attempt limit.
   const grading = await gradingContext(scenario.code);
+  // Cross-channel one-attempt: a finished TOKEN-link attempt (which
+  // has no publicSessionId) blocks a barcode attempt for the same
+  // room + identity, and vice versa (see startLinkedAttempt).
   const previous = await db.simulationAttempt.findMany({
     where: {
       scenarioId: scenario.id,
       isPublic: true,
-      publicSessionId: { not: null },
+      isPreview: false,
       nationalId: params.session.nationalId,
       status: { in: ["SUBMITTED", "GRADED", "ABANDONED"] },
     },
@@ -730,7 +757,7 @@ export async function startPublicRoomAttempt(params: {
   });
   const gradedPrevious = previous.filter((row) => row.result?.grade !== "TRAINING");
   const attemptLimit = grading.implemented ? 1 : scenario.maxAttempts;
-  if (!grading.training && gradedPrevious.length >= attemptLimit) {
+  if (finishedAttemptsBlockNewAttempt(previous, { training: grading.training, limit: attemptLimit })) {
     throw new ServiceError(`Attempt limit reached (${attemptLimit})`, "ATTEMPT_LIMIT", 409);
   }
   const last = gradedPrevious[0];
@@ -1125,15 +1152,28 @@ export async function finishAttempt(attemptId: string) {
 }
 
 /**
- * Claims the single start of a 3D assessment attempt. The first mount
- * wins an atomic conditional update (IN_PROGRESS, not preview, answers
- * still unclaimed) that writes the start marker into the existing
- * answers JSON — no schema change. A refresh, reopen or second tab
- * finds the marker and is told the attempt already started, so the
- * client never mounts a fresh playable scene. Staff preview attempts
- * claim nothing and record nothing.
+ * Claims the single start of a 3D assessment attempt — called when
+ * the trainee presses «بدء الاختبار / Start test», NOT on entry-card
+ * mount. Reading the guide / welcome voice / exiting or refreshing
+ * before Start burns nothing. The Start press wins an atomic
+ * conditional update (IN_PROGRESS, not preview, answers still
+ * unclaimed) that writes the start marker into the existing answers
+ * JSON — no schema change — and sets startedAt/deadline from that
+ * moment. A refresh after Start, reopen or second tab finds the
+ * marker and is told the attempt already started, so the client
+ * never mounts a fresh playable scene. Staff preview attempts claim
+ * nothing and record nothing.
+ *
+ * With { peek: true } (entry-card mount) nothing is written: the
+ * caller learns whether the attempt is still at the entry card,
+ * already started, finished, or waiting on questions, plus the
+ * current defaults (grading mode / weight / welcome-voice switch —
+ * staff preview included, so the admin toggle reaches it too).
  */
-export async function claimSim3dStart(attemptId: string) {
+export async function claimSim3dStart(
+  attemptId: string,
+  options: { peek?: boolean } = {},
+) {
   const attempt = await db.simulationAttempt.findUnique({ where: { id: attemptId } });
   if (!attempt) throw new ServiceError("Attempt not found", "NOT_FOUND", 404);
 
@@ -1168,12 +1208,32 @@ export async function claimSim3dStart(attemptId: string) {
   }
   if (decision.action === "preview") {
     const defaults = await loadSimulatorDefaults();
-    return { claimed: true, preview: true, welcomeVoiceEnabled: defaults.welcomeVoiceEnabled };
+    return {
+      claimed: !options.peek,
+      entry: Boolean(options.peek),
+      preview: true,
+      gradingMode: defaults.gradingMode,
+      simulatorWeightPercent: defaults.simulatorWeightPercent,
+      questionsExpected: sim3dQuestionsShown(defaults),
+      welcomeVoiceEnabled: defaults.welcomeVoiceEnabled,
+    };
+  }
+  if (options.peek && decision.action === "claim") {
+    // Entry card: free to read/listen/exit/refresh — no write at all.
+    const defaults = await loadSimulatorDefaults();
+    return {
+      claimed: false,
+      entry: true,
+      gradingMode: defaults.gradingMode,
+      simulatorWeightPercent: defaults.simulatorWeightPercent,
+      questionsExpected: sim3dQuestionsShown(defaults),
+      welcomeVoiceEnabled: defaults.welcomeVoiceEnabled,
+    };
   }
   if (decision.action === "already_finished") {
     return { claimed: false, alreadyFinished: true };
   }
-  if (decision.action === "already_started" || decision.action === "expired") {
+  if (decision.action === "already_started") {
     const defaults = await loadSimulatorDefaults();
     return {
       claimed: false,
@@ -1186,8 +1246,8 @@ export async function claimSim3dStart(attemptId: string) {
     };
   }
 
-  // Atomic claim: exactly one concurrent mount matches the unclaimed
-  // answers values; every other mount updates zero rows.
+  // Atomic claim: exactly one concurrent Start press matches the
+  // unclaimed answers values; every other press updates zero rows.
   const claimed = await db.simulationAttempt.updateMany({
     where: {
       id: attempt.id,
@@ -1197,8 +1257,10 @@ export async function claimSim3dStart(attemptId: string) {
     },
     data: {
       answers: buildSim3dStartMarker(snapshot.scenario.code, new Date()),
-      // Mission clock starts at claim (entry-card reading time before
-      // it must not eat the mission window).
+      // Mission clock starts at the Start press (entry-card reading /
+      // welcome-voice time before it must not eat the mission window,
+      // and duration reporting counts from Start, not attempt creation).
+      startedAt: new Date(),
       ...(room?.implemented
         ? { deadline: new Date(Date.now() + (room.scenarioSeconds + SIM3D_DEADLINE_GRACE_SECONDS) * 1000) }
         : {}),
@@ -1291,7 +1353,9 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
   }
 
   // A log submitted long after the wall-clock deadline (e.g. refreshed
-  // and practised, then submitted) is recorded but cannot pass. The
+  // and practised, then submitted) is recorded as mission-incomplete:
+  // the final combined score is capped at 69 at any simulator weight
+  // (withdrawn rule), never a hidden pass/fail gate on its own. The
   // grace covers a slow network on a legitimately finished run.
   const forceTimedOut = Boolean(
     attempt.deadline && Date.now() > attempt.deadline.getTime() + 60_000,
@@ -1473,8 +1537,9 @@ export async function submitSim3dAttempt(attemptId: string, body: unknown) {
  * Submits the optional post-simulator questions exactly once and
  * finalizes the attempt under the mode/weight frozen at simulator
  * submit: graded final = simulatorWeight% simulator + the rest
- * questions (points-weighted), pass >= 70 with the fire out, a
- * simulator critical fail fails overall; training records feedback
+ * questions (points-weighted), pass = final combined >= 70 only
+ * (critical -20 in breakdown; withdrawn/incomplete capped 69);
+ * training records feedback
  * only, no grade. Atomic: the update matches the exact pending
  * answers value, so a double-submit/refresh/second tab can never
  * change submitted answers — it returns the stored result.

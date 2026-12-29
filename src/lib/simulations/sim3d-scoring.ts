@@ -16,23 +16,25 @@
 //   wasting agent away from the fire ........ -5 each, capped -10
 //   no side-to-side sweeping ................ -5 (once)
 //   heat source not isolated ................ -5 (once, kitchen-type rooms)
-//   extinguisher empty, fire still burning .. -15 and automatic fail
-//   fire not out within the scenario time ... automatic fail
-// Pass requires the fire fully extinguished AND score >= 70.
+//   extinguisher empty, fire still burning .. -15 (mission incomplete)
+//   fire not out within the scenario time ... mission not completed -50
+// Pass/fail is the FINAL COMBINED score only (>= 70 passes): critical
+// errors deduct -20 in the breakdown, never a hidden gate. Withdrawn /
+// mission-incomplete (incl. late submission) caps the combined score
+// at 69. Simulator-only result states mission accomplished or not.
 //
 // Electrical panel room (scenarioCode ELECTRICAL_PANEL_FIRE) adds:
 //   alarm not raised ........................ -5 (fire out / withdrawn)
 //   power not isolated ...................... -5 (fire out / withdrawn)
 //   water discharged after isolation ........ -20 (wrong agent, ineffective)
-//   water discharged on a LIVE panel ........ critical fail
+//   water discharged on a LIVE panel ........ critical error (-20)
 //   pin pulled on water, then swapped ....... -5
 //   standing in the marked arc-flash zone ... -5 each, capped -10
 //     (sustained >2 s in the zone while live = critical, client-emitted)
-//   opening/touching the live panel ......... critical fail
-//   unjustified withdrawal (gave up) ........ -20 and automatic fail
-//   correct withdrawal (agent empty, or a reasonable discharge attempt
-//     against continuing arcing, or >=120 s) can PASS at >= 70 with the
-//     fire still burning — stopping and evacuating is sometimes right.
+//   opening/touching the live panel ......... critical error (-20)
+//   unjustified withdrawal (gave up) ........ withdrawn, capped 69
+//   Withdrawal is never a solution («الانسحاب ماهو حل»): leaving before
+//     completing the mission is «منسحب», never a pass.
 //
 // Electrical transformer yard (ELECTRICAL_TRANSFORMER_FIRE) shares the
 // panel choice-room rules (alarm, isolation, CO2/ABC vs water, barrier/
@@ -70,7 +72,7 @@
 //     trainee and the exit cuts off escape)
 //   driving the forklift into smoke to pull burning pallets,
 //   raising the roller shutter to vent, or moving burning cartons
-//   by hand ................................. critical fail
+//   by hand ................................. critical error (-20)
 //   flammable-materials exposure (paint/solvent cans + drums in the
 //   adjacent bay, Yaser's addition): delay lets the fire threaten then
 //   reach them — escalation accelerates, withdrawal closing the fire
@@ -101,9 +103,9 @@
 //   foam AFFF or ABC on small Class B ....... correct
 //   CO2 on outdoor fuel pool ................ -10 once (wind/pool,
 //     no blanket, re-ignition)
-//   water on fuel (before OR after isolation) critical fail
+//   water on fuel (before OR after isolation) critical error (-20)
 //   starting/moving a vehicle, driving through the pool, standing
-//   in the pool/downwind zone >2 s .......... critical fail
+//   in the pool/downwind zone >2 s .......... critical error (-20)
 //   delay lets the pool spread (~2 m): spraying on after that -15,
 //     staying fighting = critical; withdrawal to the safe exit
 //     (alarm + fuel isolated + people upwind, >=30 s, or pool
@@ -170,7 +172,7 @@
 //   lift used, windows broken, closing the door on yourself,
 //   sending people to the smoke-cut exit, clerk reaching the
 //   documents, staying in dense smoke, mother re-entering alone
-//   ......................................... critical fail
+//   ......................................... critical error (-20)
 // Pass gates: score >= 70 AND no critical AND people_evacuated
 // (ALL_OUT) AND wheelchair_assisted AND child_reunited. A correct
 // withdrawal (all out + alarm + door contained + fire service
@@ -1595,7 +1597,12 @@ export function scoreSim3dEvents(
   if (isTransformer && (fireOut || withdrawn || timedOut) && !controlNotified) {
     deduct("CONTROL_NOT_NOTIFIED", endAt);
   }
-  const missionComplete = fireOut || peopleObjectiveComplete;
+  // People rooms (industrial/archive): fire-out alone is NOT the
+  // mission — everyone out/accounted + containment/report is.
+  // Archive can complete without extinguishing (people + door +
+  // report); industrial likewise needs its full people objective.
+  const missionComplete =
+    isArchive || isIndustrial ? peopleObjectiveComplete : fireOut || peopleObjectiveComplete;
   if ((timedOut || unjustifiedWithdrawal || endedEarly) && !missionComplete) {
     deduct("MISSION_NOT_COMPLETED", endAt);
     const confronted = ordered.some((e) =>
@@ -1643,7 +1650,7 @@ export function scoreSim3dEvents(
         : "You withdrew before a serious attempt although the fire was fightable",
     );
   }
-  // Archive pass gates, named plainly when a pass-candidate ending
+  // Archive missing-objective reasons, named plainly when an ending
   // (fire out / withdrawn) is missing one of them.
   if (isArchive && (fireOut || withdrawn) && !criticalFail) {
     if (!peopleEvacuated) {

@@ -23,13 +23,13 @@ describe("driving overhaul preview", () => {
 
   it("arrival: marked bay, handbrake, engine off, ends promptly", () => {
     expect(html).toContain("PARK INSIDE THE LINES");
-    expect(html).toContain("clear marked parking bay");
+    expect(html).toContain("Marked parking bay: white lines match the scoring range exactly");
     expect(html).toContain("وقفت خارج خطوط الموقف المخصص");
     expect(html).toContain("function doSecureArrival()");
     expect(html).toContain("function doEngineOffArrival()");
     expect(html).toContain("state.parkedSecure&&state.engineOff");
     expect(html).toContain('T("تم الوصول ✓","Arrived ✓")');
-    expect(html).toContain("var show=false;");
+    expect(html).not.toContain("finishBtn"); // dead finish button removed; arrival ends itself
   });
 
   it("clear start and finish/parking markers on road and screen", () => {

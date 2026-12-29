@@ -1,14 +1,20 @@
 "use client";
 
 // Trainee-side wrapper around the 3D simulator. One attempt, strictly:
-// before the scene mounts, the start is claimed server-side exactly
-// once (POST sim3d-start). A refresh, reopen or second tab finds the
-// start already claimed and gets a final screen with only an
+// the ENTRY CARD mounts first and claims nothing — reading the guide,
+// listening to the welcome voice, exiting or refreshing before Start
+// burns no attempt (mount only peeks at server state). Pressing
+// «بدء الاختبار / Start test» claims the start server-side exactly
+// once (POST sim3d-start; fire via onBeforeStart, driving via a
+// postMessage handshake) and the mission deadline runs from that
+// press. A refresh AFTER Start, reopen or second tab finds the start
+// already claimed and gets a final screen with only an
 // «إنهاء الاختبار / End test» action — never a fresh scene. If the
-// claim request itself fails (network), the scene does not start until
+// claim request itself fails (network), the run does not start until
 // the claim succeeds, so a failed claim cannot be bypassed. On finish
 // only the event log + endedBy are posted; the server re-scores it.
-// Staff preview attempts mount immediately, may restart, record nothing.
+// Staff preview attempts peek only (welcome-voice toggle included),
+// may restart, record nothing.
 //
 // Questions transition: when post-simulator questions are enabled the
 // simulator result is NOT the end of the test. The runner keeps the
@@ -27,7 +33,7 @@ import { api, ApiError } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/context";
 import { Simulator3DLoader, type Simulator3DFinishPayload } from "./simulator-loader";
 
-type Phase = "claiming" | "claim_failed" | "already_started" | "playing" | "questions";
+type Phase = "checking" | "entry" | "claim_failed" | "already_started" | "playing" | "questions";
 type SubmitState = "playing" | "submitting" | "failed" | "done" | "questions_ready";
 
 interface PublicQuestion {
@@ -43,6 +49,8 @@ type GradingMode = "graded" | "training";
 
 interface StartClaimResponse {
   claimed: boolean;
+  /** Peek result: still at the free entry card, nothing claimed. */
+  entry?: boolean;
   alreadyStarted?: boolean;
   alreadyFinished?: boolean;
   preview?: boolean;
@@ -80,7 +88,7 @@ export function Sim3dRunner({
 }) {
   const { t, lang } = useI18n();
   const router = useRouter();
-  const [phase, setPhase] = useState<Phase>(preview ? "playing" : "claiming");
+  const [phase, setPhase] = useState<Phase>("checking");
   const [submitState, setSubmitState] = useState<SubmitState>("playing");
   const [error, setError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<PublicQuestion[]>([]);
@@ -99,28 +107,37 @@ export function Sim3dRunner({
   // of leaving the trainee pressing a dead Exit on the result screen.
   const exitRequestedRef = useRef(false);
   const claimStartedRef = useRef(false);
+  const claimedRef = useRef(false);
+  const claimInFlightRef = useRef(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  const claim = useCallback(async () => {
-    setPhase("claiming");
+  const applyStartResponse = useCallback((result: StartClaimResponse) => {
+    if (result.gradingMode) setGradingMode(result.gradingMode);
+    if (typeof result.simulatorWeightPercent === "number") {
+      setSimulatorWeight(result.simulatorWeightPercent);
+    }
+    if (typeof result.welcomeVoiceEnabled === "boolean") {
+      setWelcomeVoiceEnabled(result.welcomeVoiceEnabled);
+    }
+    if (typeof result.questionsExpected === "boolean") {
+      setQuestionsExpected(result.questionsExpected);
+    }
+  }, []);
+
+  // Entry-card mount: peek only — writes nothing, burns nothing.
+  const peek = useCallback(async () => {
+    setPhase("checking");
     setError(null);
     try {
-      const result = await api.post<StartClaimResponse>(`${attemptApi}/sim3d-start`);
-      if (result.gradingMode) setGradingMode(result.gradingMode);
-      if (typeof result.simulatorWeightPercent === "number") {
-        setSimulatorWeight(result.simulatorWeightPercent);
-      }
-      if (typeof result.welcomeVoiceEnabled === "boolean") {
-        setWelcomeVoiceEnabled(result.welcomeVoiceEnabled);
-      }
-      if (typeof result.questionsExpected === "boolean") {
-        setQuestionsExpected(result.questionsExpected);
-      }
+      const result = await api.post<StartClaimResponse>(`${attemptApi}/sim3d-start`, { peek: true });
+      applyStartResponse(result);
       if (result.questionsPending && result.questions) {
         // Refresh during questions: back to questions, never the scene.
         setQuestions(result.questions);
         setPhase("questions");
-      } else if (result.claimed) {
-        setPhase("playing");
+      } else if (result.entry || result.preview) {
+        setPhase("entry");
       } else if (result.alreadyFinished) {
         setSubmitState("done");
         router.push(resultPath);
@@ -129,18 +146,54 @@ export function Sim3dRunner({
         setPhase("already_started");
       }
     } catch (cause) {
-      // No scene until the claim succeeds: a connection failure must
-      // not become a way to start unclaimed.
+      // Could not even check state: show retry. The attempt has NOT
+      // started and nothing was claimed.
       setPhase("claim_failed");
       setError(cause instanceof Error ? cause.message : null);
     }
-  }, [attemptApi, resultPath, router]);
+  }, [attemptApi, resultPath, router, applyStartResponse]);
+
+  // The Start press: claim exactly once. Returns true only when the
+  // run may begin (already claimed by this mount counts). On failure
+  // the entry card stays up with a bilingual retry note — pressing
+  // Start again retries the claim, still before any scene starts.
+  const claim = useCallback(async (): Promise<boolean> => {
+    if (preview || claimedRef.current) return true;
+    if (claimInFlightRef.current) return false;
+    claimInFlightRef.current = true;
+    setClaimError(null);
+    try {
+      const result = await api.post<StartClaimResponse>(`${attemptApi}/sim3d-start`, {});
+      applyStartResponse(result);
+      if (result.claimed) {
+        claimedRef.current = true;
+        setPhase("playing");
+        return true;
+      }
+      if (result.questionsPending && result.questions) {
+        setQuestions(result.questions);
+        setPhase("questions");
+      } else if (result.alreadyFinished) {
+        setSubmitState("done");
+        router.push(resultPath);
+        router.refresh();
+      } else {
+        setPhase("already_started");
+      }
+      return false;
+    } catch (cause) {
+      setClaimError(cause instanceof Error ? cause.message : null);
+      return false;
+    } finally {
+      claimInFlightRef.current = false;
+    }
+  }, [attemptApi, preview, resultPath, router, applyStartResponse]);
 
   useEffect(() => {
-    if (preview || claimStartedRef.current) return;
+    if (claimStartedRef.current) return;
     claimStartedRef.current = true;
-    void claim();
-  }, [preview, claim]);
+    void peek();
+  }, [peek]);
 
   const submit = useCallback(async (fromSimulator = false) => {
     const payload = payloadRef.current;
@@ -246,6 +299,16 @@ export function Sim3dRunner({
         handleExitRequest();
         return;
       }
+      if (data.type === "gcc-driving-start-request") {
+        // Driving Start press: claim first, then let the iframe begin.
+        void claim().then((granted) => {
+          iframeRef.current?.contentWindow?.postMessage(
+            { type: granted ? "gcc-driving-start-granted" : "gcc-driving-start-denied" },
+            window.location.origin,
+          );
+        });
+        return;
+      }
       if (data.type !== "gcc-driving-finish" || preview) return;
       if (payloadRef.current) return;
       const elapsed = Math.min(420, Math.max(0, Math.round(data.elapsed ?? 0)));
@@ -279,7 +342,7 @@ export function Sim3dRunner({
     };
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
-  }, [isDriving, preview, handleExitRequest, submit]);
+  }, [isDriving, preview, handleExitRequest, submit, claim]);
 
   const onFinish = useCallback(
     (payload: Simulator3DFinishPayload) => {
@@ -437,15 +500,15 @@ export function Sim3dRunner({
     );
   }
 
-  if (phase !== "playing") {
+  if (phase !== "playing" && phase !== "entry") {
     return (
       <div className="flex justify-center p-4">
         <div className="panel flex w-full max-w-md flex-col items-center gap-3 px-6 py-8 text-center">
-          {phase === "claiming" && (
+          {phase === "checking" && (
             <>
               <Loader2 className="h-6 w-6 animate-spin text-ember" />
               <p className="text-slate-200">
-                {t("Starting your test…", "جارٍ بدء الاختبار…")}
+                {t("Loading the simulator entry…", "جارٍ تحميل مدخل المحاكي…")}
               </p>
             </>
           )}
@@ -459,7 +522,7 @@ export function Sim3dRunner({
                 )}
               </p>
               {error && <p className="text-xs subtle">{error}</p>}
-              <Button onClick={() => void claim()}>
+              <Button onClick={() => void peek()}>
                 {t("Retry connection", "إعادة المحاولة")}
               </Button>
             </>
@@ -511,8 +574,19 @@ export function Sim3dRunner({
 
   return (
     <div className="relative">
+      {claimError && phase === "entry" && (
+        <div className="dark-scene-ui fixed inset-x-0 top-0 z-[95] flex justify-center p-3">
+          <div className="max-w-xl border border-[#ff7a5c] bg-[rgba(120,12,4,.95)] px-4 py-3 text-center text-sm font-extrabold text-white shadow-xl">
+            {t(
+              "Could not connect to start the test — it has not started yet and your attempt is safe. Check your connection and press Start test again.",
+              "تعذّر الاتصال لبدء الاختبار — لم يبدأ بعد ومحاولتك محفوظة. تحقق من اتصالك واضغط «بدء الاختبار» مرة أخرى.",
+            )}
+          </div>
+        </div>
+      )}
       {isDriving ? (
         <iframe
+          ref={iframeRef}
           title="Defensive Driving Simulator — محاكي القيادة الوقائية"
           src={`/driving-simulator.html?mode=${preview ? "preview" : "assessment"}&lang=${lang}&weight=${simulatorWeight}${gradingMode === "training" ? "&training=1" : ""}${welcomeVoiceEnabled ? "" : "&welcome=0"}`}
           className="fixed inset-0 z-[60] h-[100dvh] w-full border-0 bg-[#0a1220]"
@@ -523,6 +597,7 @@ export function Sim3dRunner({
         scenarioCode={scenarioCode}
         mode={preview ? "preview" : "assessment"}
         welcomeVoiceEnabled={welcomeVoiceEnabled}
+        onBeforeStart={preview ? undefined : claim}
         onFinish={onFinish}
         onExit={
           preview

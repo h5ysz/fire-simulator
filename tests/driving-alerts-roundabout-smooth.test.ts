@@ -24,7 +24,7 @@ describe("driving alerts, rear camera, roundabout, smoothness", () => {
     expect(html).not.toContain("width:min(540px,88vw)");
     // portrait: far right below the right mirror; landscape: top between mirrors
     expect(html).toContain("#toasts{top:calc(var(--hud-h,148px) + 142px);right:max(8px");
-    expect(html).toContain("#toasts{top:calc(var(--hud-h,92px) + 8px);left:50%!important");
+    expect(html).toContain("#toasts{top:calc(var(--hud-h,92px) + 8px);right:max(10px"); // landscape: small, top-right, never centre
     expect(html).toContain("while(box.children.length>2)"); // max 2 visible
   });
 
@@ -33,10 +33,10 @@ describe("driving alerts, rear camera, roundabout, smoothness", () => {
       "#hazardBanner{top:calc(var(--hud-h,112px) + 6px);bottom:auto;padding:7px 14px;font-size:clamp(13px,2.4vw,16px)",
     );
     expect(html).toContain(
-      "#rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(216px,40vw)",
+      "#rearCam{top:calc(var(--hud-h,112px) + 8px);width:min(200px,38vw)" // below HUD, not covering its centre,
     );
-    expect(html).toContain("#rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(176px,46vw)}");
-    expect(html).toContain("#rearCam{top:calc(6px + env(safe-area-inset-top,0px));width:min(190px,30vw)}");
+    expect(html).toContain("#rearCam{top:calc(var(--hud-h,148px) + 8px);width:min(176px,46vw)}");
+    expect(html).toContain("#rearCam{top:calc(var(--hud-h,92px) + 8px);width:min(190px,30vw)}");
     expect(html).not.toContain("width:min(340px,62vw)");
   });
 

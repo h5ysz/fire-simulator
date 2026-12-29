@@ -63,16 +63,21 @@ function GroupReport() {
       const query = new URLSearchParams({ groupFrom: fromDate, groupTo: toDate });
       if (course !== "ALL") query.set("course", course);
       if (sessionId !== "ALL") query.set("sessionId", sessionId);
-      if (period !== "ALL") query.set("period", period);
+      // Period is a client-side cluster filter (visibleClusters):
+      // changing it must NOT reload or reset the print selection.
       const loaded = await api.get<Row[]>(`/api/simulations/results?${query.toString()}`);
       setRows(loaded);
-      setSelectedIds(new Set(loaded.map((row) => row.id)));
+      // Keep existing selection for rows still present; select new
+      // rows by default only on first load.
+      setSelectedIds((current) => current.size === 0
+        ? new Set(loaded.map((row) => row.id))
+        : new Set(loaded.filter((row) => current.has(row.id)).map((row) => row.id)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Could not load the group report.", "تعذر تحميل التقرير الجماعي."));
     } finally {
       setLoading(false);
     }
-  }, [course, fromDate, period, sessionId, t, toDate]);
+  }, [course, fromDate, sessionId, t, toDate]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -105,11 +110,13 @@ function GroupReport() {
     return next;
   });
 
+  // Summary must sum: total = passed + failed + withdrawn + training.
   const summary = useMemo(() => ({
     total: selectedRows.length,
-    passed: selectedRows.filter((row) => row.passed && !row.withdrawn).length,
+    passed: selectedRows.filter((row) => row.passed && !row.withdrawn && row.result?.grade !== "TRAINING").length,
     failed: selectedRows.filter((row) => !row.passed && !row.withdrawn && row.result?.grade !== "TRAINING").length,
-    withdrawn: selectedRows.filter((row) => row.withdrawn).length,
+    withdrawn: selectedRows.filter((row) => row.withdrawn && row.result?.grade !== "TRAINING").length,
+    training: selectedRows.filter((row) => row.result?.grade === "TRAINING").length,
   }), [selectedRows]);
 
   const courseLabel = course === "DRIVING"
@@ -268,12 +275,13 @@ function GroupReport() {
           </div>
         </header>
 
-        <section className="grid grid-cols-2 gap-3 border-b border-line-soft px-5 py-4 text-center text-sm sm:grid-cols-4">
+        <section className="grid grid-cols-2 gap-3 border-b border-line-soft px-5 py-4 text-center text-sm sm:grid-cols-5">
           {[
             [t("Total", "الإجمالي"), summary.total],
             [t("Passed", "ناجح"), summary.passed],
             [t("Failed", "راسب"), summary.failed],
             [t("Withdrawn", "منسحب"), summary.withdrawn],
+            [t("Training", "تدريب"), summary.training],
           ].map(([label, value]) => (
             <div key={label} className="rounded-xl border border-line-soft bg-black/15 px-3 py-2 print:border-neutral-200 print:bg-white">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 print:text-neutral-500">{label}</p>

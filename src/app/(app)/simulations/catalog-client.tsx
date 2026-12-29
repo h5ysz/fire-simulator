@@ -40,7 +40,9 @@ interface CatalogCard {
   scene: string | null;
   stageCount: number;
   attemptsUsed: number;
-  attemptsLeft: number;
+  /** Null = unlimited (training mode retries are open). */
+  attemptsLeft: number | null;
+  trainingMode?: boolean;
   bestScore: number | null;
   openAttemptId: string | null;
 }
@@ -307,7 +309,9 @@ export function CatalogClient({
                     <span className="subtle">
                       {staff
                         ? t("Trainer preview — unlimited", "معاينة كمدرب — بلا حد")
-                        : `${t("Attempts", "المحاولات")}: ${scenario.attemptsUsed}/${scenario.maxAttempts}`}
+                        : scenario.trainingMode
+                          ? t("Training mode — retries open, no grade", "وضع التدريب — إعادة مفتوحة، بدون درجة")
+                          : `${t("Attempts", "المحاولات")}: ${scenario.attemptsUsed}/${scenario.maxAttempts}`}
                     </span>
                     {staff ? (
                       <span className="text-amber">{t("nothing recorded", "لا تُسجَّل نتيجة")}</span>
